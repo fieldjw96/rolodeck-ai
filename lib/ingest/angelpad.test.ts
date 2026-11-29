@@ -94,6 +94,45 @@ describe("parseAngelPadPortfolio, against the captured page", () => {
       expect(profile.attribution.website).toBeNull();
     }
   });
+
+  it("parses every entry on the page, rejecting none", () => {
+    const batch = parseAngelPadPortfolio(fixture.html, fixture.capture);
+
+    expect(batch.profiles).toHaveLength(41);
+    expect(batch.rejections).toEqual([]);
+  });
+
+  it("lands exactly four Profiles on other: three unmapped Mobile entries and one that states only an exit", () => {
+    const { profiles } = parseAngelPadPortfolio(fixture.html, fixture.capture);
+
+    const others = profiles.filter((profile) => profile.input.sector === "other");
+
+    expect(others.map((profile) => profile.input.name).sort()).toEqual(
+      ["Astrid", "Fieldwire", "Spotsetter", "Truly Wireless"].sort(),
+    );
+  });
+
+  it("does not let an exit status beat a mappable category sitting beside it in the same filter attribute", () => {
+    const { profiles } = parseAngelPadPortfolio(fixture.html, fixture.capture);
+
+    const pipedrive = profiles.find((profile) => profile.input.name === "Pipedrive");
+    expect(pipedrive?.input.sector).toBe("saas-enterprise");
+
+    const paintzen = profiles.find((profile) => profile.input.name === "Paintzen");
+    expect(paintzen?.input.sector).toBe("consumer-marketplace");
+  });
+
+  it("attributes sector scraped for every Profile except Astrid, which stated no category at all", () => {
+    const { profiles } = parseAngelPadPortfolio(fixture.html, fixture.capture);
+
+    for (const profile of profiles) {
+      if (profile.input.name === "Astrid") {
+        expect(profile.attribution.sector.provenance).toBe("enriched");
+      } else {
+        expect(profile.attribution.sector.provenance).toBe("scraped");
+      }
+    }
+  });
 });
 
 describe("provenance", () => {
@@ -162,6 +201,28 @@ describe("parseAngelPadPortfolio, against a page that has changed shape", () => 
     expect(batch.profiles).toEqual([]);
     expect(batch.rejections).toHaveLength(1);
     expect(batch.rejections[0]?.field).toBe("sector");
+  });
+
+  it("still maps the real category when an exit status rides alongside it in the same attribute", () => {
+    const batch = parseAngelPadPortfolio(
+      entry("exited saasf", "Sprocket", "Developer tooling."),
+      CAPTURE,
+    );
+
+    expect(batch.rejections).toEqual([]);
+    expect(batch.profiles[0]?.input.sector).toBe("saas-enterprise");
+    expect(batch.profiles[0]?.attribution.sector.provenance).toBe("scraped");
+  });
+
+  it("parses an entry stating only a status token, with sector other attributed enriched", () => {
+    const batch = parseAngelPadPortfolio(
+      entry("ap1f exited", "Sprocket", "Developer tooling."),
+      CAPTURE,
+    );
+
+    expect(batch.rejections).toEqual([]);
+    expect(batch.profiles[0]?.input.sector).toBe("other");
+    expect(batch.profiles[0]?.attribution.sector.provenance).toBe("enriched");
   });
 
   it("decodes entities in a name and description written with them", () => {

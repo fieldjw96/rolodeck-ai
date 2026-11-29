@@ -25,8 +25,21 @@ describe("sectorFromRawText", () => {
     ["Healthcare & Bio", "health-bio"],
     ["Infrastructure", "data-infrastructure"],
     ["Frontier AI", "ai-ml"],
+    ["Dev Tools", "developer-tools"],
+    ["Data", "data-infrastructure"],
+    ["Health", "health-bio"],
+    ["Ads", "saas-enterprise"],
+    ["Mobility", "hardware-robotics"],
   ] as const)("maps %s onto %s", (raw, sector) => {
     expect(sectorFromRawText(raw)).toBe(sector);
+  });
+
+  it("maps Mobile to other: it names a platform, not an industry", () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    expect(sectorFromRawText("Mobile")).toBe("other");
+
+    expect(logSpy).toHaveBeenCalledTimes(1);
   });
 
   it("matches case- and whitespace-insensitively", () => {
