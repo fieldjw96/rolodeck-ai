@@ -267,10 +267,10 @@ const isOnlineLocation = sql`lower(regexp_replace(${events.location}, '^[[:space
 /**
  * Whether any comma-separated field of an Event's `location` is one of `areaCities`, by the
  * same split-trim-fold rule `eventCitiesOf` reads in `lib/location/bay-area.ts`:
- * `string_to_array` splits on commas the way `.split(",")` does there, and each field is
- * trimmed and lower-cased the same way `eventLocationCity` used to trim the first one.
- * `db/events.test.ts` holds this and `eventCitiesOf` to the same answers, the way
- * `db/deck-ranking.test.ts` does for `cityOf`.
+ * `string_to_array` splits on commas the way `.split(",")` does there, and each field is then
+ * trimmed and lower-cased the same way `eventCitiesOf` folds every field. `db/events.test.ts`
+ * holds this and `eventCitiesOf` to the same answers, the way `db/deck-ranking.test.ts` does
+ * for `cityOf`.
  */
 const matchesAreaCity = (areaCities: readonly string[]) =>
   sql`exists (select 1 from unnest(string_to_array(${events.location}, ',')) as field where ${inArray(sql`lower(regexp_replace(field, '^[[:space:]]+|[[:space:]]+$', '', 'g'))`, [...areaCities])})`;
