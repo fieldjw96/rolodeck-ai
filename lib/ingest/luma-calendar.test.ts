@@ -4,6 +4,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { eventInputSchema } from "../../db/event-input";
 import { sourceSchema } from "../../db/ingest";
 import {
+  citiesInArea,
+  eventCitiesOf,
+  isOnlineEventLocation,
+} from "../location/bay-area";
+import {
   readEventSourceFixture,
   type EventSourceFixture,
 } from "../testing/fixtures";
@@ -265,6 +270,33 @@ describe("parseLumaCalendar, against the calendars added for the Diary", () => {
       url: "https://luma.com/frontier-al6k",
       attendees: ["Frontier Tower SF"],
     });
+  });
+});
+
+describe("parseLumaCalendar, against every committed capture, filtered to the Bay Area", () => {
+  it("keeps every Event except the two whose location states no Bay Area city", () => {
+    const areaCities = citiesInArea("Bay Area");
+    const all = LUMA_CALENDARS.flatMap(
+      (calendar) => parseLumaCalendar(captureOf(calendar.source).text).events,
+    );
+
+    expect(all).toHaveLength(69);
+
+    const kept = all.filter(
+      (event) =>
+        event.location === undefined ||
+        isOnlineEventLocation(event.location) ||
+        eventCitiesOf(event.location).some((city) =>
+          areaCities.includes(city),
+        ),
+    );
+
+    expect(kept).toHaveLength(67);
+    expect(
+      all
+        .filter((event) => !kept.includes(event))
+        .map((event) => event.location),
+    ).toEqual(["389 Jane Stanford Way", "Austin, TX"]);
   });
 });
 
