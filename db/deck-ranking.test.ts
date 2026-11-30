@@ -388,7 +388,7 @@ describe("ranking the siblings of one company", () => {
   it("deals the one card for the higher-scoring sibling, not the newer one", async () => {
     const [matched, newer] = await insertCompanies([
       { name: "Sprocket", source: "yc", minute: 0, sector: "ai-ml" },
-      { name: "Sprocket", source: "show-hn", minute: 1 },
+      { name: "Sprocket", source: "south-park-commons", minute: 1 },
     ]);
     await statePreferences({ sectors: ["ai-ml"] });
 
@@ -406,7 +406,7 @@ describe("ranking the siblings of one company", () => {
         sector: "consumer-marketplace",
         stage: "series-a",
       },
-      { name: "Sprocket", source: "show-hn", minute: 0 },
+      { name: "Sprocket", source: "south-park-commons", minute: 0 },
     ]);
     await statePreferences({
       stages: ["series-a"],

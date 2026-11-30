@@ -15,13 +15,15 @@ import {
   type DeckProfile,
 } from "./deck";
 import { asUser } from "./rls";
-import { profiles, swipes } from "./schema";
+import { profiles, swipes, userProfiles } from "./schema";
 import { createScratchDb, type ScratchDb } from "./testing/scratch-db";
 import {
   FIRST_CREATED_AT,
+  SEEDED_PROVENANCE,
   seedProfiles,
   seedSiblings,
 } from "./testing/seed-profiles";
+import { writeUserProfile } from "./user-profile";
 
 const JACK = "11111111-1111-1111-1111-111111111111";
 const SOMEONE_ELSE = "22222222-2222-2222-2222-222222222222";
@@ -61,6 +63,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await scratch.reset();
   await scratch.db.delete(swipes);
+  await scratch.db.delete(userProfiles);
   await scratch.db.delete(profiles);
 });
 
@@ -454,7 +457,10 @@ describe("a company two Sources found", () => {
   /** Both rows for one company, newest Source last. Dealt and Kept by id, since they share a
    * name and a test asserting on names could not tell which it had. */
   const seedBoth = () =>
-    seedSiblings(scratch.db, { name: "Sprocket", sources: ["yc", "show-hn"] });
+    seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: ["yc", "south-park-commons"],
+    });
 
   const dealtIds = async () => {
     const page = await asUser(scratch.db, JACK, (tx) =>
@@ -550,15 +556,20 @@ describe("filling a dealt card's blanks from its Siblings", () => {
   const LINKS = { twitter: "https://twitter.com/sprocket" };
 
   /**
-   * `sec-form-d` states only a location; `ycombinator` states a website, founders and links
+   * `angelpad` states only a location; `ycombinator` states a website, founders and links
    * and no location. Between them every one of the four fillable fields has exactly one
    * Sibling stating it. `ycombinator`, given last, is the newer and so the one the Deck deals.
+   *
+   * Both are live Sources, deliberately: these tests are about which Sibling a field comes
+   * from, so a Retired Source here would decide which row is dealt for a second reason and
+   * the test would stop proving what it says. The fill rule's own indifference to a Retired
+   * Source is asserted in "a Retired Source's Company Profiles" below.
    */
   const seedComplementary = () =>
     seedSiblings(scratch.db, {
       name: "Sprocket",
       sources: [
-        { source: "sec-form-d", location: LOCATION },
+        { source: "angelpad", location: LOCATION },
         {
           source: "ycombinator",
           website: WEBSITE,
@@ -590,7 +601,7 @@ describe("filling a dealt card's blanks from its Siblings", () => {
   });
 
   it("deals all four fields whichever Sibling wins sibling_rank", async () => {
-    // `ycombinator` given first is now the older Sibling, so `sec-form-d` is the one dealt —
+    // `ycombinator` given first is now the older Sibling, so `angelpad` is the one dealt —
     // the opposite winner from the test above, with the same complementary fields.
     await seedSiblings(scratch.db, {
       name: "Sprocket",
@@ -601,7 +612,7 @@ describe("filling a dealt card's blanks from its Siblings", () => {
           founders: FOUNDERS,
           links: LINKS,
         },
-        { source: "sec-form-d", location: LOCATION },
+        { source: "angelpad", location: LOCATION },
       ],
     });
 
@@ -626,10 +637,10 @@ describe("filling a dealt card's blanks from its Siblings", () => {
 
   it("shows the Watchlist the same four fields after a Keep on either Sibling", async () => {
     for (const pick of [0, 1] as const) {
-      const [secFormD, ycombinator] = await seedSiblings(scratch.db, {
+      const [angelpad, ycombinator] = await seedSiblings(scratch.db, {
         name: `Sprocket ${pick}`,
         sources: [
-          { source: "sec-form-d", location: LOCATION },
+          { source: "angelpad", location: LOCATION },
           {
             source: "ycombinator",
             website: WEBSITE,
@@ -638,7 +649,7 @@ describe("filling a dealt card's blanks from its Siblings", () => {
           },
         ],
       });
-      const keptId = pick === 0 ? secFormD : ycombinator;
+      const keptId = pick === 0 ? angelpad : ycombinator;
 
       await asUser(scratch.db, JACK, (tx) =>
         recordSwipe(tx, { userId: JACK, profileId: keptId!, decision: "keep" }),
@@ -662,7 +673,7 @@ describe("filling a dealt card's blanks from its Siblings", () => {
     const [, newer] = await seedSiblings(scratch.db, {
       name: "Sprocket",
       sources: [
-        { source: "sec-form-d", location: "Oakland, CA" },
+        { source: "angelpad", location: "Oakland, CA" },
         { source: "ycombinator", location: LOCATION },
       ],
     });
@@ -682,7 +693,7 @@ describe("filling a dealt card's blanks from its Siblings", () => {
     const [, , dealt] = await seedSiblings(scratch.db, {
       name: "Sprocket",
       sources: [
-        { source: "sec-form-d", website: OLDER_WEBSITE },
+        { source: "south-park-commons", website: OLDER_WEBSITE },
         { source: "ycombinator", website: NEWER_WEBSITE },
         { source: "angelpad" },
       ],
@@ -692,6 +703,177 @@ describe("filling a dealt card's blanks from its Siblings", () => {
 
     expect(card.id).toBe(dealt);
     expect(card.website).toBe(NEWER_WEBSITE);
+  });
+});
+
+/**
+ * docs/adr/0025: `sec-form-d` and `show-hn` are Retired Sources. Their Company Profiles are
+ * still Catalogue — nothing is deleted — but the Deck does not deal them. What that costs and
+ * what it deliberately leaves alone is the whole of this block: the row never stands for a
+ * company, a company a live Source also found is dealt under that Source's row, a swipe on a
+ * retired row still answers for the company, a Kept retired row stays on the Watchlist, and the
+ * Sibling fill reads a retired row exactly as it reads any other.
+ */
+describe("a Retired Source's Company Profiles", () => {
+  const dealtIds = async (userId = JACK) => {
+    const ids: string[] = [];
+    let cursor: DeckCursor | undefined;
+
+    // Paged to the end, not one page: "never dealt" has to mean never, and a limit of 2 over a
+    // handful of rows is several pages.
+    for (;;) {
+      const page: DeckPage = await asUser(scratch.db, userId, (tx) =>
+        readDeckPage(tx, { userId, limit: 2, cursor }),
+      );
+      ids.push(...page.profiles.map((profile) => profile.id));
+
+      if (page.nextCursor === null) {
+        break;
+      }
+
+      cursor = decodeCursor(page.nextCursor)!;
+    }
+
+    return ids;
+  };
+
+  /** One live company, so a Deck that deals nothing at all cannot pass these by accident. */
+  const seedLive = () =>
+    seedSiblings(scratch.db, { name: "Live Co", sources: ["ycombinator"] });
+
+  it.each(["show-hn", "sec-form-d"])(
+    "never deals a lone %s row, to a User Profile that states nothing",
+    async (source) => {
+      const [live] = await seedLive();
+      const [retired] = await seedSiblings(scratch.db, {
+        name: "Retired Co",
+        sources: [source],
+        minute: 10,
+      });
+
+      const dealt = await dealtIds();
+
+      expect(dealt).toEqual([live]);
+      expect(dealt).not.toContain(retired);
+    },
+  );
+
+  it.each(["show-hn", "sec-form-d"])(
+    "never deals a lone %s row the User Profile's Sectors and Stages match",
+    async (source) => {
+      const [live] = await seedLive();
+      const [retired] = await seedSiblings(scratch.db, {
+        name: "Retired Co",
+        sources: [source],
+        minute: 10,
+      });
+
+      // `seedSiblings` writes `hardware-robotics` and `seed`, so this User Profile matches the
+      // retired row on both — the best score the Deck can give a row with no location.
+      await writeUserProfile(scratch.db, JACK, {
+        sectors: ["hardware-robotics"],
+        stages: ["seed"],
+        area: null,
+        excluded_sectors: [],
+      });
+
+      const dealt = await dealtIds();
+
+      expect(dealt).toEqual([live]);
+      expect(dealt).not.toContain(retired);
+    },
+  );
+
+  /**
+   * The Sibling case the predicate's position is for: the `show-hn` row would win the
+   * `sibling_rank` window on score and on age, so filtering after the window would have taken
+   * the company out of the Deck altogether. See docs/adr/0024 and docs/adr/0025.
+   */
+  const seedPair = async () => {
+    const [yc] = await seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: [{ source: "ycombinator" }],
+    });
+    const [showHn] = await scratch.db
+      .insert(profiles)
+      .values({
+        source: "show-hn",
+        name: "Sprocket",
+        description: "Found by show-hn.",
+        // Scores higher than the `ycombinator` row under the User Profile stated below, and is
+        // a minute newer, so it wins the window on both keys.
+        sector: "ai-ml",
+        stage: "seed",
+        provenance: SEEDED_PROVENANCE,
+        createdAt: new Date(FIRST_CREATED_AT + 60_000),
+      })
+      .returning({ id: profiles.id });
+
+    await writeUserProfile(scratch.db, JACK, {
+      sectors: ["ai-ml"],
+      stages: ["seed"],
+      area: null,
+      excluded_sectors: [],
+    });
+
+    return { yc: yc!, showHn: showHn!.id };
+  };
+
+  it("deals the ycombinator Sibling when the show-hn one would have won, once", async () => {
+    const { yc, showHn } = await seedPair();
+
+    expect(await dealtIds()).toEqual([yc]);
+    expect(yc).not.toEqual(showHn);
+  });
+
+  it.each(["pass", "keep"] as const)(
+    "deals neither Sibling after a %s recorded on the show-hn row",
+    async (decision) => {
+      const { showHn } = await seedPair();
+
+      await asUser(scratch.db, JACK, (tx) =>
+        recordSwipe(tx, { userId: JACK, profileId: showHn, decision }),
+      );
+
+      expect(await dealtIds()).toEqual([]);
+    },
+  );
+
+  it("fills a dealt ycombinator row's null website from its show-hn Sibling", async () => {
+    const WEBSITE = "https://sprocket.example.com";
+
+    const [, yc] = await seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: [
+        { source: "show-hn", website: WEBSITE },
+        { source: "ycombinator" },
+      ],
+    });
+
+    const page = await asUser(scratch.db, JACK, (tx) =>
+      readDeckPage(tx, { userId: JACK, limit: DEFAULT_PAGE_SIZE }),
+    );
+
+    expect(page.profiles.map((profile) => profile.id)).toEqual([yc]);
+    expect(page.profiles[0]!.website).toBe(WEBSITE);
+    expect(page.profiles[0]!.provenance.website).toBe("scraped");
+  });
+
+  it("keeps a Kept lone show-hn row on the Watchlist", async () => {
+    const [retired] = await seedSiblings(scratch.db, {
+      name: "Retired Co",
+      sources: ["show-hn"],
+    });
+
+    await scratch.db
+      .insert(swipes)
+      .values({ userId: JACK, profileId: retired!, decision: "keep" });
+
+    const kept = await asUser(scratch.db, JACK, (tx) =>
+      readKeptProfiles(tx, JACK),
+    );
+
+    expect(kept.map((profile) => profile.id)).toEqual([retired]);
   });
 });
 

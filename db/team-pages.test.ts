@@ -149,7 +149,7 @@ describe("selectTeamPageCandidates", () => {
   it("skips a Profile whose Sibling already states founders, and still takes a lone one", async () => {
     const hasSiblingWithFounders = await profile({
       name: "Sprocket",
-      source: "sec-form-d",
+      source: "south-park-commons",
     });
     await profile({
       name: "Sprocket",
@@ -169,6 +169,35 @@ describe("selectTeamPageCandidates", () => {
       hasSiblingWithFounders,
     );
   });
+
+  /**
+   * docs/adr/0025: a model reads each candidate's site, so a row the Deck will never deal would
+   * cost money for a card nobody sees. The second half is what says the exclusion is about the
+   * Source and nothing else — the identical row under a live slug is still a candidate.
+   */
+  it.each(["show-hn", "sec-form-d"])(
+    "does not read a site for a %s Profile, though the same row under a live Source is read",
+    async (retired) => {
+      const retiredRow = await profile({ name: "Retired Co", source: retired });
+      const liveRow = await profile({
+        name: "Retired Co",
+        source: "south-park-commons",
+      });
+
+      await scratch.as("rolodeck_ingest");
+      const candidates = await selectTeamPageCandidates(scratch.db, {
+        limit: 10,
+        now: NOW,
+      });
+
+      expect(candidates.map((candidate) => candidate.profileId)).toEqual([
+        liveRow,
+      ]);
+      expect(candidates.map((candidate) => candidate.profileId)).not.toContain(
+        retiredRow,
+      );
+    },
+  );
 });
 
 describe("recordTeamPageResults", () => {

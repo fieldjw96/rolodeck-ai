@@ -307,6 +307,32 @@ describe("readCatalogueCompaniesForNews", () => {
     ]);
     expect(catalogue.map((company) => company.id)).toEqual(ids);
   });
+
+  /**
+   * docs/adr/0025: a Retired Source's Company Profile cannot be dealt, so scoring it against
+   * every feed article and queueing it for a history or site search buys nothing. This is the
+   * one narrowing of docs/adr/0022's "the whole Catalogue", and it follows that ADR's own
+   * argument. The `news_items` already stored for such a row are untouched; `readNews` and
+   * `readNewsForProfile` have no Source clause and are asserted elsewhere in this file.
+   */
+  it("leaves out a Retired Source's Company Profiles", async () => {
+    const live = await seedSiblings(scratch.db, {
+      name: "Live Co",
+      sources: ["ycombinator"],
+    });
+    const retired = await seedSiblings(scratch.db, {
+      name: "Retired Co",
+      sources: ["show-hn", "sec-form-d"],
+      minute: 10,
+    });
+
+    const catalogue = await readCatalogueCompaniesForNews(scratch.db);
+
+    expect(catalogue.map((company) => company.id)).toEqual(live);
+    for (const id of retired) {
+      expect(catalogue.map((company) => company.id)).not.toContain(id);
+    }
+  });
 });
 
 describe("persistNewsItems", () => {

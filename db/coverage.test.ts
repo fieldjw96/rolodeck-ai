@@ -301,7 +301,46 @@ describe("the Deck the report measures", () => {
     async (_id, persona) => {
       await writeUserProfile(scratch.db, JACK, persona.userProfile);
 
+      /**
+       * The three shapes docs/adr/0025 turns on, seeded here rather than in the `beforeEach`
+       * above so the two counted assertions below it keep their own numbers: two lone Retired
+       * Source rows, which neither Deck deals, and a Sibling pair whose `show-hn` row would win
+       * the window, which both Decks have to deal under `ycombinator`. Parity is the assertion
+       * that matters — a predicate applied at a different point in one of the two queries shows
+       * up here as a set that does not match.
+       */
+      const loneShowHn = await company({
+        name: "Lone Show HN",
+        source: "show-hn",
+        minute: 300,
+      });
+      const loneFormD = await company({
+        name: "Lone Form D",
+        source: "sec-form-d",
+        minute: 301,
+      });
+      const pairYc = await company({
+        name: "Paired",
+        source: "ycombinator",
+        minute: 302,
+      });
+      // Newer than its Sibling, and in every persona's Sectors and Stages, so it wins the
+      // window on score as well as on age.
+      const pairShowHn = await company({
+        name: "Paired",
+        source: "show-hn",
+        sector: "ai-ml",
+        stage: "seed",
+        location: "San Francisco, CA",
+        minute: 303,
+      });
+
       const dealt = await wholeDeck(scratch.db, JACK);
+
+      expect(dealt).toContain(pairYc);
+      for (const retired of [loneShowHn, loneFormD, pairShowHn]) {
+        expect(dealt).not.toContain(retired);
+      }
       const measured = await readPersonaDeck(scratch.db, persona, CLOCK);
 
       expect(measured).not.toHaveLength(0);
