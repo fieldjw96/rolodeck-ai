@@ -5,12 +5,17 @@ import {
   type IngestRejection,
 } from "../../db/profile-input";
 import { issueField } from "../zod/issues";
-import { sectorFromRawText } from "./sector";
+import {
+  mapSector,
+  sectorFromRawText,
+  tallySectorFallthrough,
+  type SectorFallthrough,
+  type SectorRecordOutcome,
+} from "./sector";
 import {
   attribute,
   type Capture,
   type ScrapedProfile,
-  type ScrapedProfileResult,
 } from "./scraped-profile";
 
 /**
@@ -59,6 +64,14 @@ function trimmed(value: string | null | undefined): string | undefined {
   return text === undefined || text.length === 0 ? undefined : text;
 }
 
+type SouthParkCommonsEntryResult =
+  | {
+      readonly success: true;
+      readonly profile: ScrapedProfile;
+      readonly sectorOutcome: SectorRecordOutcome;
+    }
+  | { readonly success: false; readonly rejection: IngestRejection };
+
 /**
  * Parses one company record already extracted from the page's payload.
  *
@@ -68,12 +81,24 @@ function trimmed(value: string | null | undefined): string | undefined {
 function parseCompany(
   company: z.infer<typeof companySchema>,
   capture: Capture,
-): ScrapedProfileResult {
+): SouthParkCommonsEntryResult {
   const rawLocation = trimmed(company.location);
   // "Other" is the page's own bucket for a company it states no place for — South Park
   // Commons's equivalent of stating nothing — not a place a Profile can carry as its location.
   const location =
     rawLocation?.toLowerCase() === NOT_A_PLACE ? undefined : rawLocation;
+
+  const rawIndustry = trimmed(company.industry);
+  // `sector` is required by `profileInputSchema`, so a record with no industry at all is
+  // rejected below rather than reaching here with a sector outcome to report — unlike
+  // `yc-company-page.ts` and `angelpad.ts`, this Source has no "stated nothing, given other"
+  // path of its own.
+  const sectorOutcome: SectorRecordOutcome | undefined =
+    rawIndustry === undefined
+      ? undefined
+      : mapSector(rawIndustry).fellThrough
+        ? { kind: "fellThrough", raw: rawIndustry }
+        : { kind: "mapped" };
 
   const input = parseProfileInput({
     name: trimmed(company.name),
@@ -82,9 +107,7 @@ function parseCompany(
     // so it is mapped here the same way every other Source maps its own raw text.
     // See `lib/ingest/sector.ts`.
     sector:
-      trimmed(company.industry) === undefined
-        ? undefined
-        : sectorFromRawText(trimmed(company.industry)!),
+      rawIndustry === undefined ? undefined : sectorFromRawText(rawIndustry),
     // Never stated by the page: South Park Commons's own admission bar, not a round any
     // company here is presently in. See the module comment.
     stage: "pre-seed",
@@ -99,6 +122,8 @@ function parseCompany(
 
   return {
     success: true,
+    // A successful record always carries a stated industry: see the comment above.
+    sectorOutcome: sectorOutcome!,
     profile: {
       input: input.data,
       attribution: {
@@ -120,6 +145,7 @@ function parseCompany(
 export type SouthParkCommonsBatch = {
   readonly profiles: readonly ScrapedProfile[];
   readonly rejections: readonly IngestRejection[];
+  readonly fallthrough: SectorFallthrough;
 };
 
 /**
@@ -146,6 +172,7 @@ export function parseSouthParkCommonsCompanies(
           raw: html,
         },
       ],
+      fallthrough: tallySectorFallthrough([]),
     };
   }
 
@@ -162,6 +189,7 @@ export function parseSouthParkCommonsCompanies(
           raw: match[1],
         },
       ],
+      fallthrough: tallySectorFallthrough([]),
     };
   }
 
@@ -175,21 +203,28 @@ export function parseSouthParkCommonsCompanies(
       rejections: [
         { field: issueField(issue), reason: issue.message, raw: payload },
       ],
+      fallthrough: tallySectorFallthrough([]),
     };
   }
 
   const profiles: ScrapedProfile[] = [];
   const rejections: IngestRejection[] = [];
+  const sectorOutcomes: SectorRecordOutcome[] = [];
 
   for (const company of parsed.data) {
     const result = parseCompany(company, capture);
 
     if (result.success) {
       profiles.push(result.profile);
+      sectorOutcomes.push(result.sectorOutcome);
     } else {
       rejections.push(result.rejection);
     }
   }
 
-  return { profiles, rejections };
+  return {
+    profiles,
+    rejections,
+    fallthrough: tallySectorFallthrough(sectorOutcomes),
+  };
 }

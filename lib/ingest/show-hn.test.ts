@@ -313,6 +313,15 @@ describe("parseShowHnPost, against a post that has changed shape", () => {
 });
 
 describe("parseShowHnPosts", () => {
+  it("tallies no fallthrough at all: unblur's derived label, Fintech, is a mapped one", () => {
+    const batch = parseShowHnPosts(
+      [...ACCEPTED, ...REJECTED].map((slug) => fixture(slug).hit),
+      CAPTURE,
+    );
+
+    expect(batch.fallthrough).toEqual({ unmapped: new Map(), absent: 0 });
+  });
+
   it("reports how many candidates were rejected, and the field that failed each", () => {
     const batch = parseShowHnPosts(
       [...ACCEPTED, ...REJECTED].map((slug) => fixture(slug).hit),
@@ -333,6 +342,7 @@ describe("parseShowHnPosts", () => {
     expect(parseShowHnPosts([], CAPTURE)).toEqual({
       profiles: [],
       rejections: [],
+      fallthrough: { unmapped: new Map(), absent: 0 },
     });
   });
 });

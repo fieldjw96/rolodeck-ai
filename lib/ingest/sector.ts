@@ -90,18 +90,114 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
 ]);
 
 /**
+ * Maps one raw value onto the closed `Sector` vocabulary, saying separately whether the table
+ * actually covered it — as opposed to mapping it onto `other` on purpose, the way `nonprofit`
+ * above does. That distinction is what lets a caller tally real gaps in the taxonomy without
+ * also counting a label the table already decided belongs on `other`.
+ */
+export function mapSector(raw: string): {
+  sector: Sector;
+  fellThrough: boolean;
+} {
+  const mapped = SECTOR_BY_RAW_TEXT.get(raw.trim().toLowerCase());
+
+  return mapped === undefined
+    ? { sector: "other", fellThrough: true }
+    : { sector: mapped, fellThrough: false };
+}
+
+/**
  * Maps one Source's raw sector or industry text onto the closed `Sector` vocabulary, falling
  * back to `other` for anything the lookup table does not yet cover.
  *
  * A raw value that lands on `other` is logged with the text itself, so the taxonomy can be
- * grown from evidence — real values ingest actually saw — rather than guesswork.
+ * grown from evidence — real values ingest actually saw — rather than guesswork. That includes
+ * `nonprofit`, which the table maps to `other` on purpose: this log line does not distinguish
+ * the two, which is why `mapSector`'s `fellThrough` exists for the caller that needs to.
  */
 export function sectorFromRawText(raw: string): Sector {
-  const sector = SECTOR_BY_RAW_TEXT.get(raw.trim().toLowerCase()) ?? "other";
+  const { sector } = mapSector(raw);
 
   if (sector === "other") {
     logLine({ level: "info", event: "sector_mapped_to_other", raw });
   }
 
   return sector;
+}
+
+/**
+ * One parsed record's sector outcome, carried alongside the Profile it produced so a batch can
+ * tally what fell through without any module-level mutable state. `mapped` covers both a raw
+ * label the table maps onto a real Sector and one it maps onto `other` on purpose
+ * (`nonprofit`); `fellThrough` is a label the table does not cover at all; `absent` is a Source
+ * that stated no sector, which only `sectorForAbsentTag` (`yc-company-page.ts`) and
+ * `sectorForStatusOnly` (`angelpad.ts`) produce today.
+ */
+export type SectorRecordOutcome =
+  | { readonly kind: "mapped" }
+  | { readonly kind: "fellThrough"; readonly raw: string }
+  | { readonly kind: "absent" };
+
+/**
+ * One company Source's run, apart from the mapping itself: the raw labels that fell through to
+ * `other`, trimmed and lower-cased the same way the lookup table is keyed, with how many
+ * Company Profiles each one produced, and how many Profiles stated no sector at all.
+ */
+export type SectorFallthrough = {
+  readonly unmapped: ReadonlyMap<string, number>;
+  readonly absent: number;
+};
+
+/**
+ * Folds one batch's per-record sector outcomes into the tally its run summary reports. Every
+ * call builds its own `Map` and counter — nothing here is shared across batches, so two parses
+ * never see each other's counts.
+ */
+export function tallySectorFallthrough(
+  outcomes: Iterable<SectorRecordOutcome>,
+): SectorFallthrough {
+  const unmapped = new Map<string, number>();
+  let absent = 0;
+
+  for (const outcome of outcomes) {
+    if (outcome.kind === "fellThrough") {
+      const key = outcome.raw.trim().toLowerCase();
+      unmapped.set(key, (unmapped.get(key) ?? 0) + 1);
+    } else if (outcome.kind === "absent") {
+      absent += 1;
+    }
+  }
+
+  return { unmapped, absent };
+}
+
+/**
+ * The lines a run summary prints for one Source's `SectorFallthrough`, in the order a Ticket
+ * would want to read them: the unmapped labels first, highest count first and alphabetically
+ * after that, then how many Profiles stated no sector at all. Nothing at all when there is
+ * neither — most runs, most weeks.
+ */
+export function describeSectorFallthrough(tally: SectorFallthrough): string[] {
+  const lines: string[] = [];
+
+  if (tally.unmapped.size > 0) {
+    const entries = [...tally.unmapped.entries()].sort(
+      ([labelA, countA], [labelB, countB]) =>
+        countB - countA || labelA.localeCompare(labelB),
+    );
+
+    lines.push(
+      `  sector fell through to other: ${entries
+        .map(([label, count]) => `${label} (${count})`)
+        .join(", ")}`,
+    );
+  }
+
+  if (tally.absent > 0) {
+    lines.push(
+      `  ${tally.absent} Profile${tally.absent === 1 ? "" : "s"} stated no sector and were given other.`,
+    );
+  }
+
+  return lines;
 }
