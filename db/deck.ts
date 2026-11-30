@@ -21,6 +21,7 @@ import {
   type Founder,
 } from "./profile-input";
 import type { NullableField, ProfileProvenance } from "./provenance";
+import { fromLiveSource } from "./retired-sources";
 import { profiles, swipes, type Profile, type SwipeDecision } from "./schema";
 import {
   EMPTY_USER_PROFILE,
@@ -218,7 +219,10 @@ function filledProvenance(
  * for that field, the newest Sibling winning and the higher `id` breaking a tie. That fill is
  * decided per field, so `website` may come from one Sibling while `founders` comes from
  * another, and `provenance` is dealt to match — the provenance the filling Sibling records for
- * that field, never null once it is filled. A row's own non-null value is never replaced, so
+ * that field, never null once it is filled. A Sibling from a Retired Source fills in exactly the
+ * same way, as one in an excluded Sector already does: the fill only ever fills a null, and a YC
+ * company's Show HN row legitimately states the website its YC row leaves blank (docs/adr/0025).
+ * A row's own non-null value is never replaced, so
  * two Sources that disagree are never reconciled; that stays deferred by docs/adr/0008 and
  * docs/adr/0024. `deckScore` below ranks on the row's own `sector`, `stage` and `location`
  * rather than this filled view, so a filled location never moves a card.
@@ -336,6 +340,10 @@ const siblingSwipe = alias(swipes, "sibling_swipe");
  * Sources? A Keep or a Pass on one sibling speaks for every sibling, which is what keeps a
  * company a reader has already judged from coming back under its other Source's row.
  *
+ * A Retired Source's sibling counts here, deliberately: a reader who Passed Sprocket when the
+ * Deck still dealt it from Show HN has judged the company, and dealing it again under its YC row
+ * would ask them twice — which is what docs/adr/0024 exists to prevent. See docs/adr/0025.
+ *
  * `userId` is written into the subquery, as the single-row swipe clause it replaces wrote it:
  * per CLAUDE.md the RLS policies are a backstop and never the only control.
  */
@@ -355,12 +363,15 @@ const undecidedBy = (db: Database, userId: string) =>
 
 /**
  * One page of the Deck: the whole Catalogue of Company Profiles, minus the ones this reader has
- * already Kept or Passed and the ones in a Sector their User Profile excludes, ranked by that
- * User Profile and newest first within a rank. Ranked rather than filtered: a Profile matching
- * nothing the reader stated is still dealt, at the bottom. See docs/adr/0011.
+ * already Kept or Passed, the ones in a Sector their User Profile excludes and the ones from a
+ * Retired Source, ranked by that User Profile and newest first within a rank. Ranked rather than
+ * filtered: a Profile matching nothing the reader stated is still dealt, at the bottom. The two
+ * exceptions are the Sector exclusion, which is a preference (docs/adr/0011), and the Retired
+ * Source, which is not a preference at all (docs/adr/0025).
  *
- * One card per company, not one per Source: of the siblings a Sector exclusion leaves, the
- * first by the Deck's own order is dealt and the rest are not, however the pages are cut. The
+ * One card per company, not one per Source: of the siblings a Sector exclusion and a Retired
+ * Source leave, the first by the Deck's own order is dealt and the rest are not, however the
+ * pages are cut. The
  * ranking happens in the subquery because the window that picks the winner has to see the same
  * score the page is ordered by; the cursor then pages over the winners alone, and its
  * `(score, created_at, id)` is as unique among them as it was over the whole Catalogue.
@@ -414,6 +425,11 @@ export async function readDeckPage(
     .where(
       and(
         notInArray(profiles.sector, userProfile.excludedSectors),
+        // Before the window above, not after it: a company a Retired Source and a live one both
+        // found is dealt under the live Source's row rather than disappearing because the
+        // retired row ranked first. The same rule docs/adr/0024 gives for a Sibling a Sector
+        // exclusion removes. See docs/adr/0025.
+        fromLiveSource,
         undecidedBy(db, userId),
       ),
     )
@@ -493,7 +509,10 @@ export const isNewestDecisionForCompany = (db: Database, userId: string) =>
 
 /**
  * Every company the reader currently Keeps, newest decision first, and one entry each however
- * many Sources found it: the Company Profile the Keep that counts was recorded against. Unlike
+ * many Sources found it: the Company Profile the Keep that counts was recorded against. There is
+ * no Source clause here on purpose — a company Kept from a Retired Source stays on the Watchlist,
+ * because retiring a Source takes it out of the Deck and not out of the Catalogue
+ * (docs/adr/0025). Unlike
  * `readDeckPage` this is not paginated: the Watchlist is meant to show everything in one place,
  * and per the Ticket paging it is out of scope.
  *

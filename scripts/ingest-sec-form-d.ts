@@ -22,6 +22,13 @@ import { SEC_FORM_D_SOURCE } from "../lib/ingest/sec-form-d";
  * writes real rows as the ingest role, and neither belongs in a suite that has to be able to
  * run a hundred times a day.
  *
+ * **`sec-form-d` is a Retired Source (docs/adr/0025).** Nothing runs this on a schedule any
+ * more: its workflow is deleted, and a hand run writes Company Profiles the Deck will not deal,
+ * News will not gather for and the team-page enrichment will not read a site for. The 261 rows
+ * already written stay in the Catalogue, and on any Watchlist that Kept them. Running it by hand
+ * is still how the parser is exercised against real EDGAR, and it still needs
+ * `SEC_EDGAR_CONTACT`.
+ *
  * Needs `ROLODECK_INGEST_DATABASE_URL` as well as:
  *
  *     SEC_EDGAR_CONTACT=you@example.com npm run ingest:sec-form-d

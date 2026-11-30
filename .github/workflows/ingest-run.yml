@@ -1,9 +1,11 @@
 # The one place a scheduled ingest workflow's steps are written. Ticket #138: six Sources
-# needed a schedule, and each caller workflow in this directory (ingest-sec-form-d.yml,
-# ingest-accelerator-batches.yml, ingest-show-hn.yml, ingest-events.yml, ingest-news.yml,
-# ingest-ycombinator.yml)
+# needed a schedule, and each caller workflow in this directory
+# (ingest-accelerator-batches.yml, ingest-events.yml, ingest-news.yml, ingest-ycombinator.yml)
 # differs only in its cron, its concurrency group and which npm script it runs — everything
 # below is shared so a fix to how a failure is reported lands once, not five times.
+#
+# Two of those six callers are gone: Ticket #393 retired the SEC Form D and Show HN Sources and
+# deleted their workflows, so nothing here runs either on a schedule. See docs/adr/0025.
 #
 # `workflow_call` only: this file has no `schedule` or `workflow_dispatch` of its own and
 # cannot be run directly from the Actions tab. Each caller supplies both triggers.
@@ -18,16 +20,12 @@ on:
         required: true
         type: string
       npm-script:
-        description: The package.json script this run executes, e.g. ingest:sec-form-d.
+        description: The package.json script this run executes, e.g. ingest:ycombinator.
         required: true
         type: string
     secrets:
       ROLODECK_INGEST_DATABASE_URL:
         required: true
-      # Only sec-form-d reads this; unset for every other caller, and readEdgarContact()
-      # never runs for them so an empty value never matters.
-      SEC_EDGAR_CONTACT:
-        required: false
 
 jobs:
   run:
@@ -53,7 +51,6 @@ jobs:
       - name: Run ${{ inputs.npm-script }}
         env:
           ROLODECK_INGEST_DATABASE_URL: ${{ secrets.ROLODECK_INGEST_DATABASE_URL }}
-          SEC_EDGAR_CONTACT: ${{ secrets.SEC_EDGAR_CONTACT }}
         run: |
           set -o pipefail
           npm run ${{ inputs.npm-script }} 2>&1 | tee /tmp/ingest-output.log

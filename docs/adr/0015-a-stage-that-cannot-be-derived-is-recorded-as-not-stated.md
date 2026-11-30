@@ -4,6 +4,10 @@ status: accepted
 
 # A stage that cannot be derived is recorded as `not-stated`, not a reason to discard the company
 
+_Note, 2026-11-30: the `sec-form-d` Source this describes is a Retired Source by docs/adr/0025.
+The rule below still describes the rows it wrote, which are still in the Catalogue and still
+carry the stage it gave them; the Deck no longer deals them._
+
 This amends docs/adr/0007 and docs/adr/0009. It supersedes neither.
 
 Neither derivation rule changes. adr/0007 still derives `stage` from team size, against the same

@@ -8,6 +8,10 @@ _Amended by docs/adr/0015: both derivations and the SAFE reasoning below stand, 
 with neither a named round nor a headcount is now kept with its stage `not-stated` rather than
 rejected, and funds, investing vehicles and real estate are rejected naming `industryGroup`._
 
+_Note, 2026-11-30: the `sec-form-d` Source this describes is a Retired Source by docs/adr/0025.
+The rule below still describes the 261 rows it wrote, which are still in the Catalogue; the Deck
+no longer deals them._
+
 docs/adr/0007 decided `stage` for a Y Combinator page, where no funding round is stated
 anywhere, by deriving it from team size and attributing it `enriched`. It said plainly that
 headcount is a poor proxy, and that a later Ticket finding a real funding source could replace
