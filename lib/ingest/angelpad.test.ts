@@ -95,14 +95,33 @@ describe("parseAngelPadPortfolio, against the captured page", () => {
     }
   });
 
-  it("parses every entry on the page, rejecting none", () => {
+  it("writes no entry whose data-filter carries an exit status, naming the token for each", () => {
+    // Counted from the fixture itself, not a number this suite invented, so a future capture
+    // with a different mix of exited entries still exercises the real behaviour: every entry
+    // whose own filter states `exited` is rejected, and every other entry is still a Profile.
+    const exitedCount = [
+      ...fixture.html.matchAll(/gw-gopf-col-wrap" data-filter="([^"]*)"/g),
+    ].filter((match) => (match[1] ?? "").split(/\s+/).includes("exited"))
+      .length;
+    expect(exitedCount).toBeGreaterThan(0);
+
     const batch = parseAngelPadPortfolio(fixture.html, fixture.capture);
 
-    expect(batch.profiles).toHaveLength(41);
-    expect(batch.rejections).toEqual([]);
+    expect(batch.rejections).toHaveLength(exitedCount);
+    for (const rejection of batch.rejections) {
+      expect(rejection.field).toBe("data-filter");
+      expect(rejection.reason).toBe('AngelPad marks this entry "exited"');
+    }
+    expect(batch.profiles).toHaveLength(41 - exitedCount);
+    expect(
+      batch.profiles.some((profile) => profile.input.name === "Pipedrive"),
+    ).toBe(false);
+    expect(
+      batch.profiles.some((profile) => profile.input.name === "Astrid"),
+    ).toBe(false);
   });
 
-  it("lands exactly four Profiles on other: three unmapped Mobile entries and one that states only an exit", () => {
+  it("lands exactly three Profiles on other, the unmapped Mobile entries", () => {
     const { profiles } = parseAngelPadPortfolio(fixture.html, fixture.capture);
 
     const others = profiles.filter(
@@ -110,42 +129,25 @@ describe("parseAngelPadPortfolio, against the captured page", () => {
     );
 
     expect(others.map((profile) => profile.input.name).sort()).toEqual(
-      ["Astrid", "Fieldwire", "Spotsetter", "Truly Wireless"].sort(),
+      ["Fieldwire", "Spotsetter", "Truly Wireless"].sort(),
     );
   });
 
-  it("does not let an exit status beat a mappable category sitting beside it in the same filter attribute", () => {
+  it("attributes sector scraped for every Profile, since an entry stating only a status is rejected rather than kept", () => {
     const { profiles } = parseAngelPadPortfolio(fixture.html, fixture.capture);
 
-    const pipedrive = profiles.find(
-      (profile) => profile.input.name === "Pipedrive",
-    );
-    expect(pipedrive?.input.sector).toBe("saas-enterprise");
-
-    const paintzen = profiles.find(
-      (profile) => profile.input.name === "Paintzen",
-    );
-    expect(paintzen?.input.sector).toBe("consumer-marketplace");
-  });
-
-  it("attributes sector scraped for every Profile except Astrid, which stated no category at all", () => {
-    const { profiles } = parseAngelPadPortfolio(fixture.html, fixture.capture);
-
+    expect(profiles.length).toBeGreaterThan(0);
     for (const profile of profiles) {
-      if (profile.input.name === "Astrid") {
-        expect(profile.attribution.sector.provenance).toBe("enriched");
-      } else {
-        expect(profile.attribution.sector.provenance).toBe("scraped");
-      }
+      expect(profile.attribution.sector.provenance).toBe("scraped");
     }
   });
 
-  it("tallies the page's own fallthrough exactly: three unmapped Mobile entries, one absent", () => {
+  it("tallies the page's own fallthrough exactly: three unmapped Mobile entries, none absent", () => {
     const batch = parseAngelPadPortfolio(fixture.html, fixture.capture);
 
     expect(batch.fallthrough).toEqual({
       unmapped: new Map([["mobile", 3]]),
-      absent: 1,
+      absent: 0,
     });
   });
 });
@@ -218,26 +220,29 @@ describe("parseAngelPadPortfolio, against a page that has changed shape", () => 
     expect(batch.rejections[0]?.field).toBe("sector");
   });
 
-  it("still maps the real category when an exit status rides alongside it in the same attribute", () => {
+  it("rejects an entry whose status rides alongside a real category in the same attribute, naming data-filter", () => {
     const batch = parseAngelPadPortfolio(
       entry("exited saasf", "Sprocket", "Developer tooling."),
       CAPTURE,
     );
 
-    expect(batch.rejections).toEqual([]);
-    expect(batch.profiles[0]?.input.sector).toBe("saas-enterprise");
-    expect(batch.profiles[0]?.attribution.sector.provenance).toBe("scraped");
+    expect(batch.profiles).toEqual([]);
+    expect(batch.rejections).toHaveLength(1);
+    expect(batch.rejections[0]?.field).toBe("data-filter");
+    expect(batch.rejections[0]?.reason).toBe(
+      'AngelPad marks this entry "exited"',
+    );
   });
 
-  it("parses an entry stating only a status token, with sector other attributed enriched", () => {
+  it("rejects an entry stating only a status token, naming data-filter", () => {
     const batch = parseAngelPadPortfolio(
       entry("ap1f exited", "Sprocket", "Developer tooling."),
       CAPTURE,
     );
 
-    expect(batch.rejections).toEqual([]);
-    expect(batch.profiles[0]?.input.sector).toBe("other");
-    expect(batch.profiles[0]?.attribution.sector.provenance).toBe("enriched");
+    expect(batch.profiles).toEqual([]);
+    expect(batch.rejections).toHaveLength(1);
+    expect(batch.rejections[0]?.field).toBe("data-filter");
   });
 
   it("decodes entities in a name and description written with them", () => {

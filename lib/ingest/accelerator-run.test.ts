@@ -95,8 +95,8 @@ describe("summariseAcceleratorSource", () => {
     );
 
     expect(summary).toContain("sector fell through to other: mobile (3)");
-    expect(summary).toContain(
-      "1 Profile stated no sector and were given other.",
-    );
+    // No entry states only an exit status any longer: every one is rejected before a sector
+    // outcome is ever recorded for it. See angelpad.ts's `parseEntry`.
+    expect(summary).not.toContain("stated no sector");
   });
 });

@@ -23,9 +23,10 @@ const TODAY = "2026-09-16";
 
 /**
  * The five YC company pages already committed for `yc-company-page.test.ts`, served by a client
- * that stands in for the network. All five parse: `yc-lawdingo`'s stage is `not-stated` for want
- * of a team size (docs/adr/0015), and `yc-dropbox` lists no tags, so its sector is `other`
- * (docs/adr/0015 applied to sector — see Ticket #161).
+ * that stands in for the network. Four parse: `yc-lawdingo`'s stage is `not-stated` for want of
+ * a team size (docs/adr/0015). `yc-dropbox` is rejected — YC itself marks it `Public` — which is
+ * what makes it worth keeping in this list: a real rejection sitting beside four real Profiles,
+ * the same mix a day's run actually sees. See Ticket #387.
  */
 const SLUGS = ["stripe", "razorpay", "buxfer", "dropbox", "lawdingo"];
 
@@ -98,12 +99,17 @@ describe("fetchCompanyProfiles", () => {
 
     expect(batch.profiles.map((profile) => profile.input.name).sort()).toEqual([
       "Buxfer",
-      "Dropbox",
       "Lawdingo",
       "Razorpay",
       "Stripe",
     ]);
     expect(batch.failures).toEqual([
+      {
+        kind: "parse",
+        url: pageUrl("dropbox"),
+        field: "ycdc_status",
+        reason: 'company status is "Public", not Active',
+      },
       {
         kind: "fetch",
         url: pageUrl("gone"),
@@ -145,21 +151,21 @@ describe("persistYcProfiles, against a real database", () => {
     const second = await persistYcProfiles(scratch.db, batch.profiles);
 
     expect(first).toEqual({
-      inserted: 5,
+      inserted: 4,
       updated: 0,
       rejected: 0,
       rejections: [],
     });
     expect(second).toEqual({
       inserted: 0,
-      updated: 5,
+      updated: 4,
       rejected: 0,
       rejections: [],
     });
 
     const rows = await scratch.db.select().from(profiles);
 
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(4);
     expect(new Set(rows.map((row) => row.source))).toEqual(
       new Set([YC_SOURCE]),
     );
@@ -168,14 +174,13 @@ describe("persistYcProfiles, against a real database", () => {
       "enriched",
       "enriched",
       "enriched",
-      "enriched",
     ]);
     expect(rows.find((row) => row.name === "Lawdingo")?.stage).toBe(
       "not-stated",
     );
-    const dropbox = rows.find((row) => row.name === "Dropbox");
-    expect(dropbox?.sector).toBe("other");
-    expect(dropbox?.provenance.sector).toBe("enriched");
+    // Dropbox is not among them: YC marks it `Public`, and `fetchCompanyProfiles` rejected it
+    // before it ever reached `persistYcProfiles`.
+    expect(rows.find((row) => row.name === "Dropbox")).toBeUndefined();
   });
 
   it("stores each company's founders and links as the page states them, attributed scraped", async () => {
@@ -268,8 +273,8 @@ describe("runYcIngest", () => {
       false,
     );
     expect(run.selection.pages).toHaveLength(6);
-    expect(run.report.inserted).toBe(5);
-    expect(run.batch.failures).toHaveLength(1);
+    expect(run.report.inserted).toBe(4);
+    expect(run.batch.failures).toHaveLength(2);
     expect(ycRunFailure(run)).toBeUndefined();
 
     const again = await runYcIngest(
@@ -278,7 +283,7 @@ describe("runYcIngest", () => {
       TODAY,
     );
 
-    expect(again.report).toMatchObject({ inserted: 0, updated: 5 });
+    expect(again.report).toMatchObject({ inserted: 0, updated: 4 });
   });
 
   it("throws, before fetching any company page, when the sitemap cannot be read", async () => {
