@@ -4,6 +4,14 @@ status: accepted
 
 # Migrations run automatically on merge, before the deploy
 
+**Amended, 2026-11-30.** Ticket #374 adds a second job to the `production` environment:
+`.github/workflows/production-smoke.yml` runs `npm run smoke` on a six-hour schedule, to notice
+production breaking between deploys rather than only at the next one. It names only
+`ROLODECK_SMOKE_EMAIL` and `ROLODECK_SMOKE_PASSWORD`, the two secrets `deploy.yml`'s own smoke
+step already reads, read-only, and only when its job runs on `main`. It holds neither
+`MIGRATION_DATABASE_URL` nor `SUPABASE_POOLER_URL`, so the widening this ADR records — exactly
+two credentials, in this one environment — is unchanged.
+
 Until Ticket #137, merging did not deploy and nothing applied migrations. Deploying was
 `deploy-rolodeck.ps1`, run by hand on the server laptop, and migrating was nobody's job. Five
 Tickets merged over two days and none of them reached `rolodeck-ai.vercel.app`; by the time
