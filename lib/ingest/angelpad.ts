@@ -7,6 +7,7 @@ import { sectorFromRawText } from "./sector";
 import {
   attribute,
   type Capture,
+  type FieldProvenance,
   type ScrapedProfile,
   type ScrapedProfileResult,
 } from "./scraped-profile";
@@ -42,14 +43,14 @@ export const ANGELPAD_SOURCE = "angelpad";
  * and kept as a fixed table rather than parsed fresh from it: category labels are UI copy
  * ("Ads", "Gig Economy"), and an entry's `data-filter` attribute also carries values that are
  * not categories at all — an AngelPad batch code (`ap1f`), or `featured` — which this table
- * exists to tell apart from an actual sector. An entry whose filters match none of these is
- * rejected naming `sector`, the same as a page that stopped stating one at all.
+ * exists to tell apart from an actual sector. An entry whose filters match none of these, and
+ * carry no status token either (see `STATUS_TOKENS` below), is rejected naming `sector`, the
+ * same as a page that stopped stating one at all.
  */
 const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   "ad-tech": "Ads",
   "big-data": "Data",
   "dev-tools": "Dev Tools",
-  exited: "Exited",
   sharing: "Gig Economy",
   health: "Health",
   hr: "HR",
@@ -59,6 +60,19 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   mobility: "Mobility",
   saasf: "SaaS",
 };
+
+/**
+ * Filter tokens that state an exit status, not an industry. `exited` sits in the same
+ * `data-filter` attribute as an entry's real category, at no fixed position, so it used to beat
+ * a mappable category sitting beside it by being read off the table first. It is kept out of
+ * `CATEGORY_LABELS` so `sectorOf` can never return it as a Sector, and tracked here instead so
+ * an entry stating one — and nothing else — is still parsed. See `sectorForStatusOnly` below.
+ */
+const STATUS_TOKENS: ReadonlySet<string> = new Set(["exited"]);
+
+function hasStatusToken(filterAttribute: string): boolean {
+  return filterAttribute.split(/\s+/).some((token) => STATUS_TOKENS.has(token));
+}
 
 /**
  * One portfolio entry: its filter tags, its title link, and the nested document its write-up
@@ -96,21 +110,39 @@ function sectorOf(filterAttribute: string): string | undefined {
   return undefined;
 }
 
+/**
+ * An entry whose filters carry a status token (today only `exited`) and no category at all
+ * still needs a sector: `other` is what `SECTOR_VALUES` carries for exactly this, the same
+ * reasoning `yc-company-page.ts`'s `sectorForAbsentTag` applies to a page that states no
+ * industry tag. The page did not state an industry here either — it stated that the company
+ * exited — so the pipeline's choice of `other` is `enriched`, not `scraped`. See `parseEntry`.
+ */
+function sectorForStatusOnly(): "other" {
+  return "other";
+}
+
 function parseEntry(
   filterAttribute: string,
   rawName: string,
   descriptionHtml: string,
   capture: Capture,
 ): ScrapedProfileResult {
+  const category = sectorOf(filterAttribute);
+  const statusOnly = category === undefined && hasStatusToken(filterAttribute);
+
   const input = parseProfileInput({
     name: trimmed(decodeEntities(rawName)),
     description: trimmed(textOf(descriptionHtml)),
     // The filter attribute is free text; the column takes the controlled vocabulary, so it
-    // is mapped here as every other Source does. See `lib/ingest/sector.ts`.
+    // is mapped here as every other Source does. See `lib/ingest/sector.ts`. An entry stating
+    // only a status token (see `STATUS_TOKENS`) is not left without a sector, either: see
+    // `sectorForStatusOnly`.
     sector:
-      sectorOf(filterAttribute) === undefined
-        ? undefined
-        : sectorFromRawText(sectorOf(filterAttribute)!),
+      category !== undefined
+        ? sectorFromRawText(category)
+        : statusOnly
+          ? sectorForStatusOnly()
+          : undefined,
     // Never stated by the page: AngelPad's own admission bar. See the module comment.
     stage: "pre-seed",
   });
@@ -120,6 +152,11 @@ function parseEntry(
   }
 
   const scraped = attribute(capture, "scraped");
+  // The page stated a category and it was mapped onto the vocabulary: `scraped`. The page
+  // stated only a status and the pipeline chose `other`: `enriched`. See `sectorForStatusOnly`.
+  const sectorProvenance: FieldProvenance = statusOnly
+    ? attribute(capture, "enriched")
+    : scraped;
 
   return {
     success: true,
@@ -128,7 +165,7 @@ function parseEntry(
       attribution: {
         name: scraped,
         description: scraped,
-        sector: scraped,
+        sector: sectorProvenance,
         // Derived from the fact of appearing on this page, not read off it. See above.
         stage: attribute(capture, "enriched"),
         // The page's own link is AngelPad's write-up of the company, not reliably the

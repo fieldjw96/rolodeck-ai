@@ -19,6 +19,7 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
 
   // developer-tools
   ["developer tools", "developer-tools"],
+  ["dev tools", "developer-tools"],
   ["open source", "developer-tools"],
   ["no-code software", "developer-tools"],
 
@@ -27,6 +28,7 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["fintech infrastructure", "data-infrastructure"],
   ["data & analytics", "data-infrastructure"],
   ["infrastructure", "data-infrastructure"],
+  ["data", "data-infrastructure"],
 
   // saas-enterprise
   ["saas", "saas-enterprise"],
@@ -36,6 +38,7 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["productivity", "saas-enterprise"],
   ["marketing", "saas-enterprise"],
   ["enterprise", "saas-enterprise"],
+  ["ads", "saas-enterprise"],
 
   // fintech
   ["fintech", "fintech"],
@@ -45,6 +48,7 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["health tech", "health-bio"],
   ["healthcare", "health-bio"],
   ["healthcare & bio", "health-bio"],
+  ["health", "health-bio"],
 
   // security
   ["security & compliance", "security"],
@@ -55,6 +59,7 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["autonomous vehicles", "hardware-robotics"],
   ["aerospace", "hardware-robotics"],
   ["augmented reality", "hardware-robotics"],
+  ["mobility", "hardware-robotics"],
 
   // climate-energy
   ["climate technology", "climate-energy"],
@@ -80,7 +85,8 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["nonprofit", "other"],
 
   // deep tech and crypto are deliberately not mapped: none of the twelve Sectors fits them, so
-  // they fall through to other.
+  // they fall through to other. `mobile` is deliberately not mapped either: it names a
+  // platform, not an industry, so it also falls through to other.
 ]);
 
 /**
