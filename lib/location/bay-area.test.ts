@@ -1,26 +1,37 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  AREA_VALUES,
+  BAY_AREA,
   citiesInArea,
   eventCitiesOf,
   isBayArea,
   isOnlineEventLocation,
 } from "./bay-area";
 
+describe("the area vocabulary", () => {
+  it("offers the Bay Area and nothing else", () => {
+    expect(AREA_VALUES).toEqual([BAY_AREA]);
+    expect(BAY_AREA).toBe("Bay Area");
+  });
+});
+
 describe("citiesInArea", () => {
   it("lists the cities isBayArea accepts for the Bay Area", () => {
-    const cities = citiesInArea("Bay Area");
+    const cities = citiesInArea(BAY_AREA);
 
     expect(cities).toContain("san francisco");
     expect(cities.every((city) => isBayArea(`${city}, CA`))).toBe(true);
   });
 
-  it("reads the area case- and whitespace-insensitively", () => {
-    expect(citiesInArea("  bay area ")).toEqual(citiesInArea("Bay Area"));
+  it("lists nothing for a User who has stated no area", () => {
+    expect(citiesInArea(null)).toEqual([]);
   });
 
-  it("lists nothing for an area it has no cities for, rather than throwing", () => {
-    expect(citiesInArea("New York")).toEqual([]);
+  it("lists cities for every area in the vocabulary, so a new one cannot be forgotten here", () => {
+    for (const area of AREA_VALUES) {
+      expect(citiesInArea(area).length).toBeGreaterThan(0);
+    }
   });
 });
 

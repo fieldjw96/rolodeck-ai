@@ -11,6 +11,7 @@ import {
 } from "vitest";
 
 import { userProfiles } from "../../../db/schema";
+import { BAY_AREA, type Area } from "../../../lib/location/bay-area";
 import {
   startRouteHarness,
   type RouteHarness,
@@ -37,7 +38,7 @@ vi.mock("../../../db/connection", () => ({
 type UserProfileBody = {
   sectors: string[];
   stages: string[];
-  area: string | null;
+  area: Area | null;
   excluded_sectors: string[];
 };
 
@@ -157,6 +158,16 @@ describe("PUT /api/user-profile", () => {
     expect(rows[0]?.sectors).toEqual(["health-bio"]);
   });
 
+  it.each<Area | null>([BAY_AREA, null])(
+    "accepts an area of %o",
+    async (area) => {
+      const response = await put({ ...EMPTY_BODY, area });
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({ area });
+    },
+  );
+
   it("answers 401 rather than redirecting to /login", async () => {
     harness.signOut();
 
@@ -227,15 +238,24 @@ describe("PUT /api/user-profile with input it will not accept", () => {
     });
   });
 
-  it("answers 422 naming area for a blank area", async () => {
-    const response = await put({ ...EMPTY_BODY, area: "" });
+  /**
+   * The three spellings the free-text box used to accept. Each was stored and then widened that
+   * User's Diary to every startup event on earth, which is why `area` is a choice now: somewhere
+   * else entirely, the right place spelled the wrong way, and blank. See Ticket #375.
+   */
+  it.each(["San Francisco", "bay area", ""])(
+    "answers 422 naming area for %o",
+    async (area) => {
+      const response = await put({ ...EMPTY_BODY, area });
 
-    expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toMatchObject({
-      error: "invalid request",
-      field: "area",
-    });
-  });
+      expect(response.status).toBe(422);
+      await expect(response.json()).resolves.toMatchObject({
+        error: "invalid request",
+        field: "area",
+      });
+    },
+  );
+
 
   it("answers 422 rather than 500 for a body that is not JSON at all", async () => {
     const response = await put("not json");

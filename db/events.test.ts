@@ -3,9 +3,11 @@ import { count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  BAY_AREA,
   citiesInArea,
   eventCitiesOf,
   isOnlineEventLocation,
+  type Area,
 } from "../lib/location/bay-area";
 import type { EventInput } from "./event-input";
 import {
@@ -924,42 +926,30 @@ describe("filtering the Diary by area", () => {
     expect(names(await diary())).toEqual(["Demo Day"]);
   });
 
-  it("filters nothing for an owner whose area is unrecognised", async () => {
-    await writeUserProfile(scratch.db, JACK, {
-      sectors: [],
-      stages: [],
-      area: "New York",
-      excluded_sectors: [],
-    });
-    await persistEvents(scratch.db, {
-      source: "luma",
-      events: [SUMMIT, LONDON_TALK],
-    });
+  /**
+   * The two states a saved `area` can be in, and there are only two: `user_profiles.area` is a
+   * member of `AREA_VALUES` or `NULL`, held there by `user_profiles_area_is_controlled`. Neither
+   * widens the Diary. This replaces two tests that asserted the opposite — an unrecognised area
+   * and an empty one each filtered nothing — which is what made stating "San Francisco" buy a
+   * worldwide Diary. Both of those rows are now refused by the database. See Ticket #375.
+   */
+  it.each<Area | null>([BAY_AREA, null])(
+    "shows the Bay Area and nothing further afield for a stored area of %o",
+    async (area) => {
+      await writeUserProfile(scratch.db, JACK, {
+        sectors: [],
+        stages: [],
+        area,
+        excluded_sectors: [],
+      });
+      await persistEvents(scratch.db, {
+        source: "luma",
+        events: [SUMMIT, LONDON_TALK],
+      });
 
-    expect(names(await diary())).toEqual(
-      ["London Fintech Talk", "Sprocket Summit"].sort(),
-    );
-  });
-
-  it("filters nothing for an owner whose area is empty", async () => {
-    // Not a shape `writeUserProfile`'s own boundary allows in; written directly, as the
-    // superuser, the way `citiesInArea`'s own contract for free text has to hold regardless.
-    await scratch.db.insert(userProfiles).values({
-      userId: JACK,
-      sectors: [],
-      stages: [],
-      area: "",
-      excludedSectors: [],
-    });
-    await persistEvents(scratch.db, {
-      source: "luma",
-      events: [SUMMIT, LONDON_TALK],
-    });
-
-    expect(names(await diary())).toEqual(
-      ["London Fintech Talk", "Sprocket Summit"].sort(),
-    );
-  });
+      expect(names(await diary())).toEqual(["Sprocket Summit"]);
+    },
+  );
 });
 
 describe("matching an Event's location to the area in Postgres", () => {
@@ -998,7 +988,7 @@ describe("matching an Event's location to the area in Postgres", () => {
       })),
     });
 
-    const bayAreaCities = citiesInArea("Bay Area");
+    const bayAreaCities = citiesInArea(BAY_AREA);
     const expected = LOCATIONS.map((location, index) => ({
       inArea:
         location === undefined ||
