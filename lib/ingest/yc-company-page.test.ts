@@ -229,6 +229,49 @@ describe("provenance", () => {
     );
   });
 
+  it.each([
+    ["yc-dropbox", "San Francisco"],
+    ["yc-stripe", "San Francisco"],
+    ["yc-buxfer", "San Francisco"],
+    ["yc-lawdingo", "New York City, NY"],
+    ["yc-razorpay", "Bengaluru, India"],
+  ] as const)(
+    "reads %s's stated location %s, attributed scraped",
+    (slug, location) => {
+      const { input, attribution } = parsed(slug);
+
+      expect(input.location).toBe(location);
+      expect(attribution.location).toEqual({
+        ...fixture(slug).capture,
+        provenance: "scraped",
+      });
+    },
+  );
+
+  it.each([
+    ["null", null],
+    ["blank", "  "],
+  ])(
+    "records no location, provenance null, when the page's location is %s",
+    (_, location) => {
+      const result = parseCompanyPage(
+        pageWith({
+          name: "Sprocket",
+          one_liner: "Developer tooling for warehouse robotics.",
+          tags: ["Robotics"],
+          team_size: 10,
+          location,
+        }),
+        CAPTURE,
+      );
+
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.profile.input.location).toBeUndefined();
+      expect(result.profile.attribution.location).toBeNull();
+    },
+  );
+
   it("records no website provenance when the page lists no website", () => {
     // The real capture with one value emptied: the no-website branch is not something any
     // page we hold currently shows, and the assertion below fails loudly if the fixture ever
@@ -257,7 +300,7 @@ describe("provenance", () => {
       sector: "scraped",
       stage: "enriched",
       website: "scraped",
-      location: null,
+      location: "scraped",
       founders: "scraped",
       links: "scraped",
     });
@@ -312,6 +355,15 @@ describe("parseCompanyPage, against a source that has changed shape", () => {
     {
       changed: "team_size",
       company: { name: "Sprocket", tags: ["Fintech"], team_size: "ten" },
+    },
+    {
+      changed: "location",
+      company: {
+        name: "Sprocket",
+        tags: ["Fintech"],
+        team_size: 10,
+        location: 94107,
+      },
     },
   ])(
     "names props.company.$changed when that field changes shape",

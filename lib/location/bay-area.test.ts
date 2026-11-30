@@ -45,6 +45,19 @@ describe("isBayArea", () => {
   it("answers false for a bare state with no city stated", () => {
     expect(isBayArea("CA")).toBe(false);
   });
+
+  it("reads a bare, comma-less location as the city, the way YC and South Park Commons state it", () => {
+    expect(isBayArea("San Francisco")).toBe(true);
+  });
+
+  it("rejects a bare non-Bay-Area city, and the page's own not-a-place bucket", () => {
+    expect(isBayArea("New York")).toBe(false);
+    expect(isBayArea("Other")).toBe(false);
+  });
+
+  it("rejects a city stated with its country rather than its state", () => {
+    expect(isBayArea("Bengaluru, India")).toBe(false);
+  });
 });
 
 describe("eventCitiesOf", () => {

@@ -135,21 +135,17 @@ const BAY_AREA_CITIES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * A `location` reads "City, ST" per `db/profile-input.ts`; the city is everything before the
- * first comma. A location with no comma at all — a bare state, the fallback
- * `lib/ingest/sec-form-d.ts` writes when a filing states no city — has no city to check, and
- * is answered `false` rather than guessed at.
+ * A `location` reads "City, ST" per `db/profile-input.ts`, so the city is everything before
+ * the first comma. A location with no comma at all — Y Combinator and South Park Commons both
+ * state a bare city with no state beside it, same as the SEC Form D no-city fallback states a
+ * bare state with no city beside it — has nothing after a comma to be a state, so the whole
+ * trimmed, lower-cased text is read as the city.
  *
- * An Event's `location` is not a Profile's: Techmeme states plenty of bare cities with no
- * comma at all — "San Francisco", "London" — and those name a city same as "City, ST" does.
- * There is no bare-state fallback for an Event to be confused with, so the Diary's own
- * `eventCitiesOf` below reads a bare string as the city rather than as "no city", deliberately
- * disagreeing with this function.
+ * An Event's `location` is not a Profile's: see `eventCitiesOf` below for the one way they
+ * still disagree.
  */
-function cityOf(location: string): string | undefined {
-  const [city, rest] = location.split(",", 2);
-
-  return rest === undefined ? undefined : city?.trim().toLowerCase();
+function cityOf(location: string): string {
+  return location.split(",", 1)[0]!.trim().toLowerCase();
 }
 
 /**
@@ -158,13 +154,7 @@ function cityOf(location: string): string | undefined {
  * definitely isn't one either, which is exactly why the field is nullable at all.
  */
 export function isBayArea(location: string | null): boolean {
-  if (location === null) {
-    return false;
-  }
-
-  const city = cityOf(location);
-
-  return city !== undefined && BAY_AREA_CITIES.has(city);
+  return location !== null && BAY_AREA_CITIES.has(cityOf(location));
 }
 
 /**
@@ -188,15 +178,15 @@ export function citiesInArea(area: string | null): readonly string[] {
 /**
  * Every comma-separated field of an Event's `location`, trimmed and lower-cased, empty fields
  * dropped, in the order the Source stated them. A bare string with no comma is the one field
- * itself: see the note on `cityOf` for why an Event has no bare-state case to guard against.
+ * itself, same as `cityOf` reads it.
  *
- * A Company Profile's `cityOf` reads only the first field because `location` there is
- * structured — "City, ST" per `db/profile-input.ts` — so the city is always in that position
- * and a later field is always the state. An Event's `location` carries no such structure: Luma
- * states "Venue, City" and Techmeme states free text, so the city a Source meant can be in any
- * field, and the Diary has to check all of them rather than assume the first is it. `db/events.ts`
- * reproduces this in SQL, and `db/events.test.ts` holds the two to the same answers, the way
- * `db/deck-ranking.test.ts` does for `cityOf`.
+ * The only difference between the two: `cityOf` reads a Company Profile's `location` as
+ * structured — "City, ST" per `db/profile-input.ts` — so the city is always the first field
+ * and a later field is always the state, and only the first is read. An Event's `location`
+ * carries no such structure: Luma states "Venue, City" and Techmeme states free text, so the
+ * city a Source meant can be in any field, and the Diary has to check all of them rather than
+ * assume the first is it. `db/events.ts` reproduces this in SQL, and `db/events.test.ts` holds
+ * the two to the same answers, the way `db/deck-ranking.test.ts` does for `cityOf`.
  */
 export function eventCitiesOf(location: string): string[] {
   return location

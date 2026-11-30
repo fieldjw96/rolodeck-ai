@@ -69,6 +69,7 @@ const ycCompanySchema = z.looseObject({
   linkedin_url: z.string().nullish(),
   twitter_url: z.string().nullish(),
   github_url: z.string().nullish(),
+  location: z.string().nullish(),
 });
 
 const ycPagePayloadSchema = z.looseObject({
@@ -217,6 +218,11 @@ export function parseCompanyPage(
     candidate.website = website;
   }
 
+  const location = trimmed(company.location);
+  if (location !== undefined) {
+    candidate.location = location;
+  }
+
   const founders = foundersFrom(company.founders);
   if (founders !== undefined) {
     candidate.founders = founders;
@@ -255,8 +261,7 @@ export function parseCompanyPage(
         // state it. See above.
         stage: attribute(capture, "enriched"),
         website: input.data.website === undefined ? null : scraped,
-        // A YC company page carries no headquarters address at all.
-        location: null,
+        location: input.data.location === undefined ? null : scraped,
         // Read from the page as it states them, nothing derived, so `scraped` when present.
         founders: input.data.founders === undefined ? null : scraped,
         links: input.data.links === undefined ? null : scraped,
