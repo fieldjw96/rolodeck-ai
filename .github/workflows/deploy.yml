@@ -48,6 +48,9 @@ jobs:
     timeout-minutes: 30
     env:
       PRODUCTION_URL: https://rolodeck-ai.vercel.app
+      # Named once here; `close_alarm` and `report` both read it rather than each holding their
+      # own copy, so the two cannot drift apart and match different issues.
+      DEPLOY_ALARM_TITLE_PREFIX: Deploy to production failed
       # Which Vercel project to act on. Identifiers, not credentials, so they may sit at job
       # level. With these set the CLI needs no `vercel link`, and so no account-level read:
       # VERCEL_TOKEN is scoped to this one project, and `vercel whoami` and `vercel link` both
@@ -338,9 +341,51 @@ jobs:
           ROLODECK_SMOKE_PASSWORD: ${{ secrets.ROLODECK_SMOKE_PASSWORD }}
         run: npm run smoke -- "$PRODUCTION_URL"
 
+      # A deploy that reaches here has migrated, shipped and passed the smoke test, so any
+      # alarm an earlier failure opened is stale. Closing it here, rather than leaving it for a
+      # human, means the next real failure arrives as a fresh issue instead of a comment on one
+      # #278 showed can sit open for weeks of good deploys.
+      #
+      # No `if:` and no `continue-on-error`: it runs only when every step above succeeded, same
+      # as everything but `report`. A `gh` failure here must not fail the job — production is
+      # already live and smoke-tested, and failing would make `report` open a new alarm saying
+      # the deploy failed when it did not — so every `gh` call below is guarded and the step
+      # always exits 0.
+      - id: close_alarm
+        name: Close the deploy alarm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+                       --json number,title \
+                     | jq -r --arg prefix "$DEPLOY_ALARM_TITLE_PREFIX" \
+                         '[.[] | select(.title | startswith($prefix))] | .[].number')
+
+          for number in $existing; do
+            body="$RUNNER_TEMP/deploy-recovered-$number.md"
+            printf 'Commit `%s` deployed and passed the smoke test.\n\nRun: %s\n' \
+              "$GITHUB_SHA" "$run_url" > "$body"
+
+            if ! gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"; then
+              echo "::warning::Could not comment on issue #$number to close the deploy alarm."
+              continue
+            fi
+            if ! gh issue close "$number" --repo "$GITHUB_REPOSITORY" --reason completed; then
+              echo "::warning::Could not close issue #$number, the deploy alarm."
+              continue
+            fi
+            echo "Closed issue #$number, the deploy alarm."
+          done
+
+          exit 0
+
       # A broken deploy arrives in the same queue as everything else, not as silence. While an
       # issue from an earlier failure is still open, a repeat failure comments on it instead
-      # of opening another.
+      # of opening another. A successful deploy closes that alarm itself, in `close_alarm`
+      # above; this step only ever opens or adds to one.
       #
       # A job GitHub never starts (the environment refusing it, say) reaches no step, so it
       # opens nothing; that shows only as a red run on the commit.
@@ -371,11 +416,12 @@ jobs:
             (steps.tip_before_deploy.outcome == 'failure' || steps.tip_before_deploy.outcome == 'cancelled') && 'Check main has not moved since the migration' ||
             (steps.deploy.outcome == 'failure' || steps.deploy.outcome == 'cancelled') && 'Deploy to Vercel production' ||
             (steps.smoke.outcome == 'failure' || steps.smoke.outcome == 'cancelled') && 'Smoke test the deployment' ||
+            (steps.close_alarm.outcome == 'failure' || steps.close_alarm.outcome == 'cancelled') && 'Close the deploy alarm' ||
             'an unidentified step'
             }}
         run: |
           set -euo pipefail
-          prefix="Deploy to production failed"
+          prefix="$DEPLOY_ALARM_TITLE_PREFIX"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           body="$RUNNER_TEMP/deploy-failure.md"
 
