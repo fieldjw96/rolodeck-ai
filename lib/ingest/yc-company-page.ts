@@ -49,6 +49,13 @@ export type CompanyPageResult =
   | { readonly success: false; readonly rejection: IngestRejection };
 
 /**
+ * The one `ycdc_status` YC states for a company it still counts as one. `Public`, `Acquired`
+ * and `Inactive` are the statuses it states for the rest, but this does not enumerate them: a
+ * fourth word for "no longer early-stage" is still rejected the same way, by not matching this.
+ */
+const YC_ACTIVE_STATUS = "Active";
+
+/**
  * One entry in the page's `founders`. Loose for the same reason the company is: the payload
  * also carries `avatar_thumb_url` and `has_email`, which are deliberately never read. There is
  * no photograph, and YC states only that an email exists for its own introduction flow, never
@@ -81,6 +88,11 @@ const ycCompanySchema = z.looseObject({
   twitter_url: z.string().nullish(),
   github_url: z.string().nullish(),
   location: z.string().nullish(),
+  // YC's own statement of whether the company is still one: `Active`, or `Public`, `Acquired`
+  // or `Inactive` for a company it no longer counts. Required, not nullish — a page that stops
+  // stating it fails loudly here rather than widening intake to companies the page never says
+  // are still active. See `parseCompanyPage`'s check just below the schema parse.
+  ycdc_status: z.string(),
 });
 
 const ycPagePayloadSchema = z.looseObject({
@@ -201,6 +213,16 @@ export function parseCompanyPage(
   }
 
   const company = page.data.props.company;
+  const status = company.ycdc_status.trim();
+
+  if (status !== YC_ACTIVE_STATUS) {
+    return rejected(
+      "ycdc_status",
+      `company status is "${status}", not ${YC_ACTIVE_STATUS}`,
+      payload,
+    );
+  }
+
   const rawSector = trimmed(company.tags[0]);
   const sectorOutcome: SectorRecordOutcome =
     rawSector === undefined

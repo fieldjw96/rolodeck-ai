@@ -18,17 +18,17 @@ import {
  * - `yc-razorpay` — a description several thousand characters long.
  * - `yc-buxfer`   — a blank long description, so the one-liner is what a Profile gets, and a
  *                   team of one, which is the bottom of the stage ladder.
- * - `yc-dropbox`  — a real page that lists no industries at all, so its sector is `other`
- *                   rather than the company rejected, attributed `enriched`.
  * - `yc-lawdingo` — a real page with no team size, so there is no `stage` to derive, and the
  *                   Profile's stage is `not-stated` rather than the company rejected.
+ * - `yc-dropbox`  — a real page YC itself marks `Public`, so it is rejected rather than
+ *                   written. Loaded separately from `CLEAN` below: it is never a successfully
+ *                   parsed Profile, only the rejection fixture.
  */
 const CLEAN = [
   "yc-stripe",
   "yc-razorpay",
   "yc-buxfer",
   "yc-lawdingo",
-  "yc-dropbox",
 ] as const;
 
 const fixtures = new Map<string, CompanyFixture>();
@@ -50,7 +50,7 @@ const parsed = (slug: string): ScrapedProfile => {
 };
 
 beforeAll(async () => {
-  for (const slug of CLEAN) {
+  for (const slug of [...CLEAN, "yc-dropbox"]) {
     fixtures.set(slug, await readCompanyFixture(slug));
   }
 });
@@ -73,8 +73,14 @@ const htmlEscape = (value: string): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
-const pageWith = (company: unknown): string =>
-  `<div id="app" data-page="${htmlEscape(JSON.stringify({ props: { company } }))}"></div>`;
+// Every shape-change test below is about some field other than `ycdc_status`, so a page built
+// here is `Active` by default; a test about the status itself overrides it explicitly.
+const pageWith = (company: Record<string, unknown>): string =>
+  `<div id="app" data-page="${htmlEscape(
+    JSON.stringify({
+      props: { company: { ycdc_status: "Active", ...company } },
+    }),
+  )}"></div>`;
 
 const CAPTURE = {
   sourceUrl: "https://www.ycombinator.com/companies/example",
@@ -129,14 +135,23 @@ describe("parseCompanyPage, against captured pages", () => {
   });
 
   it("keeps a page that lists no industries, its sector `other` rather than rejected", () => {
-    const { input, attribution } = parsed("yc-dropbox");
+    const result = parseCompanyPage(
+      pageWith({
+        name: "Sprocket",
+        one_liner: "Developer tooling for warehouse robotics.",
+        tags: [],
+        team_size: 10,
+      }),
+      CAPTURE,
+    );
 
-    expect(input.name).toBe("Dropbox");
-    expect(input.sector).toBe("other");
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.profile.input.sector).toBe("other");
     // The page stated nothing; this pipeline chose `other`. See docs/adr/0015, which this
     // applies to `sector` the same way it already applies to `stage`.
-    expect(attribution.sector).toEqual({
-      ...fixture("yc-dropbox").capture,
+    expect(result.profile.attribution.sector).toEqual({
+      ...CAPTURE,
       provenance: "enriched",
     });
   });
@@ -144,7 +159,15 @@ describe("parseCompanyPage, against captured pages", () => {
   it("logs a distinct event for an absent tag than for one it does not recognise", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-    parseCompanyPage(fixture("yc-dropbox").html, fixture("yc-dropbox").capture);
+    parseCompanyPage(
+      pageWith({
+        name: "Sprocket",
+        one_liner: "Developer tooling for warehouse robotics.",
+        tags: [],
+        team_size: 10,
+      }),
+      CAPTURE,
+    );
     const absentEvent = (
       JSON.parse(logSpy.mock.calls[0]![0] as string) as { event: string }
     ).event;
@@ -221,7 +244,19 @@ describe("provenance", () => {
   });
 
   it("narrows an absent tag's sector to enriched, and a stated one's to scraped", () => {
-    expect(toProfileProvenance(parsed("yc-dropbox").attribution).sector).toBe(
+    const result = parseCompanyPage(
+      pageWith({
+        name: "Sprocket",
+        one_liner: "Developer tooling for warehouse robotics.",
+        tags: [],
+        team_size: 10,
+      }),
+      CAPTURE,
+    );
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(toProfileProvenance(result.profile.attribution).sector).toBe(
       "enriched",
     );
     expect(toProfileProvenance(parsed("yc-stripe").attribution).sector).toBe(
@@ -230,7 +265,6 @@ describe("provenance", () => {
   });
 
   it.each([
-    ["yc-dropbox", "San Francisco"],
     ["yc-stripe", "San Francisco"],
     ["yc-buxfer", "San Francisco"],
     ["yc-lawdingo", "New York City, NY"],
@@ -439,6 +473,77 @@ describe("parseCompanyPage, against a source that has changed shape", () => {
   });
 });
 
+describe("parseCompanyPage, against a company YC no longer counts as active", () => {
+  it("rejects a page whose status is not Active, naming the status it states", () => {
+    const result = parseCompanyPage(
+      fixture("yc-dropbox").html,
+      fixture("yc-dropbox").capture,
+    );
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.rejection.field).toBe("ycdc_status");
+    expect(result.rejection.reason).toBe(
+      'company status is "Public", not Active',
+    );
+  });
+
+  it.each(["Acquired", "Inactive", "public"])(
+    "rejects any stated status other than exactly Active, e.g. %s",
+    (status) => {
+      const result = parseCompanyPage(
+        pageWith({
+          name: "Sprocket",
+          one_liner: "Developer tooling.",
+          tags: ["Robotics"],
+          team_size: 10,
+          ycdc_status: status,
+        }),
+        CAPTURE,
+      );
+
+      expect(result.success).toBe(false);
+      if (result.success) return;
+      expect(result.rejection.field).toBe("ycdc_status");
+      expect(result.rejection.reason).toBe(
+        `company status is "${status}", not Active`,
+      );
+    },
+  );
+
+  it("trims the stated status before comparing it", () => {
+    const result = parseCompanyPage(
+      pageWith({
+        name: "Sprocket",
+        one_liner: "Developer tooling.",
+        tags: ["Robotics"],
+        team_size: 10,
+        ycdc_status: "  Active  ",
+      }),
+      CAPTURE,
+    );
+
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a page whose payload no longer states a status, naming it", () => {
+    const withoutStatus = fixture("yc-stripe").html.replace(
+      "&quot;ycdc_status&quot;:&quot;Active&quot;,",
+      "",
+    );
+    expect(withoutStatus).not.toBe(fixture("yc-stripe").html);
+
+    const result = parseCompanyPage(
+      withoutStatus,
+      fixture("yc-stripe").capture,
+    );
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.rejection.field).toBe("props.company.ycdc_status");
+  });
+});
+
 describe("parseCompanyPages", () => {
   it("reports how many candidates were rejected, and the field that failed each", () => {
     // No captured fixture is rejected any longer: a company with no sector or no stage is now
@@ -469,10 +574,10 @@ describe("parseCompanyPages", () => {
     });
   });
 
-  it("tallies no unmapped label across the committed pages, and one absent tag, yc-dropbox's", () => {
+  it("tallies no unmapped label and no absent tag across the committed pages", () => {
     const batch = parseCompanyPages(CLEAN.map((slug) => fixture(slug)));
 
-    expect(batch.fallthrough).toEqual({ unmapped: new Map(), absent: 1 });
+    expect(batch.fallthrough).toEqual({ unmapped: new Map(), absent: 0 });
   });
 });
 
