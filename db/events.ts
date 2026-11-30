@@ -262,7 +262,7 @@ export type DiaryEvent = {
  * Whether `location` states no venue, by the same rule `isOnlineEventLocation` reads in
  * `lib/location/bay-area.ts`: trimmed and lower-cased equal to "online".
  */
-const isOnlineLocation = sql`lower(regexp_replace(${events.location}, '^[[:space:]]+|[[:space:]]+$', '', 'g')) = 'online'`;
+export const isOnlineLocation = sql`lower(regexp_replace(${events.location}, '^[[:space:]]+|[[:space:]]+$', '', 'g')) = 'online'`;
 
 /**
  * Whether any comma-separated field of an Event's `location` is one of `areaCities`, by the
@@ -272,7 +272,7 @@ const isOnlineLocation = sql`lower(regexp_replace(${events.location}, '^[[:space
  * holds this and `eventCitiesOf` to the same answers, the way `db/deck-ranking.test.ts` does
  * for `cityOf`.
  */
-const matchesAreaCity = (areaCities: readonly string[]) =>
+export const matchesAreaCity = (areaCities: readonly string[]) =>
   sql`exists (select 1 from unnest(string_to_array(${events.location}, ',')) as field where ${inArray(sql`lower(regexp_replace(field, '^[[:space:]]+|[[:space:]]+$', '', 'g'))`, [...areaCities])})`;
 
 /**
@@ -291,7 +291,7 @@ export const DIARY_EXCLUDED_TITLE_PATTERNS: readonly RegExp[] = [
 ];
 
 /** Whether an Event's `name` matches any of `DIARY_EXCLUDED_TITLE_PATTERNS`, in Postgres. */
-const excludedByTitle = or(
+export const excludedByTitle = or(
   ...DIARY_EXCLUDED_TITLE_PATTERNS.map(
     (pattern) => sql`${events.name} ~* ${pattern.source}`,
   ),

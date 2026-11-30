@@ -31,6 +31,7 @@
     "ingest:team-pages:gather": "tsx scripts/ingest-team-pages-gather.ts",
     "ingest:team-pages:apply": "tsx scripts/ingest-team-pages-apply.ts",
     "measure:profile-duplicates": "tsx scripts/measure-profile-duplicates.ts",
+    "report:coverage": "tsx scripts/report-coverage.ts",
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
