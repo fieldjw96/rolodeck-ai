@@ -12,7 +12,13 @@ import type {
   ProvenancedField,
 } from "../../db/provenance";
 import { issueField } from "../zod/issues";
-import { sectorFromRawText } from "./sector";
+import {
+  mapSector,
+  sectorFromRawText,
+  tallySectorFallthrough,
+  type SectorFallthrough,
+  type SectorRecordOutcome,
+} from "./sector";
 
 /**
  * Parses Show HN posts, read from Algolia's Hacker News Search API, into validated
@@ -69,7 +75,11 @@ export type ScrapedProfile = {
 };
 
 export type ShowHnResult =
-  | { readonly success: true; readonly profile: ScrapedProfile }
+  | {
+      readonly success: true;
+      readonly profile: ScrapedProfile;
+      readonly sectorOutcome: SectorRecordOutcome;
+    }
   | { readonly success: false; readonly rejection: IngestRejection };
 
 /**
@@ -394,6 +404,10 @@ export function parseShowHnPost(
     );
   }
 
+  const sectorOutcome: SectorRecordOutcome = mapSector(sector).fellThrough
+    ? { kind: "fellThrough", raw: sector }
+    : { kind: "mapped" };
+
   const candidate: Record<string, unknown> = {
     name,
     description,
@@ -415,6 +429,7 @@ export function parseShowHnPost(
 
   return {
     success: true,
+    sectorOutcome,
     profile: {
       input: input.data,
       attribution: {
@@ -443,6 +458,7 @@ export function parseShowHnPost(
 export type ShowHnBatch = {
   readonly profiles: readonly ScrapedProfile[];
   readonly rejections: readonly IngestRejection[];
+  readonly fallthrough: SectorFallthrough;
 };
 
 export function parseShowHnPosts(
@@ -451,18 +467,24 @@ export function parseShowHnPosts(
 ): ShowHnBatch {
   const profiles: ScrapedProfile[] = [];
   const rejections: IngestRejection[] = [];
+  const sectorOutcomes: SectorRecordOutcome[] = [];
 
   for (const hit of hits) {
     const result = parseShowHnPost(hit, capture);
 
     if (result.success) {
       profiles.push(result.profile);
+      sectorOutcomes.push(result.sectorOutcome);
     } else {
       rejections.push(result.rejection);
     }
   }
 
-  return { profiles, rejections };
+  return {
+    profiles,
+    rejections,
+    fallthrough: tallySectorFallthrough(sectorOutcomes),
+  };
 }
 
 /**

@@ -407,6 +407,21 @@ describe("parseFormDFilings, over a batch", () => {
     expect(batch.filtered).toBe(1);
   });
 
+  it("tallies the filings' own fallthrough exactly: Other and Other Technology, no absent", () => {
+    const batch = parseFormDFilings(SLUGS.map(fixture));
+
+    // "Retailing" (sporty-and-rich) is a mapped label and does not count; the three rejected,
+    // asset-holding filings and the one filtered out of state do not reach the sector mapping
+    // at all, so neither do they.
+    expect(batch.fallthrough).toEqual({
+      unmapped: new Map([
+        ["other technology", 3],
+        ["other", 1],
+      ]),
+      absent: 0,
+    });
+  });
+
   it("does not let one unreadable filing abort the rest", () => {
     const batch = parseFormDFilings([
       { xml: "<not xml", capture: CAPTURE },

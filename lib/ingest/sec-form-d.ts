@@ -13,7 +13,13 @@ import {
   type Capture,
   type ScrapedProfile,
 } from "./scraped-profile";
-import { sectorFromRawText } from "./sector";
+import {
+  mapSector,
+  sectorFromRawText,
+  tallySectorFallthrough,
+  type SectorFallthrough,
+  type SectorRecordOutcome,
+} from "./sector";
 import { stageFromRoundName, stageFromTeamSize } from "./stage";
 import { parseXml, type XmlDocument } from "./xml";
 
@@ -136,7 +142,11 @@ export type FormDFiling = {
  * that had gone stale behind a filter that was working.
  */
 export type FormDFilingResult =
-  | { readonly outcome: "profile"; readonly profile: ScrapedProfile }
+  | {
+      readonly outcome: "profile";
+      readonly profile: ScrapedProfile;
+      readonly sectorOutcome: SectorRecordOutcome;
+    }
   | { readonly outcome: "filtered"; readonly stateOrCountry: string }
   | { readonly outcome: "rejected"; readonly rejection: IngestRejection };
 
@@ -338,6 +348,9 @@ export function parseFormDFiling({
   }
 
   const derived = deriveStage(filing, teamSize);
+  const sectorOutcome: SectorRecordOutcome = mapSector(sector).fellThrough
+    ? { kind: "fellThrough", raw: sector }
+    : { kind: "mapped" };
 
   const input = parseProfileInput({
     name: trimmed(filing.primaryIssuer.entityName),
@@ -363,6 +376,7 @@ export function parseFormDFiling({
 
   return {
     outcome: "profile",
+    sectorOutcome,
     profile: {
       input: input.data,
       attribution: {
@@ -394,11 +408,13 @@ export type FormDBatch = {
   readonly profiles: readonly ScrapedProfile[];
   readonly rejections: readonly IngestRejection[];
   readonly filtered: number;
+  readonly fallthrough: SectorFallthrough;
 };
 
 export function parseFormDFilings(filings: Iterable<FormDFiling>): FormDBatch {
   const profiles: ScrapedProfile[] = [];
   const rejections: IngestRejection[] = [];
+  const sectorOutcomes: SectorRecordOutcome[] = [];
   let filtered = 0;
 
   for (const filing of filings) {
@@ -406,6 +422,7 @@ export function parseFormDFilings(filings: Iterable<FormDFiling>): FormDBatch {
 
     if (result.outcome === "profile") {
       profiles.push(result.profile);
+      sectorOutcomes.push(result.sectorOutcome);
     } else if (result.outcome === "rejected") {
       rejections.push(result.rejection);
     } else {
@@ -413,5 +430,10 @@ export function parseFormDFilings(filings: Iterable<FormDFiling>): FormDBatch {
     }
   }
 
-  return { profiles, rejections, filtered };
+  return {
+    profiles,
+    rejections,
+    filtered,
+    fallthrough: tallySectorFallthrough(sectorOutcomes),
+  };
 }

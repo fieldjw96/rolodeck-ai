@@ -3,13 +3,18 @@ import {
   type IngestRejection,
 } from "../../db/profile-input";
 import { decodeEntities } from "./entities";
-import { sectorFromRawText } from "./sector";
+import {
+  mapSector,
+  sectorFromRawText,
+  tallySectorFallthrough,
+  type SectorFallthrough,
+  type SectorRecordOutcome,
+} from "./sector";
 import {
   attribute,
   type Capture,
   type FieldProvenance,
   type ScrapedProfile,
-  type ScrapedProfileResult,
 } from "./scraped-profile";
 
 /**
@@ -121,14 +126,34 @@ function sectorForStatusOnly(): "other" {
   return "other";
 }
 
+type AngelPadEntryResult =
+  | {
+      readonly success: true;
+      readonly profile: ScrapedProfile;
+      readonly sectorOutcome: SectorRecordOutcome;
+    }
+  | { readonly success: false; readonly rejection: IngestRejection };
+
 function parseEntry(
   filterAttribute: string,
   rawName: string,
   descriptionHtml: string,
   capture: Capture,
-): ScrapedProfileResult {
+): AngelPadEntryResult {
   const category = sectorOf(filterAttribute);
   const statusOnly = category === undefined && hasStatusToken(filterAttribute);
+
+  // See `sectorForStatusOnly` for why an entry stating neither a category nor a status token
+  // still computes an outcome here: it is discarded below, on the rejection `parseProfileInput`
+  // produces for a candidate with no sector at all.
+  const sectorOutcome: SectorRecordOutcome =
+    category !== undefined
+      ? mapSector(category).fellThrough
+        ? { kind: "fellThrough", raw: category }
+        : { kind: "mapped" }
+      : statusOnly
+        ? { kind: "absent" }
+        : { kind: "mapped" };
 
   const input = parseProfileInput({
     name: trimmed(decodeEntities(rawName)),
@@ -160,6 +185,7 @@ function parseEntry(
 
   return {
     success: true,
+    sectorOutcome,
     profile: {
       input: input.data,
       attribution: {
@@ -187,6 +213,7 @@ function parseEntry(
 export type AngelPadBatch = {
   readonly profiles: readonly ScrapedProfile[];
   readonly rejections: readonly IngestRejection[];
+  readonly fallthrough: SectorFallthrough;
 };
 
 /**
@@ -203,6 +230,7 @@ export function parseAngelPadPortfolio(
 ): AngelPadBatch {
   const profiles: ScrapedProfile[] = [];
   const rejections: IngestRejection[] = [];
+  const sectorOutcomes: SectorRecordOutcome[] = [];
 
   ITEM_PATTERN.lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -218,10 +246,13 @@ export function parseAngelPadPortfolio(
 
     if (result.success) {
       profiles.push(result.profile);
+      sectorOutcomes.push(result.sectorOutcome);
     } else {
       rejections.push(result.rejection);
     }
   }
+
+  const fallthrough = tallySectorFallthrough(sectorOutcomes);
 
   if (profiles.length === 0 && rejections.length === 0) {
     return {
@@ -233,8 +264,9 @@ export function parseAngelPadPortfolio(
           raw: html,
         },
       ],
+      fallthrough,
     };
   }
 
-  return { profiles, rejections };
+  return { profiles, rejections, fallthrough };
 }
