@@ -143,7 +143,7 @@ const BAY_AREA_CITIES: ReadonlySet<string> = new Set([
  * An Event's `location` is not a Profile's: Techmeme states plenty of bare cities with no
  * comma at all — "San Francisco", "London" — and those name a city same as "City, ST" does.
  * There is no bare-state fallback for an Event to be confused with, so the Diary's own
- * `eventCityOf` below reads a bare string as the city rather than as "no city", deliberately
+ * `eventCitiesOf` below reads a bare string as the city rather than as "no city", deliberately
  * disagreeing with this function.
  */
 function cityOf(location: string): string | undefined {
@@ -186,12 +186,34 @@ export function citiesInArea(area: string | null): readonly string[] {
 }
 
 /**
- * An Event's `location` city, for the Diary. Unlike `cityOf`, a bare string with no comma is
- * the city itself rather than "no city": see the note on `cityOf` for why an Event has no
- * bare-state case to guard against. `db/events.ts` reproduces this in SQL as
- * `eventLocationCity`, and `db/events.test.ts` holds the two to the same answers, the way
+ * Every comma-separated field of an Event's `location`, trimmed and lower-cased, empty fields
+ * dropped, in the order the Source stated them. A bare string with no comma is the one field
+ * itself: see the note on `cityOf` for why an Event has no bare-state case to guard against.
+ *
+ * A Company Profile's `cityOf` reads only the first field because `location` there is
+ * structured — "City, ST" per `db/profile-input.ts` — so the city is always in that position
+ * and a later field is always the state. An Event's `location` carries no such structure: Luma
+ * states "Venue, City" and Techmeme states free text, so the city a Source meant can be in any
+ * field, and the Diary has to check all of them rather than assume the first is it. `db/events.ts`
+ * reproduces this in SQL, and `db/events.test.ts` holds the two to the same answers, the way
  * `db/deck-ranking.test.ts` does for `cityOf`.
  */
-export function eventCityOf(location: string): string {
-  return location.split(",", 1)[0]!.trim().toLowerCase();
+export function eventCitiesOf(location: string): string[] {
+  return location
+    .split(",")
+    .map((field) => field.trim().toLowerCase())
+    .filter((field) => field.length > 0);
+}
+
+/** What Luma's `VirtualLocation` becomes, and what the Diary reads as stating no venue. */
+export const ONLINE_EVENT_LOCATION = "Online";
+
+/**
+ * Whether `location` states no venue — "the reader can attend from anywhere" — rather than a
+ * venue far away. Luma's own `VirtualLocation` writes `ONLINE_EVENT_LOCATION` through
+ * `locationOf` in `lib/ingest/luma-calendar.ts`, and the Diary's `readDiary` in `db/events.ts`
+ * reads it back through this same function, so the two cannot drift apart.
+ */
+export function isOnlineEventLocation(location: string): boolean {
+  return location.trim().toLowerCase() === ONLINE_EVENT_LOCATION.toLowerCase();
 }

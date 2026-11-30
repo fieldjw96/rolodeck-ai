@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { parseEventInput, type EventInput } from "../../db/event-input";
 import type { IngestRejection } from "../../db/profile-input";
+import { ONLINE_EVENT_LOCATION } from "../location/bay-area";
 import { issueField } from "../zod/issues";
 
 /**
@@ -188,7 +189,7 @@ function locationOf(
   }
 
   if (place["@type"] === "VirtualLocation") {
-    return "Online";
+    return ONLINE_EVENT_LOCATION;
   }
 
   const name = trimmed(place.name);
