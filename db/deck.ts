@@ -271,7 +271,7 @@ export type DeckPage = {
  * which is what lets this read the same as `cityOf` with no separate no-comma case. The ranking
  * tests hold this and `isBayArea` to the same answers.
  */
-const locationCity = sql`lower(regexp_replace(split_part(${profiles.location}, ',', 1), '^[[:space:]]+|[[:space:]]+$', '', 'g'))`;
+export const locationCity = sql`lower(regexp_replace(split_part(${profiles.location}, ',', 1), '^[[:space:]]+|[[:space:]]+$', '', 'g'))`;
 
 const weighted = (matches: SQL, weight: number) =>
   sql`case when ${matches} then ${weight}::int else 0 end`;
@@ -305,7 +305,7 @@ function statesEveryStage(stages: UserProfile["stages"]): boolean {
  * `false` when `userProfile.stages` states every Stage, for the reason `statesEveryStage`
  * explains.
  */
-function deckScore(userProfile: UserProfile): SQL<number> {
+export function deckScore(userProfile: UserProfile): SQL<number> {
   return sql<number>`(${weighted(
     inArray(profiles.sector, userProfile.sectors),
     DECK_RANK_WEIGHTS.sector,
