@@ -2,7 +2,11 @@
 import { count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { citiesInArea, eventCityOf } from "../lib/location/bay-area";
+import {
+  citiesInArea,
+  eventCitiesOf,
+  isOnlineEventLocation,
+} from "../lib/location/bay-area";
 import type { EventInput } from "./event-input";
 import {
   DIARY_EXCLUDED_TITLE_PATTERNS,
@@ -970,9 +974,18 @@ describe("matching an Event's location to the area in Postgres", () => {
     "New York, NY",
     "CA",
     undefined,
+    "Exploratorium, San Francisco",
+    "501 Folsom St, San Francisco",
+    "Frontier Tower @ Spaceship 995 Market Street, San Francisco",
+    "Silicon Valley AI Hub, 135 Constitution Drive, Menlo Park, CA 94025",
+    "Austin, TX",
+    "389 Jane Stanford Way",
+    "Online",
+    " online ",
+    "Online Summit, London",
   ];
 
-  it("agrees with eventCityOf and citiesInArea on every location", async () => {
+  it("agrees with eventCitiesOf, isOnlineEventLocation and citiesInArea on every location", async () => {
     await persistEvents(scratch.db, {
       source: "techmeme-events",
       events: LOCATIONS.map((location, index) => ({
@@ -988,7 +1001,9 @@ describe("matching an Event's location to the area in Postgres", () => {
     const bayAreaCities = citiesInArea("Bay Area");
     const expected = LOCATIONS.map((location, index) => ({
       inArea:
-        location === undefined || bayAreaCities.includes(eventCityOf(location)),
+        location === undefined ||
+        isOnlineEventLocation(location) ||
+        eventCitiesOf(location).some((city) => bayAreaCities.includes(city)),
       name: `Located ${index}`,
     }))
       .filter((row) => row.inArea)
