@@ -342,6 +342,40 @@ describe("the production deploy workflow", () => {
     expect(job.env?.PRODUCTION_URL).toBe(DEFAULT_BASE_URL);
     expect(step("smoke").run).toBe('npm run smoke -- "$PRODUCTION_URL"');
   });
+
+  it("closes the deploy alarm right after the smoke test and before the failure report", () => {
+    expect(indexOf("close_alarm")).toBe(indexOf("smoke") + 1);
+    expect(job.steps.at(-1)!.id).toBe("report");
+  });
+
+  it("gives close_alarm only the token, no `if:`, and no continue-on-error", () => {
+    const close = step("close_alarm");
+    expect(close.env).toEqual({ GH_TOKEN: "${{ github.token }}" });
+    expect(close.if).toBeUndefined();
+    expect(close["continue-on-error"]).toBeUndefined();
+  });
+
+  it("names the alarm title prefix once, and both the report and close_alarm steps read it", () => {
+    const occurrences = [
+      ...read("../.github/workflows/deploy.yml").matchAll(
+        /Deploy to production failed/g,
+      ),
+    ];
+    expect(occurrences).toHaveLength(1);
+    expect(job.env?.DEPLOY_ALARM_TITLE_PREFIX).toBe("Deploy to production failed");
+
+    expect(step("report").run ?? "").toContain("$DEPLOY_ALARM_TITLE_PREFIX");
+    expect(step("close_alarm").run ?? "").toContain(
+      "$DEPLOY_ALARM_TITLE_PREFIX",
+    );
+  });
+
+  it("closes every matching alarm as completed, and never opens a new one", () => {
+    const run = step("close_alarm").run ?? "";
+    expect(run).toContain("gh issue close");
+    expect(run).toContain("--reason completed");
+    expect(run).not.toContain("gh issue create");
+  });
 });
 
 describe("vercel.json", () => {
