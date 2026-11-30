@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { authUid, authUsers, authenticatedRole } from "drizzle-orm/supabase";
 
+import { AREA_VALUES, type Area } from "../lib/location/bay-area";
 import {
   SECTOR_VALUES,
   type CompanyLinks,
@@ -36,6 +37,8 @@ const provenanceLiterals = PROVENANCE_VALUES.map((value) => `'${value}'`).join(
 );
 
 const sectorLiterals = SECTOR_VALUES.map((value) => `'${value}'`).join(", ");
+
+const areaLiterals = AREA_VALUES.map((value) => `'${value}'`).join(", ");
 
 /**
  * A company name reduced to what identity actually depends on: case-folded, with runs of
@@ -312,9 +315,10 @@ export const userProfiles = pgTable(
       .references(() => authUsers.id, { onDelete: "cascade" }),
     sectors: text("sectors").array().$type<Sector[]>().notNull().default([]),
     stages: text("stages").array().$type<Stage[]>().notNull().default([]),
-    // A plain string rather than an enum: there is exactly one value today, and inventing a
-    // region taxonomy before there is a second region is speculative. See CLAUDE.md and the
-    // Ticket's own notes.
+    // One of `AREA_VALUES` or null — a choice, not free text, held to that by
+    // `user_profiles_area_is_controlled` below. Still `text` rather than a Postgres enum: a
+    // second area later should be one more literal in `AREA_VALUES`, not a type change and a
+    // migration that rewrites a type. See Ticket #375.
     //
     // Nullable, and with no default, because "not stated" has to be representable in a saved
     // row. `sectors`, `stages` and `excluded_sectors` each say that with an empty array, and
@@ -323,7 +327,7 @@ export const userProfiles = pgTable(
     // switched on area ranking at weight 1 and quietly reordered the Deck. `db/deck.ts` worked
     // around it by treating a *missing row* as `area: ""`, which left a saved row with nothing
     // stated impossible to express. Null is that state. See docs/adr/0011 and Ticket #191.
-    area: text("area"),
+    area: text("area").$type<Area>(),
     excludedSectors: text("excluded_sectors")
       .array()
       .$type<Sector[]>()
@@ -344,6 +348,19 @@ export const userProfiles = pgTable(
     check(
       "user_profiles_excluded_sectors_are_controlled",
       sql.raw(`excluded_sectors <@ array[${sectorLiterals}]::text[]`),
+    ),
+    /**
+     * The same for `area`, built from `AREA_VALUES` the way the two above are built from
+     * `SECTOR_VALUES`: a stated area is one this app can honour, or it is not stored at all.
+     * Null passes — "stated no area" is a real answer, and the one most rows hold.
+     *
+     * This is what makes stating an area safe. While the column was free text, "San Francisco"
+     * was accepted, matched no Bay Area city list, and so widened that User's Diary to every
+     * startup event on earth. See Ticket #375 and migration `0019_area_is_a_choice`.
+     */
+    check(
+      "user_profiles_area_is_controlled",
+      sql.raw(`area is null or area in (${areaLiterals})`),
     ),
     /**
      * A Sector cannot be both stated and excluded at once — the rule the Ticket asks be
