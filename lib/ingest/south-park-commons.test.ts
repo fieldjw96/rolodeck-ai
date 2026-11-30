@@ -94,6 +94,59 @@ describe("parseSouthParkCommonsCompanies, against the captured page", () => {
       expect(profile.attribution.website).toBeNull();
     }
   });
+
+  it("reads the page's stated location, attributed scraped, with these exact counts", () => {
+    const { profiles } = parseSouthParkCommonsCompanies(
+      fixture.html,
+      fixture.capture,
+    );
+
+    const located = profiles.filter(
+      (profile) => profile.input.location !== undefined,
+    );
+    expect(located).toHaveLength(200);
+
+    for (const profile of located) {
+      expect(profile.attribution.location).toEqual({
+        ...fixture.capture,
+        provenance: "scraped",
+      });
+    }
+
+    const counts: Record<string, number> = {};
+    for (const profile of located) {
+      const location = profile.input.location!;
+      counts[location] = (counts[location] ?? 0) + 1;
+    }
+
+    expect(counts).toEqual({
+      "San Francisco": 148,
+      "New York": 29,
+      Bengaluru: 9,
+      "Los Angeles": 6,
+      Denver: 2,
+      Miami: 2,
+      Boston: 2,
+      Vancouver: 1,
+      Seattle: 1,
+    });
+  });
+
+  it("records no location, provenance null, for the two companies the page states Other for", () => {
+    const { profiles } = parseSouthParkCommonsCompanies(
+      fixture.html,
+      fixture.capture,
+    );
+
+    const unlocated = profiles.filter(
+      (profile) => profile.input.location === undefined,
+    );
+    expect(unlocated).toHaveLength(2);
+
+    for (const profile of unlocated) {
+      expect(profile.attribution.location).toBeNull();
+    }
+  });
 });
 
 describe("provenance", () => {
@@ -134,7 +187,7 @@ describe("provenance", () => {
       sector: "scraped",
       stage: "enriched",
       website: null,
-      location: null,
+      location: "scraped",
       founders: null,
       links: null,
     });

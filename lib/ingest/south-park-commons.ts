@@ -35,14 +35,18 @@ export const SOUTH_PARK_COMMONS_SOURCE = "south-park-commons";
  * The page renders its own list from this payload, embedded as a JSON script tag rather than
  * fetched client-side — a search widget hydrates from it, but the full list a crawler sees is
  * already here on first load. Loose about keys this Source has no use for (`id`, `slug`,
- * `founded`, `status`, `location`, the thumbnail fields): the page carries more than a Profile
- * needs, and a new one is not a reason to stop ingesting.
+ * `founded`, `status`, the thumbnail fields): the page carries more than a Profile needs, and
+ * a new one is not a reason to stop ingesting.
  */
 const companySchema = z.looseObject({
   name: z.string(),
   bio: z.string().nullish(),
   industry: z.string().nullish(),
+  location: z.string().nullish(),
 });
+
+/** The page's own bucket for a company it states no place for, not a place itself. */
+const NOT_A_PLACE = "other";
 
 const companyDataSchema = z.array(companySchema);
 
@@ -65,6 +69,12 @@ function parseCompany(
   company: z.infer<typeof companySchema>,
   capture: Capture,
 ): ScrapedProfileResult {
+  const rawLocation = trimmed(company.location);
+  // "Other" is the page's own bucket for a company it states no place for — South Park
+  // Commons's equivalent of stating nothing — not a place a Profile can carry as its location.
+  const location =
+    rawLocation?.toLowerCase() === NOT_A_PLACE ? undefined : rawLocation;
+
   const input = parseProfileInput({
     name: trimmed(company.name),
     description: trimmed(company.bio),
@@ -78,6 +88,7 @@ function parseCompany(
     // Never stated by the page: South Park Commons's own admission bar, not a round any
     // company here is presently in. See the module comment.
     stage: "pre-seed",
+    location,
   });
 
   if (!input.success) {
@@ -97,8 +108,7 @@ function parseCompany(
         // Derived from the fact of appearing on this page, not read off it. See above.
         stage: attribute(capture, "enriched"),
         website: null,
-        // Never stated by South Park Commons's own page.
-        location: null,
+        location: input.data.location === undefined ? null : scraped,
         // This Source states no team and no company links, and must not guess at either.
         founders: null,
         links: null,
