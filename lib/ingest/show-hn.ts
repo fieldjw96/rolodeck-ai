@@ -41,6 +41,14 @@ import {
  */
 
 /**
+ * The Source slug this pipeline writes under. Half of a Profile's natural key — adr/0008 — and
+ * named here, rather than as a literal in the script, so `db/retired-sources.ts` can name the
+ * Source this module is without restating its slug. See docs/adr/0025: the Source is retired,
+ * and the slug is now read by the Deck, News and the team pages to leave its rows alone.
+ */
+export const SHOW_HN_SOURCE = "show-hn";
+
+/**
  * Where a fixture, or a live fetch, came from. Algolia's API is stateless per request, so
  * nothing in the response itself records what was asked for — which is what the `.meta.json`
  * sibling of each fixture supplies, the same role `yc-company-page.ts`'s `Capture` plays.

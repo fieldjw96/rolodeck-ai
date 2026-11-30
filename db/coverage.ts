@@ -43,6 +43,7 @@ import {
   matchesAreaCity,
 } from "./events";
 import { NOT_STATED_STAGE, type Sector, type Stage } from "./profile-input";
+import { fromLiveSource } from "./retired-sources";
 import { eventAttendances, events, newsItems, profiles } from "./schema";
 import type { UserProfile } from "./user-profile";
 import type { UserProfileInput } from "./user-profile-input";
@@ -124,8 +125,9 @@ export type CoverageDeckRow = {
  * Every company in `persona`'s Deck, in Deck order, each carrying its measures.
  *
  * The Deck is `readDeckPage`'s, minus the paging and minus the swipe clause: every Company
- * Profile not in an excluded Sector, ranked by `deckScore` — the Deck's own exported scoring
- * function, not a copy of it — and one row per `name_key`, the Sibling the same
+ * Profile not in an excluded Sector and not from a Retired Source, ranked by `deckScore` — the
+ * Deck's own exported scoring function, not a copy of it — and one row per `name_key`, the
+ * Sibling the same
  * `(score, created_at, id)` window picks. The outer order is the same three columns again, so
  * `top50` below is the first 50 cards the app would deal.
  */
@@ -160,7 +162,15 @@ export async function readPersonaDeck(
         ),
     })
     .from(profiles)
-    .where(notInArray(profiles.sector, userProfile.excludedSectors))
+    .where(
+      and(
+        notInArray(profiles.sector, userProfile.excludedSectors),
+        // At the same point `readDeckPage` applies it: before the window, so a company a
+        // Retired Source and a live one both found is counted under the live Source's row
+        // rather than dropping out of the report. See docs/adr/0025.
+        fromLiveSource,
+      ),
+    )
     .as("dealable");
 
   /**
@@ -168,10 +178,10 @@ export async function readPersonaDeck(
    * a `name_key`'s Company Profiles states each fillable field, and the city of the location the
    * newest of them that states one carries.
    *
-   * Grouped over every Company Profile, with no Sector exclusion, because `filled` in
-   * `db/deck.ts` fills from a Sibling without consulting the Sector either — two Sources can
-   * place one company in different Sectors, and the card still shows the website the excluded
-   * row stated. `(array_agg(… order by …))[1]` is the newest stating Sibling: rows that state no
+   * Grouped over every Company Profile, with neither the Sector exclusion nor `fromLiveSource`,
+   * because `filled` in `db/deck.ts` fills from a Sibling without consulting either — two Sources
+   * can place one company in different Sectors, and the card still shows the website the excluded
+   * or retired row stated. `(array_agg(… order by …))[1]` is the newest stating Sibling: rows that state no
    * location sort last, so the first element is a stated city or, where no Sibling states one,
    * null.
    */
@@ -406,6 +416,11 @@ export async function readEventsPerWeek(
  * The Catalogue's own shape, computed once: how much of it there is, how it is split by Source,
  * and the two kinds of likely duplicate — the Siblings the Deck collapses on read, and the
  * companies sharing a website host under different `name_key`s, which nothing collapses.
+ *
+ * Every count here is of the whole Catalogue, Retired Sources included, and `perSource` still
+ * names them. That is the point of the section: retiring a Source stops the Deck dealing its
+ * rows and leaves them in the Catalogue, so a report that hid them would stop saying how much of
+ * the Catalogue is not dealt. See docs/adr/0025.
  *
  * `siblingGroups` reuses `measureProfileDuplicates`: its `worstOffenders` are the `name_key`s
  * held under more than one Source, which is the same set as the `name_key`s held by more than

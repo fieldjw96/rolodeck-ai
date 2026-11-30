@@ -5,6 +5,7 @@ import { wroteNothing } from "../lib/ingest/form-d-run";
 import {
   parseShowHnPosts,
   showHnSearchResponseSchema,
+  SHOW_HN_SOURCE,
   toProfileProvenance,
   type Capture,
 } from "../lib/ingest/show-hn";
@@ -15,6 +16,12 @@ import { describeSectorFallthrough } from "../lib/ingest/sector";
  * a company to `profiles`. Live, network-touching, and deliberately not part of `npm test` or
  * CI: `lib/ingest/show-hn.test.ts` covers the parsing offline, against committed fixtures, and
  * this is the one place that actually calls the API and the database.
+ *
+ * **`show-hn` is a Retired Source (docs/adr/0025).** Nothing runs this on a schedule any more:
+ * its workflow is deleted, and a hand run writes Company Profiles the Deck will not deal, News
+ * will not gather for and the team-page enrichment will not read a site for. The rows already
+ * written stay in the Catalogue, and on any Watchlist that Kept them. Running it by hand is
+ * still how the parser is exercised against the live API.
  *
  *     ROLODECK_INGEST_DATABASE_URL=... npm run source:show-hn
  *
@@ -62,7 +69,7 @@ async function main(): Promise<void> {
   }));
 
   const report = await persistProfiles(await getIngestDb(), {
-    source: "show-hn",
+    source: SHOW_HN_SOURCE,
     candidates,
   });
 

@@ -13,6 +13,7 @@ import { alias } from "drizzle-orm/pg-core";
 
 import type { Database } from "./connection";
 import type { Founder } from "./profile-input";
+import { fromLiveSource } from "./retired-sources";
 import { profiles } from "./schema";
 
 /**
@@ -50,6 +51,12 @@ export const TEAM_PAGE_RETRY_AFTER_DAYS = 30;
  * is not taken at all, and neither is one whose Sibling already states `founders` — `db/deck.ts`
  * would deal that Sibling's team from the row already in hand, so reading this company's site a
  * second time would only duplicate what the Deck can already fill.
+ *
+ * Neither is a row from a Retired Source: a model reads each candidate's site, so every row in
+ * this queue costs money, and a row the Deck will never deal has no card for a team to appear on
+ * (docs/adr/0025). `fromLiveSource` is on the candidate and deliberately not on the Sibling
+ * `notExists` below — a retired Sibling that already states `founders` still answers the question
+ * that clause asks, because the Deck's fill rule will still deal its team.
  */
 export async function selectTeamPageCandidates(
   db: Database,
@@ -70,6 +77,7 @@ export async function selectTeamPageCandidates(
       and(
         isNull(profiles.founders),
         isNotNull(profiles.website),
+        fromLiveSource,
         or(
           isNull(profiles.foundersSoughtAt),
           lt(profiles.foundersSoughtAt, retryBefore),
