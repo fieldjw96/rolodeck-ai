@@ -49,6 +49,12 @@ sitemap as captured, and refreshes the same way:
 curl https://www.ycombinator.com/companies/sitemap.xml -o db/fixtures/yc-sitemap.xml
 ```
 
+`show-hn` is a **Retired Source** (`docs/adr/0025`): its scheduled workflow is deleted, the
+script below still runs by hand, and the Company Profiles a hand run writes are not dealt by the
+Deck, gathered for by News or read for a team by the enrichment. The same holds for `sec-form-d`,
+whose script is `scripts/ingest-sec-form-d.ts` and whose parser is `lib/ingest/sec-form-d.ts`.
+Both stay runnable so their parsers can still be exercised against the live API and EDGAR.
+
 `lib/ingest/show-hn.ts` reads the same way from Algolia's Hacker News Search API instead of a
 scraped page: free, keyed, and JSON, so nothing here is scraped or parsed out of markup. A
 Show HN post never states funding, so every record gets `stage: "pre-seed"` and `enriched`
@@ -165,23 +171,29 @@ a calendar naming companies nobody has Kept reads differently from one naming no
 
 ## Scheduled runs
 
-The seven Sources above are on a schedule in `.github/workflows/`, not run by hand. `ingest-sec-form-d.yml`,
+The five live Sources above are on a schedule in `.github/workflows/`, not run by hand.
 `ingest-accelerator-batches.yml` (South Park Commons and AngelPad — AngelPad's own `data-filter`
 carries the token `exited` for a company it says has left the portfolio, rejected naming
-`status` the same as a YC page stating one) and `ingest-show-hn.yml` run
-weekly, Monday mornings UTC: company Sources change slowly, and EDGAR and Show HN are public
+`status` the same as a YC page stating one) runs
+weekly, Monday mornings UTC: company Sources change slowly, and those pages are public
 services `lib/ingest/throttle.ts` already asks this project to be polite to. `ingest-events.yml`
 and `ingest-news.yml` run daily, since the Diary and News go stale by definition.
 `ingest-ycombinator.yml` runs daily too, though YC changes no faster than the other company
 Sources: each run fetches one bounded window of its sitemap, and the window only advances a day
-at a time. All six are
+at a time. All four are
 GitHub-hosted runners calling one shared workflow, `ingest-run.yml`, which runs the same `npm
 run <script>` documented above and authenticates with the `ROLODECK_INGEST_DATABASE_URL` Actions
 secret from "Ingest's credential", never `SUPABASE_SECRET_KEY`. Each workflow's own
 `concurrency` group serialises its runs, so a slow weekly run cannot overlap the next.
 
+The two Retired Sources have no workflow at all. Deleting their callers, rather than only
+removing their cron, is what retiring them means here: a caller with no `schedule.cron` is
+refused by `lib/ingest/workflow-schedules.ts`, because a Source with no cadence cannot be late,
+and deleting the file takes the Source out of the freshness check below with no other change.
+See `docs/adr/0025`.
+
 Trigger any of them by hand from the Actions tab (Actions → the workflow's name → **Run
-workflow**) or with `gh workflow run ingest-sec-form-d.yml`; every one of them also carries a
+workflow**) or with `gh workflow run ingest-ycombinator.yml`; every one of them also carries a
 `workflow_dispatch` trigger for exactly that, since the first thing anyone does with a broken
 schedule is run it themselves.
 

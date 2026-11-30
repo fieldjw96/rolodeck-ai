@@ -1,9 +1,16 @@
 ---
 status: accepted
-amended-by: 0024
+amended-by: 0024, 0025
 ---
 
 # News gathers for the whole Catalogue, and stores an article once
+
+_Amended by docs/adr/0025, 2026-11-30: News gathers for every Company Profile from a **live
+Source**, rather than for every Company Profile the Catalogue holds. A Retired Source's rows are
+skipped — `readCatalogueCompaniesForNews` carries `fromLiveSource` — and that narrowing follows
+the argument below rather than contradicting it: the work is worth spending on a company Users
+could be dealt, and a retired row cannot be dealt at all. Nothing already stored is removed, and
+`readNews` and `readNewsForProfile` still show it._
 
 This is the second ADR numbered 0022; the other is the audit gate, as 0015 is both the
 not-stated stage and reading publisher feeds. A reference to "ADR 0022" in the News code and

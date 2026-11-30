@@ -1,8 +1,17 @@
 ---
 status: accepted
+amended-by: 0025
 ---
 
 # The Deck ranks by the User Profile rather than filtering, with excluded Sectors the one exception
+
+_Amended by docs/adr/0025, 2026-11-30: excluded Sectors are no longer the only exception. The
+Company Profiles of a **Retired Source** — `sec-form-d` and `show-hn` — are not dealt either.
+That is a second exception of a different kind: an excluded Sector is a preference this ADR's
+own argument is about, stated by a User and ranking nothing because they asked for it, while a
+Retired Source is an exclusion by Source, the same for every reader, and nothing a User Profile
+can state or unstate. Everything below about ranking rather than filtering still holds for every
+Company Profile from a Source the pipeline runs._
 
 Until this decision the Deck dealt every Company Profile newest-first, which is how a company
 with a $50M Series A came to the top of a Deck whose brief is Bay Area startups. The User

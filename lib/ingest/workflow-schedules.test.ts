@@ -198,10 +198,7 @@ describe("this repository's own workflows", () => {
     it.each(["ingest:sec-form-d", "source:show-hn", "SEC_EDGAR_CONTACT"])(
       "has no workflow mentioning %s",
       async (needle) => {
-        const files = await readFiles(
-          [".github/workflows"],
-          [".yml", ".yaml"],
-        );
+        const files = await readFiles([".github/workflows"], [".yml", ".yaml"]);
 
         expect(files).not.toHaveLength(0);
         expect(

@@ -28,6 +28,4 @@ export const RETIRED_SOURCES = [SEC_FORM_D_SOURCE, SHOW_HN_SOURCE] as const;
  * rather than vanish because its best-ranked Sibling was retired. That is the same rule
  * docs/adr/0024 already gives for a Sibling a Sector exclusion removes.
  */
-export const fromLiveSource = notInArray(profiles.source, [
-  ...RETIRED_SOURCES,
-]);
+export const fromLiveSource = notInArray(profiles.source, [...RETIRED_SOURCES]);

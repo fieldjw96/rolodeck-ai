@@ -1,7 +1,7 @@
 # rolodeck-ai
 
 A swipeable deck of early-stage Bay Area startup profiles. Each card is a company, built from
-public sources: Y Combinator, SEC Form D filings, accelerator batches and Show HN. Swipe to
+public sources: Y Combinator and accelerator batches. Swipe to
 Keep or Pass. Kept companies go on a Watchlist, with related news and events tracked
 alongside.
 

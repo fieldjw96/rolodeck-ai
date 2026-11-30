@@ -67,11 +67,17 @@ so a persona that checked every box would be measuring a Deck ranked by Sector a
 ## What the Deck is, here
 
 The same Deck the app deals, minus the paging and minus the swipes. For a persona it is every
-Company Profile not in a Sector that persona excludes, ranked by `deckScore` — `db/deck.ts`'s own
-exported scoring function, not a second copy of it — with one card per `name_key`: the Sibling
+Company Profile not in a Sector that persona excludes and not from a **Retired Source**, ranked
+by `deckScore` — `db/deck.ts`'s own exported scoring function, not a second copy of it — with one
+card per `name_key`: the Sibling
 the same `(score, created_at, id)` window `readDeckPage` uses picks, and the rest not dealt. The
 order is those same three columns. There is no swipe clause, because a persona has swiped nothing
 and the role this runs as could not read a swipe if it had.
+
+Both exclusions are applied _before_ that window, exactly where `readDeckPage` applies them, so a
+company a Retired Source and a live Source both found is counted under the live Source's row
+rather than dropping out of the report. `sec-form-d` and `show-hn` are the Retired Sources; see
+ADR 0025. Their rows are still Catalogue, so Catalogue health below still counts them.
 
 `db/coverage.test.ts` holds this to `readDeckPage` directly: for every persona, paging the real
 Deck to its end yields exactly the set of ids the report counts, and its first fifty ids, in
@@ -138,7 +144,9 @@ own upcoming Events starting inside those 28 days, and records that one disagree
 Computed once.
 
 - **Company Profiles**, **distinct `name_key`s**, and **Company Profiles per Source**, by Source
-  slug.
+  slug. Every count here is of the whole Catalogue, Retired Sources included, and the per-Source
+  table still names them: retiring a Source leaves its rows where they are, so hiding them would
+  stop this saying how much of the Catalogue is no longer dealt.
 - **`sibling_groups`** — `name_key`s held by more than one Company Profile: one company more than
   one Source found, which the Deck, the Watchlist and the News page collapse on read (ADR 0024).
   Reuses `measureProfileDuplicates`, whose "worst offenders" are the `name_key`s under more than
