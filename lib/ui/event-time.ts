@@ -20,12 +20,15 @@ const EVENT_TIME = new Intl.DateTimeFormat("en-US", {
  * hands out — as en-US 12-hour time: `"18:00"` reads "6:00 PM", `"00:00"` reads "12:00 AM".
  */
 export function formatEventTime(time: string): string {
-  // ICU has moved the separator before "AM"/"PM" between a plain space and U+202F (narrow
-  // no-break space) across CLDR releases, so the same call answers differently on two Node
-  // versions — here, in CI, and on Vercel. Folded to a plain space so the Diary reads the same
-  // everywhere and a test may assert the string it shows.
+  // ICU has moved the separator before "AM"/"PM" between a plain space and a narrow no-break
+  // space across CLDR releases, so the same call answers differently on two Node versions —
+  // here, in CI and on Vercel. The pattern an en-US short time follows holds exactly one run of
+  // whitespace, so folding every run to a plain space leaves the Diary reading the same
+  // everywhere, and lets a test assert the string it shows. Written as `\s` rather than as the
+  // code points themselves: an invisible character in a character class is a character class
+  // nobody can review.
   return EVENT_TIME.format(new Date(`1970-01-01T${time}:00Z`)).replace(
-    /[  ]/g,
+    /\s+/g,
     " ",
   );
 }
