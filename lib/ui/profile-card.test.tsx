@@ -521,6 +521,7 @@ const sampleEvents: EventsTabEvent[] = [
     name: "Security Summit",
     url: "https://example.com/security-summit",
     startDate: "2026-10-01",
+    startTime: null,
     endDate: "2026-10-02",
     location: "San Francisco, CA",
   },
@@ -529,6 +530,7 @@ const sampleEvents: EventsTabEvent[] = [
     name: "Analytics Meetup",
     url: "https://example.com/analytics-meetup",
     startDate: "2026-11-01",
+    startTime: null,
     endDate: null,
     location: null,
   },
@@ -583,6 +585,32 @@ describe("the News and Events tabs", () => {
     // A single-day Event states its date once, not as a range of the same day twice.
     expect(within(second!).getByText("Sun, Nov 1, 2026")).toBeInTheDocument();
     expect(within(second!).queryAllByText("Sun, Nov 1, 2026")).toHaveLength(1);
+  });
+
+  it("shows an Event's stated start time beside its date, and shows the date alone without one", () => {
+    renderFull({
+      events: {
+        status: "ready",
+        items: [
+          { ...sampleEvents[0]!, startTime: "18:00", endDate: null },
+          sampleEvents[1]!,
+        ],
+      },
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Events" }));
+    const panel = screen.getByRole("tabpanel", { name: "Events" });
+    const [timed, untimed] = within(panel).getAllByRole("listitem");
+
+    // The same `<date> · <time>` the Diary writes, through the same formatter, and the machine
+    // form carries the local time rather than an instant.
+    const start = within(timed!).getByText("Thu, Oct 1, 2026 · 6:00 PM");
+    expect(start).toHaveAttribute("datetime", "2026-10-01T18:00");
+
+    // An Event whose Source stated only a date reads exactly as it did before the field.
+    const dateOnly = within(untimed!).getByText("Sun, Nov 1, 2026");
+    expect(dateOnly).toHaveAttribute("datetime", "2026-11-01");
+    expect(within(untimed!).queryByText(/·/)).toBeNull();
   });
 
   it("says plainly when there is no News or no upcoming Events, rather than a blank panel", () => {

@@ -112,6 +112,35 @@ describe("parseLumaCalendar, against every committed capture", () => {
   );
 
   it.each(LUMA_CALENDARS.map((calendar) => calendar.source))(
+    "keeps the start time %s states for every one of its Events",
+    (source) => {
+      const { events } = parseLumaCalendar(captureOf(source).text);
+
+      // Luma states a time for every Event it publishes, so a capture with one missing means
+      // either the page changed shape or the parser dropped it.
+      for (const event of events) {
+        expect(event.startTime, `${event.name} states no start time`).toMatch(
+          /^([01]\d|2[0-3]):[0-5]\d$/,
+        );
+      }
+    },
+  );
+
+  it("keeps a non-Pacific Event's own clock time, with no conversion to Pacific", () => {
+    const { events } = parseLumaCalendar(captureOf("luma-ai-events-sf").text);
+
+    // Stated as `2026-10-04T16:00:00.000-05:00`: 4pm in Austin, which is 2pm in San Francisco
+    // and 21:00 UTC. The Event's own clock is the one that is kept, as its date already is.
+    const austin = events.find(
+      (event) => event.name === "Austin Builder House",
+    );
+
+    expect(austin).toBeDefined();
+    expect(austin?.startDate).toBe("2026-10-04");
+    expect(austin?.startTime).toBe("16:00");
+  });
+
+  it.each(LUMA_CALENDARS.map((calendar) => calendar.source))(
     "finds at least one Event on %s stating a company as hosting",
     (source) => {
       const { events } = parseLumaCalendar(captureOf(source).text);
@@ -144,6 +173,7 @@ describe("parseLumaCalendar, against the Bond AI capture", () => {
       externalId: "https://luma.com/7a4iutvp",
       name: "AI Security Hackathon - By Hackathons.team",
       startDate: "2026-09-13",
+      startTime: "09:30",
       endDate: "2026-09-13",
       location: "501 Folsom St, San Francisco",
       url: "https://luma.com/7a4iutvp",
@@ -160,6 +190,8 @@ describe("parseLumaCalendar, against the Bond AI capture", () => {
     );
 
     expect(tasting?.startDate).toBe("2026-09-15");
+    // And keeps 17:00 as the time it says, rather than the 00:00 UTC it also is.
+    expect(tasting?.startTime).toBe("17:00");
   });
 
   it("names a hosting Organization as attending, and never a hosting Person", () => {

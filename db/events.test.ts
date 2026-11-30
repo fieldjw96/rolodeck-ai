@@ -288,6 +288,21 @@ describe("persistEvents", () => {
     expect(row?.location).toBeNull();
   });
 
+  it("stores the start time a Source states, and null where it states only a date", async () => {
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...SUMMIT, startTime: "17:00" }, DEMO_DAY],
+    });
+
+    const rows = await scratch.db.select().from(events);
+    const byName = new Map(rows.map((row) => [row.name, row.startTime]));
+
+    // Postgres stores a `time` to the second and sends it back that way; the trim to `HH:MM`
+    // is `readDiary`'s and `readEventsForProfile`'s, not this table's.
+    expect(byName.get("Sprocket Summit")).toBe("17:00:00");
+    expect(byName.get("Demo Day")).toBeNull();
+  });
+
   it("rejects a malformed Event naming the field, and still writes the rest", async () => {
     const report = await persistEvents(scratch.db, {
       source: "luma",
@@ -360,6 +375,29 @@ describe("persistEvents idempotency", () => {
       name: "Sprocket Summit 2026",
       startDate: "2026-10-02",
     });
+  });
+
+  it("re-writes the start time, and clears it when the Source stops stating one", async () => {
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...SUMMIT, startTime: "17:00" }],
+    });
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...SUMMIT, startTime: "18:30" }],
+    });
+
+    await expect(
+      scratch.db.select({ startTime: events.startTime }).from(events),
+    ).resolves.toEqual([{ startTime: "18:30:00" }]);
+
+    // A Source that moves an Event to an all-day listing is stating that it has no time, and
+    // `excluded.start_time` carries that rather than leaving yesterday's answer behind.
+    await persistEvents(scratch.db, { source: "luma", events: [SUMMIT] });
+
+    await expect(
+      scratch.db.select({ startTime: events.startTime }).from(events),
+    ).resolves.toEqual([{ startTime: null }]);
   });
 
   it("keeps the same id from two Sources as two Events", async () => {
@@ -512,6 +550,7 @@ describe("reading the Diary", () => {
         id: expect.any(String),
         name: "Demo Day",
         startDate: "2026-11-01",
+        startTime: null,
         endDate: null,
         location: null,
         url: "https://example.com/demo-day",
@@ -519,6 +558,44 @@ describe("reading the Diary", () => {
         keptCompanies: [],
         past: false,
       },
+    ]);
+  });
+
+  it("hands out a stated start time as HH:MM, and null where none was stated", async () => {
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...MEETUP, startTime: "09:05" }, DEMO_DAY],
+    });
+
+    const read = await diary();
+    const byName = new Map(read.map((event) => [event.name, event.startTime]));
+
+    // Postgres's own `09:05:00`, trimmed to the shape `eventInputSchema` accepts on the way in.
+    expect(byName.get("Robotics Meetup")).toBe("09:05");
+    expect(byName.get("Demo Day")).toBeNull();
+  });
+
+  it("orders and filters by day alone, whatever time an Event states", async () => {
+    // The start time is shown, never read: a 6pm Event on the 1st still comes before a 9am one
+    // on the 2nd, and an Event earlier today is still upcoming all day. See `readDiary`.
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        { ...MEETUP, startDate: "2026-09-20", startTime: "18:00" },
+        {
+          ...SUMMIT,
+          startDate: "2026-09-21",
+          endDate: undefined,
+          startTime: "09:00",
+        },
+        { ...DEMO_DAY, startDate: TODAY, startTime: "08:00" },
+      ],
+    });
+
+    expect((await diary()).map((event) => event.name)).toEqual([
+      "Demo Day",
+      "Robotics Meetup",
+      "Sprocket Summit",
     ]);
   });
 
@@ -1109,6 +1186,27 @@ describe("readEventsForProfile", () => {
     expect(items.map((item) => item.name)).toEqual([
       "Robotics Meetup",
       "Sprocket Summit",
+    ]);
+  });
+
+  it("hands the card a stated start time as HH:MM, and null where none was stated", async () => {
+    const sprocket = await company("Sprocket");
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        { ...MEETUP, startTime: "18:30" },
+        { ...SUMMIT, attendees: ["Sprocket"] },
+      ],
+    });
+
+    const items = await readEventsForProfile(scratch.db, {
+      profileId: sprocket,
+      today: TODAY,
+    });
+
+    expect(items.map((item) => [item.name, item.startTime] as const)).toEqual([
+      ["Robotics Meetup", "18:30"],
+      ["Sprocket Summit", null],
     ]);
   });
 

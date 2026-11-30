@@ -559,6 +559,49 @@ describe("what ingest does, as the ingest role", () => {
     expect(await scratch.db.select().from(eventAttendances)).toHaveLength(1);
   });
 
+  /**
+   * The grant migration 0020 makes. 0009 revoked table-wide `UPDATE` from this role and said a
+   * column added later gets none until a migration grants it, so an `on conflict do update` that
+   * sets `start_time` is refused outright without it — and because Luma states a time for every
+   * Event it publishes, the very first re-ingest of an existing Event would take the whole
+   * events run down with it. Written as what the run does rather than as a privilege lookup, so
+   * it fails the way production would.
+   */
+  it("re-writes an Event's start time, which only the 0020 grant allows", async () => {
+    const mixer = (startTime?: string): EventInput => ({
+      externalId: "mixer@example.com",
+      name: "Sprocket Mixer",
+      startDate: "2026-10-01",
+      ...(startTime === undefined ? {} : { startTime }),
+      url: "https://example.com/mixer",
+      attendees: [],
+    });
+
+    await scratch.as("rolodeck_ingest");
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [mixer("17:00")],
+    });
+    const moved = await persistEvents(scratch.db, {
+      source: "luma",
+      events: [mixer("18:30")],
+    });
+    const [afterMove] = await scratch.db
+      .select({ startTime: events.startTime })
+      .from(events);
+
+    // A later run that states no time at all clears it, which is the same `UPDATE` grant.
+    await persistEvents(scratch.db, { source: "luma", events: [mixer()] });
+    const [afterClear] = await scratch.db
+      .select({ startTime: events.startTime })
+      .from(events);
+    await scratch.reset();
+
+    expect(moved).toMatchObject({ inserted: 0, updated: 1 });
+    expect(afterMove?.startTime).toBe("18:30:00");
+    expect(afterClear?.startTime).toBeNull();
+  });
+
   it("stores News for the whole Catalogue, and records coverage, without being able to read swipes", async () => {
     const ramp = await companyProfile("Ramp");
     await companyProfile("Quiet Co");
