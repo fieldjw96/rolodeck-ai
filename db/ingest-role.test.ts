@@ -186,6 +186,8 @@ describe("the ingest role itself", () => {
       {
         table: "public.events",
         privilege: "UPDATE",
+        // `start_time` is 0020's: a column added after 0009 revoked the table-wide grant gets
+        // no `UPDATE` until a migration grants it, so it has to be named both there and here.
         columns: [
           "created_at",
           "end_date",
@@ -194,6 +196,7 @@ describe("the ingest role itself", () => {
           "name",
           "source",
           "start_date",
+          "start_time",
           "url",
         ],
       },

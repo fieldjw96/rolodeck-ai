@@ -214,7 +214,7 @@ describe("an Event's start time", () => {
       { ...DEMO_DAY, start_date: "2026-12-04", start_time: "18:00" },
     ]);
 
-    const start = await screen.findByText("Thu, Dec 4, 2026 · 6:00 PM", {
+    const start = await screen.findByText("Fri, Dec 4, 2026 · 6:00 PM", {
       selector: "time",
     });
 
@@ -226,12 +226,12 @@ describe("an Event's start time", () => {
   it("reads exactly as before where the Source stated no time", async () => {
     renderWith([{ ...DEMO_DAY, start_date: "2026-12-04", start_time: null }]);
 
-    const start = await screen.findByText("Thu, Dec 4, 2026", {
+    const start = await screen.findByText("Fri, Dec 4, 2026", {
       selector: "time",
     });
 
     expect(start).toHaveAttribute("datetime", "2026-12-04");
-    expect(start.closest("p")).toHaveTextContent(/^Thu, Dec 4, 2026$/);
+    expect(start.closest("p")).toHaveTextContent(/^Fri, Dec 4, 2026$/);
   });
 
   it("hangs the time off the start of a multi-day Event, not off the range", async () => {
