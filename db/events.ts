@@ -259,14 +259,21 @@ export type DiaryEvent = {
 };
 
 /**
- * `location`'s city as `eventCityOf` reads it in `lib/location/bay-area.ts`: lower-cased and
- * trimmed, and everything before the first comma when there is one — but, unlike a Company
- * Profile's `locationCity` in `db/deck.ts`, the whole string when there is not, since a bare
- * city is exactly how Techmeme states plenty of real ones. `split_part` on a string with no
- * comma already returns the whole string as its first field, so no `case` is needed here the
- * way `locationCity` needs one.
+ * Whether `location` states no venue, by the same rule `isOnlineEventLocation` reads in
+ * `lib/location/bay-area.ts`: trimmed and lower-cased equal to "online".
  */
-const eventLocationCity = sql`lower(regexp_replace(split_part(${events.location}, ',', 1), '^[[:space:]]+|[[:space:]]+$', '', 'g'))`;
+const isOnlineLocation = sql`lower(regexp_replace(${events.location}, '^[[:space:]]+|[[:space:]]+$', '', 'g')) = 'online'`;
+
+/**
+ * Whether any comma-separated field of an Event's `location` is one of `areaCities`, by the
+ * same split-trim-fold rule `eventCitiesOf` reads in `lib/location/bay-area.ts`:
+ * `string_to_array` splits on commas the way `.split(",")` does there, and each field is then
+ * trimmed and lower-cased the same way `eventCitiesOf` folds every field. `db/events.test.ts`
+ * holds this and `eventCitiesOf` to the same answers, the way `db/deck-ranking.test.ts` does
+ * for `cityOf`.
+ */
+const matchesAreaCity = (areaCities: readonly string[]) =>
+  sql`exists (select 1 from unnest(string_to_array(${events.location}, ',')) as field where ${inArray(sql`lower(regexp_replace(field, '^[[:space:]]+|[[:space:]]+$', '', 'g'))`, [...areaCities])})`;
 
 /**
  * Titles the Diary leaves out unless a Kept Company Profile attends — Techmeme states no
@@ -334,11 +341,13 @@ export const DIARY_PAST_LIMIT = 30;
  * are right, and they cannot be the same value, so only one of them gets to be the default
  * nobody chose — and it is this one, where the asymmetry is explained.
  *
- * An Event is filtered out only when its `location` states a city and that city is outside every
- * city `citiesInArea` lists for the area; a `location` of null is always kept, per the Ticket,
- * since a Source that states no location is not a Source that stated a distant one. An area
- * `citiesInArea` has no list for — including one nobody has ever typed — filters nothing at all,
- * matching `citiesInArea`'s own contract.
+ * An Event is kept when its `location` is null, when it is Online by `isOnlineEventLocation`'s
+ * rule, or when any comma-separated field of it — read by `eventCitiesOf` — is a city
+ * `citiesInArea` lists for the area; it is filtered out only when none of those hold. A
+ * `location` of null is always kept, per the Ticket, since a Source that states no location is
+ * not a Source that stated a distant one, and Online is read the same way: it states no venue,
+ * not a venue far away. An area `citiesInArea` has no list for — including one nobody has ever
+ * typed — filters nothing at all, matching `citiesInArea`'s own contract.
  *
  * This is deliberately unlike `db/deck.ts`, which ranks a Company Profile by area rather than
  * hiding it: see docs/adr/0011. An unranked Company Profile is still worth a swipe; an Event on
@@ -383,7 +392,8 @@ export async function readDiary(
       ? undefined
       : or(
           isNull(events.location),
-          inArray(eventLocationCity, [...areaCities]),
+          isOnlineLocation,
+          matchesAreaCity(areaCities),
         ),
     or(sql`not (${excludedByTitle})`, sql`exists (${keptAttendees(sql`1`)})`),
   );

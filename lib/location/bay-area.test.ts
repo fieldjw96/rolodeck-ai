@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { citiesInArea, eventCityOf, isBayArea } from "./bay-area";
+import {
+  citiesInArea,
+  eventCitiesOf,
+  isBayArea,
+  isOnlineEventLocation,
+} from "./bay-area";
 
 describe("citiesInArea", () => {
   it("lists the cities isBayArea accepts for the Bay Area", () => {
@@ -42,18 +47,34 @@ describe("isBayArea", () => {
   });
 });
 
-describe("eventCityOf", () => {
-  it("reads a bare city with no comma as the city itself, unlike a Profile's cityOf", () => {
-    expect(eventCityOf("San Francisco")).toBe("san francisco");
+describe("eventCitiesOf", () => {
+  it("reads a bare string with no comma as the one field", () => {
+    expect(eventCitiesOf("San Francisco")).toEqual(["san francisco"]);
   });
 
-  it("reads everything before the first comma when there is one", () => {
-    expect(eventCityOf("Santa Clara, CA")).toBe("santa clara");
-    expect(eventCityOf("Oakland, California, USA")).toBe("oakland");
+  it("reads every comma-separated field, in order", () => {
+    expect(eventCitiesOf("Exploratorium, San Francisco")).toEqual([
+      "exploratorium",
+      "san francisco",
+    ]);
   });
 
-  it("trims and case-folds either shape", () => {
-    expect(eventCityOf("  San Jose  ")).toBe("san jose");
-    expect(eventCityOf("  Palo Alto , CA")).toBe("palo alto");
+  it("trims and case-folds every field", () => {
+    expect(eventCitiesOf("  Palo Alto , CA")).toEqual(["palo alto", "ca"]);
+  });
+
+  it("drops empty fields", () => {
+    expect(eventCitiesOf("a,,b")).toEqual(["a", "b"]);
+  });
+});
+
+describe("isOnlineEventLocation", () => {
+  it("is true for the bare constant, trimmed", () => {
+    expect(isOnlineEventLocation("Online")).toBe(true);
+    expect(isOnlineEventLocation(" online ")).toBe(true);
+  });
+
+  it("is false for a location that merely mentions Online", () => {
+    expect(isOnlineEventLocation("Online Summit, London")).toBe(false);
   });
 });
