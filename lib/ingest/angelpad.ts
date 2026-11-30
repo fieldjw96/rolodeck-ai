@@ -78,9 +78,7 @@ const STATUS_TOKENS: ReadonlySet<string> = new Set(["exited"]);
 
 /** The first status token an entry's filters carry, or undefined when it carries none. */
 function statusTokenOf(filterAttribute: string): string | undefined {
-  return filterAttribute
-    .split(/\s+/)
-    .find((token) => STATUS_TOKENS.has(token));
+  return filterAttribute.split(/\s+/).find((token) => STATUS_TOKENS.has(token));
 }
 
 /**

@@ -24,12 +24,7 @@ import {
  *                   written. Loaded separately from `CLEAN` below: it is never a successfully
  *                   parsed Profile, only the rejection fixture.
  */
-const CLEAN = [
-  "yc-stripe",
-  "yc-razorpay",
-  "yc-buxfer",
-  "yc-lawdingo",
-] as const;
+const CLEAN = ["yc-stripe", "yc-razorpay", "yc-buxfer", "yc-lawdingo"] as const;
 
 const fixtures = new Map<string, CompanyFixture>();
 

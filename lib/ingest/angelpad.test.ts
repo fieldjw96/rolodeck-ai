@@ -101,8 +101,9 @@ describe("parseAngelPadPortfolio, against the captured page", () => {
     // whose own filter states `exited` is rejected, and every other entry is still a Profile.
     const exitedCount = [
       ...fixture.html.matchAll(/gw-gopf-col-wrap" data-filter="([^"]*)"/g),
-    ].filter((match) => (match[1] ?? "").split(/\s+/).includes("exited"))
-      .length;
+    ].filter((match) =>
+      (match[1] ?? "").split(/\s+/).includes("exited"),
+    ).length;
     expect(exitedCount).toBeGreaterThan(0);
 
     const batch = parseAngelPadPortfolio(fixture.html, fixture.capture);
