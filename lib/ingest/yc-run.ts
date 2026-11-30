@@ -2,6 +2,12 @@ import type { Database } from "../../db/connection";
 import { persistProfiles, type IngestReport } from "../../db/ingest";
 import { wroteNothing } from "./form-d-run";
 import { toProfileProvenance, type ScrapedProfile } from "./scraped-profile";
+import {
+  describeSectorFallthrough,
+  tallySectorFallthrough,
+  type SectorFallthrough,
+  type SectorRecordOutcome,
+} from "./sector";
 import { parseCompanyPage } from "./yc-company-page";
 import { YC_SITEMAP_URL, type YcClient } from "./yc-fetch";
 import {
@@ -34,6 +40,7 @@ export type YcPageFailure =
 export type YcPageBatch = {
   readonly profiles: readonly ScrapedProfile[];
   readonly failures: readonly YcPageFailure[];
+  readonly fallthrough: SectorFallthrough;
 };
 
 /**
@@ -48,6 +55,7 @@ export async function fetchCompanyProfiles(
 ): Promise<YcPageBatch> {
   const profiles: ScrapedProfile[] = [];
   const failures: YcPageFailure[] = [];
+  const sectorOutcomes: SectorRecordOutcome[] = [];
 
   for (const page of pages) {
     let html: string;
@@ -67,6 +75,7 @@ export async function fetchCompanyProfiles(
 
     if (result.success) {
       profiles.push(result.profile);
+      sectorOutcomes.push(result.sectorOutcome);
     } else {
       failures.push({
         kind: "parse",
@@ -77,7 +86,11 @@ export async function fetchCompanyProfiles(
     }
   }
 
-  return { profiles, failures };
+  return {
+    profiles,
+    failures,
+    fallthrough: tallySectorFallthrough(sectorOutcomes),
+  };
 }
 
 /** Writes a batch through the one write path every Source shares, under this Source's slug. */
@@ -178,6 +191,8 @@ export function summariseYcRun({
   lines.push(
     `Parsed ${batch.profiles.length}, failed ${batch.failures.length}.`,
   );
+
+  lines.push(...describeSectorFallthrough(batch.fallthrough));
 
   // Named, not counted: a rising number against one field is how a page that has quietly
   // changed shape announces itself, and the URL is where to go and look.

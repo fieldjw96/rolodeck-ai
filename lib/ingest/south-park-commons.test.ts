@@ -47,6 +47,18 @@ describe("parseSouthParkCommonsCompanies, against the captured page", () => {
     expect(otherCount).toBe(33);
   });
 
+  it("tallies the page's own fallthrough exactly: Crypto and Deep Tech, no absent", () => {
+    const batch = parseSouthParkCommonsCompanies(fixture.html, fixture.capture);
+
+    expect(batch.fallthrough).toEqual({
+      unmapped: new Map([
+        ["deep tech", 21],
+        ["crypto", 12],
+      ]),
+      absent: 0,
+    });
+  });
+
   it("reads a company's stated bio and industry off the page", () => {
     const { profiles } = parseSouthParkCommonsCompanies(
       fixture.html,

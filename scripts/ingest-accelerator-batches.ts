@@ -1,6 +1,7 @@
-import { persistProfiles, type IngestReport } from "../db/ingest";
+import { persistProfiles } from "../db/ingest";
 import { closeIngestDb, getIngestDb } from "../db/ingest-connection";
 import type { IngestRejection, ProfileInput } from "../db/profile-input";
+import { summariseAcceleratorSource } from "../lib/ingest/accelerator-run";
 import { createAcceleratorClient } from "../lib/ingest/accelerator-fetch";
 import {
   ANGELPAD_SOURCE,
@@ -16,6 +17,7 @@ import {
   toProfileProvenance,
   type ProfileAttribution,
 } from "../lib/ingest/scraped-profile";
+import type { SectorFallthrough } from "../lib/ingest/sector";
 import {
   parseSouthParkCommonsCompanies,
   SOUTH_PARK_COMMONS_SOURCE,
@@ -82,6 +84,7 @@ type Batch = {
       readonly attribution: ProfileAttribution;
     }[];
     readonly rejections: readonly IngestRejection[];
+    readonly fallthrough: SectorFallthrough;
   };
 };
 
@@ -97,22 +100,6 @@ const BATCHES: readonly Batch[] = [
     parse: parseAngelPadPortfolio,
   },
 ];
-
-function summarise(
-  source: string,
-  parsedRejections: readonly IngestRejection[],
-  report: IngestReport,
-): string {
-  const lines = [
-    `${source}: wrote ${report.inserted} new Profiles and updated ${report.updated}.`,
-  ];
-
-  for (const rejection of [...parsedRejections, ...report.rejections]) {
-    lines.push(`  rejected on ${rejection.field}: ${rejection.reason}`);
-  }
-
-  return lines.join("\n");
-}
 
 async function main(): Promise<void> {
   const client = createAcceleratorClient();
@@ -136,7 +123,14 @@ async function main(): Promise<void> {
       })),
     });
 
-    console.log(summarise(batch.source, parsed.rejections, report));
+    console.log(
+      summariseAcceleratorSource(
+        batch.source,
+        parsed.rejections,
+        parsed.fallthrough,
+        report,
+      ),
+    );
     runs.push({ source: batch.source, report });
   }
 

@@ -139,6 +139,15 @@ describe("parseAngelPadPortfolio, against the captured page", () => {
       }
     }
   });
+
+  it("tallies the page's own fallthrough exactly: three unmapped Mobile entries, one absent", () => {
+    const batch = parseAngelPadPortfolio(fixture.html, fixture.capture);
+
+    expect(batch.fallthrough).toEqual({
+      unmapped: new Map([["mobile", 3]]),
+      absent: 1,
+    });
+  });
 });
 
 describe("provenance", () => {

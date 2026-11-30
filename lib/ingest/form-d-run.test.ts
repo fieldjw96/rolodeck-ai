@@ -141,6 +141,7 @@ describe("summariseRun", () => {
             raw: null,
           },
         ],
+        fallthrough: { unmapped: new Map(), absent: 0 },
       },
       report({
         inserted: 1,
@@ -157,5 +158,27 @@ describe("summariseRun", () => {
       "rejected on industryGroup: the issuer holds assets",
     );
     expect(summary).toContain("rejected on provenance.website: must be null");
+  });
+
+  it("names the raw labels that fell through, under this Source's own counts", () => {
+    const summary = summariseRun(
+      {
+        profiles: [],
+        filtered: 0,
+        rejections: [],
+        fallthrough: {
+          unmapped: new Map([["other technology", 3]]),
+          absent: 0,
+        },
+      },
+      report({ inserted: 3 }),
+    );
+
+    expect(summary.split("\n")).toEqual([
+      "Read 0 filings from EDGAR.",
+      "  0 outside California, 0 rejected.",
+      "  sector fell through to other: other technology (3)",
+      "Wrote 3 new Profiles and updated 0.",
+    ]);
   });
 });
