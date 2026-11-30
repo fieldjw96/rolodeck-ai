@@ -44,7 +44,8 @@ _Avoid_: team member, contact, person
 **Catalogue**:
 Everything the pipeline gathers and every User sees identically: Company Profiles, Founders,
 News, Events and Attendances. Nothing owns it. The line it draws is with the personal half, a
-User's own swipes and User Profile, which nobody else can read. See `docs/adr/0019`.
+User's own swipes and User Profile, which nobody else can read. See `docs/adr/0019`. A company
+its own Source states has exited — acquired, public, inactive — is not admitted to the Catalogue.
 _Avoid_: library, dataset, corpus, the pool
 
 **User Profile**:

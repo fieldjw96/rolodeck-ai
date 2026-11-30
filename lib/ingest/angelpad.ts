@@ -13,7 +13,6 @@ import {
 import {
   attribute,
   type Capture,
-  type FieldProvenance,
   type ScrapedProfile,
 } from "./scraped-profile";
 
@@ -37,8 +36,9 @@ import {
  * The page's own intro claims "over 150 companies in the portfolio"; what a plain fetch of it
  * actually server-renders is the widget's first page of results (an Isotope grid with an
  * admin-ajax.php pagination endpoint for the rest). That is still real, still parseable HTML
- * and a real batch of Profiles — around forty of them — not the client-rendered empty grid
- * Alchemist's portfolio page ships.
+ * and a real batch of entries — around forty of them, about a dozen of which the widget's own
+ * `exited` filter token says have exited and so become rejections rather than Profiles, see
+ * `STATUS_TOKENS` — not the client-rendered empty grid Alchemist's portfolio page ships.
  */
 
 export const ANGELPAD_SOURCE = "angelpad";
@@ -68,16 +68,13 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
 
 /**
  * Filter tokens that state an exit status, not an industry. `exited` sits in the same
- * `data-filter` attribute as an entry's real category, at no fixed position, so it used to beat
- * a mappable category sitting beside it by being read off the table first. It is kept out of
+ * `data-filter` attribute as an entry's real category, at no fixed position. It is kept out of
  * `CATEGORY_LABELS` so `sectorOf` can never return it as a Sector, and tracked here instead so
- * an entry stating one — and nothing else — is still parsed. See `sectorForStatusOnly` below.
+ * an entry stating one is rejected rather than mapped onto the vocabulary or silently kept — a
+ * company AngelPad's own page says has exited is not an ordinary Company Profile. See
+ * `statusTokenOf` and `parseEntry` below.
  */
 const STATUS_TOKENS: ReadonlySet<string> = new Set(["exited"]);
-
-function hasStatusToken(filterAttribute: string): boolean {
-  return filterAttribute.split(/\s+/).some((token) => STATUS_TOKENS.has(token));
-}
 
 /**
  * One portfolio entry: its filter tags, its title link, and the nested document its write-up
@@ -115,17 +112,6 @@ function sectorOf(filterAttribute: string): string | undefined {
   return undefined;
 }
 
-/**
- * An entry whose filters carry a status token (today only `exited`) and no category at all
- * still needs a sector: `other` is what `SECTOR_VALUES` carries for exactly this, the same
- * reasoning `yc-company-page.ts`'s `sectorForAbsentTag` applies to a page that states no
- * industry tag. The page did not state an industry here either — it stated that the company
- * exited — so the pipeline's choice of `other` is `enriched`, not `scraped`. See `parseEntry`.
- */
-function sectorForStatusOnly(): "other" {
-  return "other";
-}
-
 type AngelPadEntryResult =
   | {
       readonly success: true;
@@ -134,40 +120,53 @@ type AngelPadEntryResult =
     }
   | { readonly success: false; readonly rejection: IngestRejection };
 
+function rejected(
+  field: string,
+  reason: string,
+  raw: unknown,
+): AngelPadEntryResult {
+  return { success: false, rejection: { field, reason, raw } };
+}
+
+function statusTokenOf(filterAttribute: string): string | undefined {
+  return filterAttribute.split(/\s+/).find((token) => STATUS_TOKENS.has(token));
+}
+
 function parseEntry(
   filterAttribute: string,
   rawName: string,
   descriptionHtml: string,
   capture: Capture,
 ): AngelPadEntryResult {
-  const category = sectorOf(filterAttribute);
-  const statusOnly = category === undefined && hasStatusToken(filterAttribute);
+  const name = trimmed(decodeEntities(rawName));
+  const statusToken = statusTokenOf(filterAttribute);
 
-  // See `sectorForStatusOnly` for why an entry stating neither a category nor a status token
-  // still computes an outcome here: it is discarded below, on the rejection `parseProfileInput`
-  // produces for a candidate with no sector at all.
+  // A Source's own statement that a company has exited is rejected rather than written,
+  // whether or not the same `data-filter` also carries a mappable category: an exited company
+  // is not an ordinary Company Profile, and `stage: "pre-seed"` below is never reached for one.
+  if (statusToken !== undefined) {
+    return rejected(
+      "status",
+      `"${name ?? rawName}" states status "${statusToken}"`,
+      filterAttribute,
+    );
+  }
+
+  const category = sectorOf(filterAttribute);
+
   const sectorOutcome: SectorRecordOutcome =
     category !== undefined
       ? mapSector(category).fellThrough
         ? { kind: "fellThrough", raw: category }
         : { kind: "mapped" }
-      : statusOnly
-        ? { kind: "absent" }
-        : { kind: "mapped" };
+      : { kind: "mapped" };
 
   const input = parseProfileInput({
-    name: trimmed(decodeEntities(rawName)),
+    name,
     description: trimmed(textOf(descriptionHtml)),
     // The filter attribute is free text; the column takes the controlled vocabulary, so it
-    // is mapped here as every other Source does. See `lib/ingest/sector.ts`. An entry stating
-    // only a status token (see `STATUS_TOKENS`) is not left without a sector, either: see
-    // `sectorForStatusOnly`.
-    sector:
-      category !== undefined
-        ? sectorFromRawText(category)
-        : statusOnly
-          ? sectorForStatusOnly()
-          : undefined,
+    // is mapped here as every other Source does. See `lib/ingest/sector.ts`.
+    sector: category !== undefined ? sectorFromRawText(category) : undefined,
     // Never stated by the page: AngelPad's own admission bar. See the module comment.
     stage: "pre-seed",
   });
@@ -177,11 +176,6 @@ function parseEntry(
   }
 
   const scraped = attribute(capture, "scraped");
-  // The page stated a category and it was mapped onto the vocabulary: `scraped`. The page
-  // stated only a status and the pipeline chose `other`: `enriched`. See `sectorForStatusOnly`.
-  const sectorProvenance: FieldProvenance = statusOnly
-    ? attribute(capture, "enriched")
-    : scraped;
 
   return {
     success: true,
@@ -191,7 +185,7 @@ function parseEntry(
       attribution: {
         name: scraped,
         description: scraped,
-        sector: sectorProvenance,
+        sector: scraped,
         // Derived from the fact of appearing on this page, not read off it. See above.
         stage: attribute(capture, "enriched"),
         // The page's own link is AngelPad's write-up of the company, not reliably the

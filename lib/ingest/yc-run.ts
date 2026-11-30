@@ -136,6 +136,11 @@ export async function runYcIngest(
  * message, because it is the likeliest way this Source breaks — YC changing its page payload, or
  * refusing this client — and "wrote nothing" alone would hide which. A run that fetched pages
  * fine but wrote nothing fails too, by the rule every company Source shares: see `wroteNothing`.
+ *
+ * One exception to "every page failed": a run where every one of today's picked pages failed
+ * because its own page states an exit status is a day the Catalogue learned about, not a broken
+ * Source. YC changing shape or refusing this client fails a *mix* of pages for a mix of reasons;
+ * a run where every failure names `status` is distinguishable from that, and is not failed here.
  */
 export function ycRunFailure({
   selection,
@@ -143,6 +148,16 @@ export function ycRunFailure({
   report,
 }: YcRun): string | undefined {
   if (selection.pages.length > 0 && batch.profiles.length === 0) {
+    const allExited =
+      batch.failures.length > 0 &&
+      batch.failures.every(
+        (failure) => failure.kind === "parse" && failure.field === "status",
+      );
+
+    if (allExited) {
+      return undefined;
+    }
+
     return (
       `Every one of the ${selection.pages.length} YC company pages this run picked failed. ` +
       "Either YC is refusing this client or its pages changed shape — the failures above name " +

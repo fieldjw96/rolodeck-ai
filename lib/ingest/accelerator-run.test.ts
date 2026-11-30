@@ -95,8 +95,23 @@ describe("summariseAcceleratorSource", () => {
     );
 
     expect(summary).toContain("sector fell through to other: mobile (3)");
-    expect(summary).toContain(
-      "1 Profile stated no sector and were given other.",
+  });
+
+  it("names a status rejection by company and stated status, against AngelPad's committed capture", async () => {
+    const fixture = await readAcceleratorFixture("angelpad-portfolio");
+    const batch = parseAngelPadPortfolio(fixture.html, fixture.capture);
+
+    const summary = summariseAcceleratorSource(
+      "angelpad",
+      batch.rejections,
+      batch.fallthrough,
+      report({ inserted: batch.profiles.length }),
     );
+
+    const statusRejection = batch.rejections.find(
+      (rejection) => rejection.field === "status",
+    );
+    expect(statusRejection).toBeDefined();
+    expect(summary).toContain(`rejected on status: ${statusRejection?.reason}`);
   });
 });

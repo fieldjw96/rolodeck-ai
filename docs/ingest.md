@@ -15,6 +15,10 @@ Every field it produces carries provenance per field: the source URL, the captur
 whether the value was `scraped` or `enriched`. `stage` is the one `enriched` field, because a
 company page states headcount but never a funding round. See `docs/adr/0007`.
 
+A page whose own payload states a status other than Active — Public, Acquired or Inactive — is
+rejected naming the field `status`, rather than written: a company its own Source says has
+exited is not admitted to the Catalogue.
+
 Tests run offline against the pages in `db/fixtures/`, captured with `curl` and committed
 byte-for-byte; `.gitattributes` marks them `-text` so no checkout rewrites their newlines.
 To add one:
@@ -162,7 +166,9 @@ a calendar naming companies nobody has Kept reads differently from one naming no
 ## Scheduled runs
 
 The seven Sources above are on a schedule in `.github/workflows/`, not run by hand. `ingest-sec-form-d.yml`,
-`ingest-accelerator-batches.yml` (South Park Commons and AngelPad) and `ingest-show-hn.yml` run
+`ingest-accelerator-batches.yml` (South Park Commons and AngelPad — AngelPad's own `data-filter`
+carries the token `exited` for a company it says has left the portfolio, rejected naming
+`status` the same as a YC page stating one) and `ingest-show-hn.yml` run
 weekly, Monday mornings UTC: company Sources change slowly, and EDGAR and Show HN are public
 services `lib/ingest/throttle.ts` already asks this project to be polite to. `ingest-events.yml`
 and `ingest-news.yml` run daily, since the Diary and News go stale by definition.

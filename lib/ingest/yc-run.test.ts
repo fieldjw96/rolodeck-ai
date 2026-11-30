@@ -14,6 +14,7 @@ import {
   summariseYcRun,
   YC_SOURCE,
   ycRunFailure,
+  type YcPageFailure,
   type YcRun,
 } from "./yc-run";
 import type { YcCompanyEntry } from "./yc-sitemap";
@@ -22,12 +23,13 @@ const JACK = "11111111-1111-1111-1111-111111111111";
 const TODAY = "2026-09-16";
 
 /**
- * The five YC company pages already committed for `yc-company-page.test.ts`, served by a client
- * that stands in for the network. All five parse: `yc-lawdingo`'s stage is `not-stated` for want
- * of a team size (docs/adr/0015), and `yc-dropbox` lists no tags, so its sector is `other`
- * (docs/adr/0015 applied to sector — see Ticket #161).
+ * Four of the YC company pages already committed for `yc-company-page.test.ts`, served by a
+ * client that stands in for the network. All four parse: `yc-lawdingo`'s stage is `not-stated`
+ * for want of a team size (docs/adr/0015). `yc-dropbox`, the fifth, is deliberately not here: its
+ * own page states `ycdc_status` `Public`, so it is a rejection rather than a Profile since
+ * Ticket #385 — see `yc-company-page.test.ts`'s own `status` describe block for that fixture.
  */
-const SLUGS = ["stripe", "razorpay", "buxfer", "dropbox", "lawdingo"];
+const SLUGS = ["stripe", "razorpay", "buxfer", "lawdingo"];
 
 let fixtures: CompanyFixture[];
 let scratch: ScratchDb;
@@ -98,7 +100,6 @@ describe("fetchCompanyProfiles", () => {
 
     expect(batch.profiles.map((profile) => profile.input.name).sort()).toEqual([
       "Buxfer",
-      "Dropbox",
       "Lawdingo",
       "Razorpay",
       "Stripe",
@@ -145,21 +146,21 @@ describe("persistYcProfiles, against a real database", () => {
     const second = await persistYcProfiles(scratch.db, batch.profiles);
 
     expect(first).toEqual({
-      inserted: 5,
+      inserted: 4,
       updated: 0,
       rejected: 0,
       rejections: [],
     });
     expect(second).toEqual({
       inserted: 0,
-      updated: 5,
+      updated: 4,
       rejected: 0,
       rejections: [],
     });
 
     const rows = await scratch.db.select().from(profiles);
 
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(4);
     expect(new Set(rows.map((row) => row.source))).toEqual(
       new Set([YC_SOURCE]),
     );
@@ -168,14 +169,10 @@ describe("persistYcProfiles, against a real database", () => {
       "enriched",
       "enriched",
       "enriched",
-      "enriched",
     ]);
     expect(rows.find((row) => row.name === "Lawdingo")?.stage).toBe(
       "not-stated",
     );
-    const dropbox = rows.find((row) => row.name === "Dropbox");
-    expect(dropbox?.sector).toBe("other");
-    expect(dropbox?.provenance.sector).toBe("enriched");
   });
 
   it("stores each company's founders and links as the page states them, attributed scraped", async () => {
@@ -267,8 +264,8 @@ describe("runYcIngest", () => {
     expect(client.requested.some((url) => url.includes("/industry/"))).toBe(
       false,
     );
-    expect(run.selection.pages).toHaveLength(6);
-    expect(run.report.inserted).toBe(5);
+    expect(run.selection.pages).toHaveLength(5);
+    expect(run.report.inserted).toBe(4);
     expect(run.batch.failures).toHaveLength(1);
     expect(ycRunFailure(run)).toBeUndefined();
 
@@ -278,7 +275,7 @@ describe("runYcIngest", () => {
       TODAY,
     );
 
-    expect(again.report).toMatchObject({ inserted: 0, updated: 5 });
+    expect(again.report).toMatchObject({ inserted: 0, updated: 4 });
   });
 
   it("throws, before fetching any company page, when the sitemap cannot be read", async () => {
@@ -307,9 +304,15 @@ const report = (over: Partial<IngestReport> = {}): IngestReport => ({
 
 /**
  * A run of `pages` picked pages, `parsed` of which became Profiles. Only the counts matter to
- * `ycRunFailure`, so the parsed Profiles are placeholders.
+ * `ycRunFailure`, so the parsed Profiles are placeholders. `failures` stands in for the rest,
+ * defaulting to none; a test about *why* a page failed passes its own.
  */
-function runOf(pages: number, parsed: number, written: IngestReport): YcRun {
+function runOf(
+  pages: number,
+  parsed: number,
+  written: IngestReport,
+  failures: readonly YcPageFailure[] = [],
+): YcRun {
   const picked = entries(
     Array.from({ length: pages }, (_, index) => `company-${index}`),
   );
@@ -325,12 +328,19 @@ function runOf(pages: number, parsed: number, written: IngestReport): YcRun {
     },
     batch: {
       profiles: Array.from({ length: parsed }, () => ({}) as ScrapedProfile),
-      failures: [],
+      failures,
       fallthrough: { unmapped: new Map(), absent: 0 },
     },
     report: written,
   };
 }
+
+const statusFailure = (slug: string, status: string): YcPageFailure => ({
+  kind: "parse",
+  url: pageUrl(slug),
+  field: "status",
+  reason: `"${slug}" states status "${status}", not Active`,
+});
 
 describe("ycRunFailure", () => {
   it("fails a run where every page picked failed, saying so", () => {
@@ -351,6 +361,26 @@ describe("ycRunFailure", () => {
 
   it("passes a second run of the same pages, which only updates", () => {
     expect(ycRunFailure(runOf(2, 2, report({ updated: 2 })))).toBeUndefined();
+  });
+
+  it("passes a run where every picked page failed only because its own page states an exit status", () => {
+    const failures = [
+      statusFailure("acquired-co", "Acquired"),
+      statusFailure("public-co", "Public"),
+    ];
+
+    expect(ycRunFailure(runOf(2, 0, report(), failures))).toBeUndefined();
+  });
+
+  it("fails a run where every picked page failed for a mix of reasons, status among them", () => {
+    const failures: YcPageFailure[] = [
+      statusFailure("acquired-co", "Acquired"),
+      { kind: "fetch", url: pageUrl("down"), reason: "503" },
+    ];
+
+    expect(ycRunFailure(runOf(2, 0, report(), failures))).toContain(
+      "Every one of the 2 YC company pages",
+    );
   });
 });
 
