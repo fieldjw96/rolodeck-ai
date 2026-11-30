@@ -265,11 +265,13 @@ export type DeckPage = {
 };
 
 /**
- * `location`'s city as `isBayArea` reads it in `lib/location/bay-area.ts`: everything before
- * the first comma, trimmed and case-folded, and null for a location with no comma — a bare
- * state names no city. The ranking tests hold this and `isBayArea` to the same answers.
+ * `location`'s city as `cityOf` reads it in `lib/location/bay-area.ts`: the text before the
+ * first comma, trimmed and case-folded, or the whole trimmed, case-folded text when there is
+ * no comma at all. `split_part` already returns the whole string when its delimiter is absent,
+ * which is what lets this read the same as `cityOf` with no separate no-comma case. The ranking
+ * tests hold this and `isBayArea` to the same answers.
  */
-const locationCity = sql`case when strpos(${profiles.location}, ',') > 0 then lower(regexp_replace(split_part(${profiles.location}, ',', 1), '^[[:space:]]+|[[:space:]]+$', '', 'g')) end`;
+const locationCity = sql`lower(regexp_replace(split_part(${profiles.location}, ',', 1), '^[[:space:]]+|[[:space:]]+$', '', 'g'))`;
 
 const weighted = (matches: SQL, weight: number) =>
   sql`case when ${matches} then ${weight}::int else 0 end`;
