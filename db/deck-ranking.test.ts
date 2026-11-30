@@ -500,6 +500,9 @@ describe("matching a location to the area in Postgres", () => {
     "New York, NY",
     "San Francisco",
     "CA",
+    "New York",
+    "Bengaluru, India",
+    "  Palo Alto ",
     null,
   ];
 

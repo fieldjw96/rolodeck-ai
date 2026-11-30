@@ -124,6 +124,26 @@ describe("persistProfiles", () => {
     expect(row?.provenance.stage).toBe("enriched");
   });
 
+  it("fills in a location a later scrape states, that the first scrape left unstated", async () => {
+    await persistProfiles(scratch.db, {
+      source: "yc",
+      candidates: [candidateFor(SPROCKET)],
+    });
+
+    const before = await scratch.db.select().from(profiles);
+    expect(before[0]?.location).toBeNull();
+    expect(before[0]?.provenance.location).toBeNull();
+
+    await persistProfiles(scratch.db, {
+      source: "yc",
+      candidates: [candidateFor({ ...SPROCKET, location: "San Francisco" })],
+    });
+
+    const [row] = await scratch.db.select().from(profiles);
+    expect(row?.location).toBe("San Francisco");
+    expect(row?.provenance.location).toBe("scraped");
+  });
+
   it("stores a null website provenance for a Profile with no website", async () => {
     await persistProfiles(scratch.db, {
       source: "yc",
