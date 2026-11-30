@@ -434,7 +434,9 @@ describe("the Deck", () => {
       `/api/profiles/${acme.id}/pass`,
       `/api/profiles/${globex.id}/pass`,
     ]);
-    expect(screen.getByRole("heading", { name: "Initech" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Initech" }),
+    ).toBeInTheDocument();
   });
 
   it("ignores keys other than the left and right arrows", async () => {
