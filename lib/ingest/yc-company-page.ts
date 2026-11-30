@@ -14,9 +14,14 @@ import {
   type Capture,
   type FieldProvenance,
   type ScrapedProfile,
-  type ScrapedProfileResult,
 } from "./scraped-profile";
-import { sectorFromRawText } from "./sector";
+import {
+  mapSector,
+  sectorFromRawText,
+  tallySectorFallthrough,
+  type SectorFallthrough,
+  type SectorRecordOutcome,
+} from "./sector";
 import { stageFromTeamSize } from "./stage";
 
 /**
@@ -35,7 +40,13 @@ import { stageFromTeamSize } from "./stage";
  * in `scraped-profile.ts`; the headcount bands `stage` comes from are in `stage.ts`.
  */
 
-export type CompanyPageResult = ScrapedProfileResult;
+export type CompanyPageResult =
+  | {
+      readonly success: true;
+      readonly profile: ScrapedProfile;
+      readonly sectorOutcome: SectorRecordOutcome;
+    }
+  | { readonly success: false; readonly rejection: IngestRejection };
 
 /**
  * One entry in the page's `founders`. Loose for the same reason the company is: the payload
@@ -191,6 +202,12 @@ export function parseCompanyPage(
 
   const company = page.data.props.company;
   const rawSector = trimmed(company.tags[0]);
+  const sectorOutcome: SectorRecordOutcome =
+    rawSector === undefined
+      ? { kind: "absent" }
+      : mapSector(rawSector).fellThrough
+        ? { kind: "fellThrough", raw: rawSector }
+        : { kind: "mapped" };
   const candidate: Record<string, unknown> = {
     name: trimmed(company.name),
     // The long description is the page's own prose about the company; the one-liner is the
@@ -251,6 +268,7 @@ export function parseCompanyPage(
 
   return {
     success: true,
+    sectorOutcome,
     profile: {
       input: input.data,
       attribution: {
@@ -283,6 +301,7 @@ export type CompanyPage = {
 export type CompanyPageBatch = {
   readonly profiles: readonly ScrapedProfile[];
   readonly rejections: readonly IngestRejection[];
+  readonly fallthrough: SectorFallthrough;
 };
 
 export function parseCompanyPages(
@@ -290,16 +309,22 @@ export function parseCompanyPages(
 ): CompanyPageBatch {
   const profiles: ScrapedProfile[] = [];
   const rejections: IngestRejection[] = [];
+  const sectorOutcomes: SectorRecordOutcome[] = [];
 
   for (const page of pages) {
     const result = parseCompanyPage(page.html, page.capture);
 
     if (result.success) {
       profiles.push(result.profile);
+      sectorOutcomes.push(result.sectorOutcome);
     } else {
       rejections.push(result.rejection);
     }
   }
 
-  return { profiles, rejections };
+  return {
+    profiles,
+    rejections,
+    fallthrough: tallySectorFallthrough(sectorOutcomes),
+  };
 }

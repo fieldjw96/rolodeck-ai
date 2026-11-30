@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { IngestReport } from "../../db/ingest";
 import type { FormDFetchOptions } from "./edgar";
 import type { FormDBatch } from "./sec-form-d";
+import { describeSectorFallthrough } from "./sector";
 
 /**
  * Everything `scripts/ingest-sec-form-d.ts` does that is worth testing. The script itself is
@@ -122,6 +123,7 @@ export function summariseRun(batch: FormDBatch, report: IngestReport): string {
   const lines = [
     `Read ${batch.profiles.length + batch.rejections.length + batch.filtered} filings from EDGAR.`,
     `  ${batch.filtered} outside California, ${batch.rejections.length} rejected.`,
+    ...describeSectorFallthrough(batch.fallthrough),
     `Wrote ${report.inserted} new Profiles and updated ${report.updated}.`,
   ];
 

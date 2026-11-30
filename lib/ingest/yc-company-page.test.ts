@@ -462,7 +462,17 @@ describe("parseCompanyPages", () => {
   });
 
   it("returns an empty batch for no pages", () => {
-    expect(parseCompanyPages([])).toEqual({ profiles: [], rejections: [] });
+    expect(parseCompanyPages([])).toEqual({
+      profiles: [],
+      rejections: [],
+      fallthrough: { unmapped: new Map(), absent: 0 },
+    });
+  });
+
+  it("tallies no unmapped label across the committed pages, and one absent tag, yc-dropbox's", () => {
+    const batch = parseCompanyPages(CLEAN.map((slug) => fixture(slug)));
+
+    expect(batch.fallthrough).toEqual({ unmapped: new Map(), absent: 1 });
   });
 });
 

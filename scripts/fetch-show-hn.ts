@@ -8,6 +8,7 @@ import {
   toProfileProvenance,
   type Capture,
 } from "../lib/ingest/show-hn";
+import { describeSectorFallthrough } from "../lib/ingest/sector";
 
 /**
  * Reads today's Show HN posts from Algolia's Hacker News Search API and writes what parses as
@@ -69,6 +70,10 @@ async function main(): Promise<void> {
     `show-hn: read ${hits.length} post(s), skipped ${batch.rejections.length} not a company or with no confident sector, ` +
       `inserted ${report.inserted}, updated ${report.updated}, rejected ${report.rejected} at the write path.`,
   );
+
+  for (const line of describeSectorFallthrough(batch.fallthrough)) {
+    console.log(line);
+  }
 
   for (const rejection of batch.rejections) {
     console.log(`  skipped (${rejection.field}): ${rejection.reason}`);

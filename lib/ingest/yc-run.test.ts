@@ -326,6 +326,7 @@ function runOf(pages: number, parsed: number, written: IngestReport): YcRun {
     batch: {
       profiles: Array.from({ length: parsed }, () => ({}) as ScrapedProfile),
       failures: [],
+      fallthrough: { unmapped: new Map(), absent: 0 },
     },
     report: written,
   };
@@ -429,6 +430,23 @@ describe("summariseYcRun", () => {
       }),
     ).toContain(
       "1998 more pages changed since 2026-09-15 than the recent lane holds; the rotation reaches them.",
+    );
+  });
+
+  it("names the raw labels that fell through, and how many Profiles stated no sector", () => {
+    const run = runOf(2, 2, report({ inserted: 2 }));
+
+    const summary = summariseYcRun({
+      ...run,
+      batch: {
+        ...run.batch,
+        fallthrough: { unmapped: new Map([["deep tech", 2]]), absent: 1 },
+      },
+    });
+
+    expect(summary).toContain("sector fell through to other: deep tech (2)");
+    expect(summary).toContain(
+      "1 Profile stated no sector and were given other.",
     );
   });
 });

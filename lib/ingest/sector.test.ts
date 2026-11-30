@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SECTOR_VALUES } from "../../db/profile-input";
-import { sectorFromRawText } from "./sector";
+import {
+  describeSectorFallthrough,
+  mapSector,
+  sectorFromRawText,
+  tallySectorFallthrough,
+  type SectorRecordOutcome,
+} from "./sector";
 
 type LogLine = { event: string; raw: string; [key: string]: unknown };
 
@@ -109,5 +115,106 @@ describe("sectorFromRawText", () => {
     expect(logSpy).toHaveBeenCalledTimes(1);
     const line = loggedLine(logSpy);
     expect(line.raw).toBe("Crypto");
+  });
+});
+
+describe("mapSector", () => {
+  it("does not log, unlike sectorFromRawText", () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    mapSector("Underwater Basket Weaving");
+
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  it("says a mapped label did not fall through", () => {
+    expect(mapSector("Fintech")).toEqual({
+      sector: "fintech",
+      fellThrough: false,
+    });
+  });
+
+  it("says a label the table does not cover fell through", () => {
+    expect(mapSector("Underwater Basket Weaving")).toEqual({
+      sector: "other",
+      fellThrough: true,
+    });
+  });
+
+  it("says nonprofit did not fall through, even though it lands on other", () => {
+    expect(mapSector("Nonprofit")).toEqual({
+      sector: "other",
+      fellThrough: false,
+    });
+  });
+});
+
+describe("tallySectorFallthrough and describeSectorFallthrough", () => {
+  const outcomeFor = (raw: string): SectorRecordOutcome =>
+    mapSector(raw).fellThrough
+      ? { kind: "fellThrough", raw }
+      : { kind: "mapped" };
+
+  it("orders unmapped labels by count, highest first, then alphabetically", () => {
+    const tally = tallySectorFallthrough(
+      ["Payments", " payments ", "B2B", "PAYMENTS"].map(outcomeFor),
+    );
+
+    expect(tally.unmapped).toEqual(
+      new Map([
+        ["payments", 3],
+        ["b2b", 1],
+      ]),
+    );
+    expect(describeSectorFallthrough(tally)).toEqual([
+      "  sector fell through to other: payments (3), b2b (1)",
+    ]);
+  });
+
+  it("breaks a tie in count alphabetically", () => {
+    const tally = tallySectorFallthrough(["Zeta", "Alpha"].map(outcomeFor));
+
+    expect(describeSectorFallthrough(tally)).toEqual([
+      "  sector fell through to other: alpha (1), zeta (1)",
+    ]);
+  });
+
+  it("does not count nonprofit or a mapped value like Artificial Intelligence", () => {
+    const tally = tallySectorFallthrough(
+      ["nonprofit", "Artificial Intelligence"].map(outcomeFor),
+    );
+
+    expect(tally.unmapped.size).toBe(0);
+    expect(describeSectorFallthrough(tally)).toEqual([]);
+  });
+
+  it("does not count a record the parse rejected: no outcome is ever recorded for one", () => {
+    const tally = tallySectorFallthrough([]);
+
+    expect(tally).toEqual({ unmapped: new Map(), absent: 0 });
+    expect(describeSectorFallthrough(tally)).toEqual([]);
+  });
+
+  it("gives an empty array for an empty tally", () => {
+    expect(
+      describeSectorFallthrough({ unmapped: new Map(), absent: 0 }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [1, "1 Profile stated no sector and were given other."],
+    [2, "2 Profiles stated no sector and were given other."],
+  ])("describes %i absent Profile(s)", (absent, line) => {
+    expect(describeSectorFallthrough({ unmapped: new Map(), absent })).toEqual([
+      `  ${line}`,
+    ]);
+  });
+
+  it("never shares a tally across two calls", () => {
+    const first = tallySectorFallthrough([outcomeFor("Payments")]);
+    const second = tallySectorFallthrough([outcomeFor("B2B")]);
+
+    expect(first.unmapped).toEqual(new Map([["payments", 1]]));
+    expect(second.unmapped).toEqual(new Map([["b2b", 1]]));
   });
 });

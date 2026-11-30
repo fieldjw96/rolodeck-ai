@@ -180,7 +180,10 @@ workflow**) or with `gh workflow run ingest-sec-form-d.yml`; every one of them a
 schedule is run it themselves.
 
 A run's job summary reports what it inserted, updated and rejected, per Source, straight from
-each script's own console output. A run that writes zero rows is a failure everywhere except
+each script's own console output. For each company Source, that output also names the raw
+Sector labels that fell through to `other`, with counts, and how many Profiles stated no sector
+at all — the evidence for growing `lib/ingest/sector.ts`'s own lookup table, read from the
+summary rather than a fixture. A run that writes zero rows is a failure everywhere except
 `ingest-news.yml`: every company-yielding Source and `ingest-events.yml` already exit non-zero
 on an empty run (a rotted selector returns nothing and exits clean, which reads as "nothing new
 today" at every layer above it unless the entry point itself refuses to call that success), but
