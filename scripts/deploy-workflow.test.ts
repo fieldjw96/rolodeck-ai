@@ -362,7 +362,9 @@ describe("the production deploy workflow", () => {
       ),
     ];
     expect(occurrences).toHaveLength(1);
-    expect(job.env?.DEPLOY_ALARM_TITLE_PREFIX).toBe("Deploy to production failed");
+    expect(job.env?.DEPLOY_ALARM_TITLE_PREFIX).toBe(
+      "Deploy to production failed",
+    );
 
     expect(step("report").run ?? "").toContain("$DEPLOY_ALARM_TITLE_PREFIX");
     expect(step("close_alarm").run ?? "").toContain(
