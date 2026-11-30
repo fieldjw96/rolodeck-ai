@@ -286,9 +286,7 @@ describe("parseLumaCalendar, against every committed capture, filtered to the Ba
       (event) =>
         event.location === undefined ||
         isOnlineEventLocation(event.location) ||
-        eventCitiesOf(event.location).some((city) =>
-          areaCities.includes(city),
-        ),
+        eventCitiesOf(event.location).some((city) => areaCities.includes(city)),
     );
 
     expect(kept).toHaveLength(67);
