@@ -143,6 +143,21 @@ describe("parseCompanyPage, against captured pages", () => {
     }
   });
 
+  it.each([
+    ["yc-stripe", "fintech"],
+    ["yc-razorpay", "fintech"],
+    ["yc-buxfer", "fintech"],
+    ["yc-lawdingo", "vertical-saas"],
+  ] as const)(
+    "reads %s's sector %s, scraped, the same as reading tags[0] alone did",
+    (slug, sector) => {
+      const { input, attribution } = parsed(slug);
+
+      expect(input.sector).toBe(sector);
+      expect(toProfileProvenance(attribution).sector).toBe("scraped");
+    },
+  );
+
   it("carries a description several thousand characters long without truncating it", () => {
     const { description } = parsed("yc-razorpay").input;
 
