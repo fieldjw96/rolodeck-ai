@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+
 import { chromium, type Page } from "@playwright/test";
 
 import {
@@ -233,7 +235,17 @@ async function main(): Promise<void> {
   }
 
   const { text, exitCode } = summarise(results);
-  console.log(redact(text, options.password));
+  const redacted = redact(text, [options.password, options.email]);
+  console.log(redacted);
+
+  // Set only by the scheduled production-smoke workflow, for the body of the issue it opens on
+  // a failure: the repository is public, so an issue body is public, and GitHub masks a secret
+  // in logs but not there. Unset here, so deploy.yml needs no edit.
+  const reportPath = process.env.SMOKE_REPORT;
+  if (reportPath !== undefined && reportPath !== "") {
+    await writeFile(reportPath, redacted, { encoding: "utf8" });
+  }
+
   process.exitCode = exitCode;
 }
 
