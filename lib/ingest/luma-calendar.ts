@@ -177,6 +177,18 @@ function trimmed(value: string | null | undefined): string | undefined {
 const localDate = (timestamp: string): string => timestamp.slice(0, 10);
 
 /**
+ * The clock time an ISO timestamp names in its own offset, `HH:MM`, by the same reasoning
+ * `localDate` gives for the day: `2026-09-15T17:00:00.000-07:00` starts at 17:00 for whoever is
+ * in the room, and `2026-10-04T16:00:00.000-05:00` starts at 16:00 for whoever is in Austin.
+ * Nothing is converted — a Pacific reading of the second would be the wrong answer to "when do
+ * I turn up", and the Diary's dates have never been converted either.
+ *
+ * Characters 11 to 16 of a timestamp `lumaEventSchema` has already validated as a full ISO
+ * datetime with an offset, so the slice is a time rather than whatever happened to be there.
+ */
+const localTime = (timestamp: string): string => timestamp.slice(11, 16);
+
+/**
  * Where, in words. A `Place` names either a venue ("Exploratorium") or an obfuscated area
  * ("San Francisco, CA") — Luma hides the address of an Event until someone registers — and the
  * locality is added only where the name does not already carry it.
@@ -356,6 +368,7 @@ export function parseLumaCalendar(html: string): EventBatch {
       externalId: trimmed(event["@id"]),
       name: trimmed(event.name),
       startDate: localDate(event.startDate),
+      startTime: localTime(event.startDate),
       endDate:
         event.endDate === null || event.endDate === undefined
           ? undefined

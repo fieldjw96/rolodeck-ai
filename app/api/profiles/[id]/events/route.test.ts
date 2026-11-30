@@ -55,7 +55,11 @@ const readOk = async (id: string): Promise<EventsItemsBody> => {
 async function addEvent(
   name: string,
   startDate: string,
-  overrides: { endDate?: string; location?: string | null } = {},
+  overrides: {
+    endDate?: string;
+    location?: string | null;
+    startTime?: string;
+  } = {},
 ): Promise<string> {
   const [row] = await harness.scratch.db
     .insert(events)
@@ -64,6 +68,7 @@ async function addEvent(
       externalId: name,
       name,
       startDate,
+      startTime: overrides.startTime ?? null,
       endDate: overrides.endDate ?? null,
       location: overrides.location ?? null,
       url: `https://example.com/${encodeURIComponent(name)}`,
@@ -136,6 +141,7 @@ describe("GET /api/profiles/:id/events", () => {
         id: sooner,
         name: "Robotics Meetup",
         start_date: SOONER,
+        start_time: null,
         end_date: null,
         location: "San Francisco",
         url: "https://example.com/Robotics%20Meetup",
@@ -144,10 +150,31 @@ describe("GET /api/profiles/:id/events", () => {
         id: later,
         name: "Sprocket Summit",
         start_date: LATER,
+        start_time: null,
         end_date: null,
         location: null,
         url: "https://example.com/Sprocket%20Summit",
       },
+    ]);
+  });
+
+  it("sends the start time an Event's Source stated, and null where it stated none", async () => {
+    const [id] = await harness.seed(1);
+    const mixer = await addEvent("Evening Mixer", SOONER, {
+      startTime: "18:00",
+    });
+    const conference = await addEvent("All Day Conference", LATER);
+    await attend(mixer, id!);
+    await attend(conference, id!);
+
+    const body = await readOk(id!);
+
+    // `HH:MM`, already trimmed by `readEventsForProfile`, matching `GET /api/events`.
+    expect(
+      body.items.map((item) => [item.name, item.start_time] as const),
+    ).toEqual([
+      ["Evening Mixer", "18:00"],
+      ["All Day Conference", null],
     ]);
   });
 

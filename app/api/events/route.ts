@@ -15,6 +15,9 @@ function toJson(event: DiaryEvent) {
     id: event.id,
     name: event.name,
     start_date: event.startDate,
+    // `"HH:MM"` in the Event's own local time, or null where its Source stated only a date.
+    // Already trimmed to the minute by `readDiary`; nothing is reshaped here.
+    start_time: event.startTime,
     end_date: event.endDate,
     location: event.location,
     url: event.url,

@@ -121,6 +121,7 @@ export async function persistEvents(
           externalId: event.externalId,
           name: event.name,
           startDate: event.startDate,
+          startTime: event.startTime ?? null,
           endDate: event.endDate ?? null,
           location: event.location ?? null,
           url: event.url,
@@ -130,6 +131,7 @@ export async function persistEvents(
           set: {
             name: sql`excluded.name`,
             startDate: sql`excluded.start_date`,
+            startTime: sql`excluded.start_time`,
             endDate: sql`excluded.end_date`,
             location: sql`excluded.location`,
             url: sql`excluded.url`,
@@ -244,6 +246,8 @@ export type DiaryEvent = {
   id: string;
   name: string;
   startDate: string;
+  /** The stated start, `HH:MM` in the Event's own local time. Null where none was stated. */
+  startTime: string | null;
   endDate: string | null;
   location: string | null;
   url: string;
@@ -312,6 +316,15 @@ export const DIARY_DEFAULT_AREA: Area = BAY_AREA;
  * returning the whole archive.
  */
 export const DIARY_PAST_LIMIT = 30;
+
+/**
+ * A `time` column as the Diary hands it out: `HH:MM`, dropping the seconds Postgres always
+ * sends back even for a value written as `17:00`. Trimmed here rather than in a route or a
+ * page, so there is one answer to "what shape is a start time" and every reader gets it — the
+ * same shape `eventInputSchema.startTime` accepts on the way in.
+ */
+const hoursAndMinutes = (time: string | null): string | null =>
+  time === null ? null : time.slice(0, 5);
 
 /**
  * The Events in the reader's area, with past ones left out unless asked for. An Event is past
@@ -405,6 +418,7 @@ export async function readDiary(
     id: events.id,
     name: events.name,
     startDate: events.startDate,
+    startTime: events.startTime,
     endDate: events.endDate,
     location: events.location,
     url: events.url,
@@ -422,8 +436,17 @@ export async function readDiary(
     .where(and(sql`${coalescedEnd} >= ${today}::date`, sharedFilters))
     .orderBy(asc(events.startDate), asc(events.name), asc(events.id));
 
+  const shown = (
+    event: Awaited<typeof upcoming>[number],
+    past: boolean,
+  ): DiaryEvent => ({
+    ...event,
+    startTime: hoursAndMinutes(event.startTime),
+    past,
+  });
+
   if (!includePast) {
-    return (await upcoming).map((event) => ({ ...event, past: false }));
+    return (await upcoming).map((event) => shown(event, false));
   }
 
   const past = await db
@@ -439,8 +462,8 @@ export async function readDiary(
     .limit(DIARY_PAST_LIMIT);
 
   return [
-    ...past.map((event) => ({ ...event, past: true })),
-    ...(await upcoming).map((event) => ({ ...event, past: false })),
+    ...past.map((event) => shown(event, true)),
+    ...(await upcoming).map((event) => shown(event, false)),
   ];
 }
 
@@ -450,6 +473,8 @@ export type ProfileEvent = {
   readonly id: string;
   readonly name: string;
   readonly startDate: string;
+  /** The stated start, `HH:MM` in the Event's own local time. Null where none was stated. */
+  readonly startTime: string | null;
   readonly endDate: string | null;
   readonly location: string | null;
   readonly url: string;
@@ -473,11 +498,12 @@ export async function readEventsForProfile(
   db: Database,
   { profileId, today }: { profileId: string; today: string },
 ): Promise<ProfileEvent[]> {
-  return db
+  const rows = await db
     .select({
       id: events.id,
       name: events.name,
       startDate: events.startDate,
+      startTime: events.startTime,
       endDate: events.endDate,
       location: events.location,
       url: events.url,
@@ -491,4 +517,9 @@ export async function readEventsForProfile(
       ),
     )
     .orderBy(asc(events.startDate), asc(events.name), asc(events.id));
+
+  return rows.map((row) => ({
+    ...row,
+    startTime: hoursAndMinutes(row.startTime),
+  }));
 }

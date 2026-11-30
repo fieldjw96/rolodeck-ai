@@ -47,7 +47,11 @@ const readOk = async (query = "") => {
 const PAST = "2000-01-01";
 const FUTURE = "2999-01-01";
 
-async function addEvent(name: string, startDate: string): Promise<string> {
+async function addEvent(
+  name: string,
+  startDate: string,
+  startTime: string | null = null,
+): Promise<string> {
   const [row] = await harness.scratch.db
     .insert(events)
     .values({
@@ -55,6 +59,7 @@ async function addEvent(name: string, startDate: string): Promise<string> {
       externalId: name,
       name,
       startDate,
+      startTime,
       url: `https://example.com/${encodeURIComponent(name)}`,
     })
     .returning({ id: events.id });
@@ -117,6 +122,7 @@ describe("GET /api/events", () => {
           id: eventId,
           name: "Sprocket Summit",
           start_date: FUTURE,
+          start_time: null,
           end_date: null,
           location: null,
           url: "https://example.com/Sprocket%20Summit",
@@ -126,6 +132,21 @@ describe("GET /api/events", () => {
         },
       ],
     });
+  });
+
+  it("sends the start time an Event's Source stated, and null where it stated none", async () => {
+    await addEvent("Evening Mixer", FUTURE, "18:00");
+    await addEvent("All Day Conference", FUTURE);
+
+    const body = await readOk();
+
+    // `HH:MM`, with the seconds Postgres sends back already trimmed by `readDiary`.
+    expect(
+      body.events.map((event) => [event.name, event.start_time] as const),
+    ).toEqual([
+      ["All Day Conference", null],
+      ["Evening Mixer", "18:00"],
+    ]);
   });
 
   it("includes past Events when asked", async () => {

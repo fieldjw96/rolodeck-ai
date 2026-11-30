@@ -10,6 +10,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
@@ -657,6 +658,17 @@ export const events = pgTable(
     /** Calendar dates in the Event's own local time, not instants: a Diary is read by day. */
     startDate: date("start_date", { mode: "string" }).notNull(),
     endDate: date("end_date", { mode: "string" }),
+    /**
+     * The clock time the Source stated the Event starts at, in the Event's own local time —
+     * `17:00` for a 5pm San Francisco mixer and for a 5pm Austin one alike, with no conversion
+     * either way. Null where the Source states only a date, as Techmeme's all-day feed does.
+     *
+     * Beside `startDate` rather than replacing it: `startDate` stays the day a person in the
+     * room would call it, and the Diary is still read, filtered and ordered by day. This is
+     * only what is shown next to that day. Storing the offset as well is a later Ticket's
+     * question, if a non-Pacific Event ever matters.
+     */
+    startTime: time("start_time"),
     location: text("location"),
     url: text("url").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
