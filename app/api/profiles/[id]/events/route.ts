@@ -22,6 +22,8 @@ function toJson(event: ProfileEvent) {
     id: event.id,
     name: event.name,
     start_date: event.startDate,
+    // As on `GET /api/events`: `"HH:MM"` in the Event's own local time, or null.
+    start_time: event.startTime,
     end_date: event.endDate,
     location: event.location,
     url: event.url,

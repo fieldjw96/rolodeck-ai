@@ -107,6 +107,9 @@ type EventItemWire = {
   name: string;
   url: string;
   start_date: string;
+  /** Optional for the reason `DiaryEntry.start_time` is: a payload that states nothing states
+   * the same thing as null. */
+  start_time?: string | null;
   end_date: string | null;
   location: string | null;
 };
@@ -130,6 +133,7 @@ async function fetchProfileEvents(
     name: item.name,
     url: item.url,
     startDate: item.start_date,
+    startTime: item.start_time ?? null,
     endDate: item.end_date,
     location: item.location,
   }));

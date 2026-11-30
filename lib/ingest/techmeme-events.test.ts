@@ -47,6 +47,21 @@ describe("parseTechmemeEvents, against the captured feed", () => {
     });
   });
 
+  it("states no start time for any Event, because the feed states none", () => {
+    const { events } = parseTechmemeEvents(fixture.text);
+
+    // Every `DTSTART` in the feed is a `VALUE=DATE`, and `icsDateSchema` refuses anything else,
+    // so there is no time here to keep. A start time is only ever what a Source stated: nothing
+    // is invented to fill the field, per ADR 0002.
+    expect(events.length).toBeGreaterThan(0);
+    for (const event of events) {
+      expect(
+        event.startTime,
+        `${event.name} invented a start time`,
+      ).toBeUndefined();
+    }
+  });
+
   it("gives every Event its own UID, which is what ingest is idempotent on", () => {
     const { events } = parseTechmemeEvents(fixture.text);
 
