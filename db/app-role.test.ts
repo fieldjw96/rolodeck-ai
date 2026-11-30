@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { BAY_AREA } from "../lib/location/bay-area";
 import { APP_ROLE } from "../lib/supabase/env";
 import {
   DEFAULT_PAGE_SIZE,
@@ -451,13 +452,13 @@ describe("logged in as the app role", () => {
       writeUserProfile(tx, JACK, {
         sectors: ["ai-ml"],
         stages: ["seed"],
-        area: "San Francisco",
+        area: BAY_AREA,
         excluded_sectors: [],
       }),
     );
     expect(written).toMatchObject({
       sectors: ["ai-ml"],
-      area: "San Francisco",
+      area: BAY_AREA,
     });
 
     // Read back through the same path, so the row is really there and really visible.

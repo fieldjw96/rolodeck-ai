@@ -8,13 +8,14 @@ import {
   STAGE_LABELS,
   STATED_STAGE_VALUES,
 } from "../../../db/profile-input";
+import { BAY_AREA, type Area } from "../../../lib/location/bay-area";
 import { StateNotice } from "../../../lib/ui/state-notice";
 import styles from "./settings.module.css";
 
 type UserProfileBody = {
   sectors: string[];
   stages: string[];
-  area: string | null;
+  area: Area | null;
   excluded_sectors: string[];
 };
 
@@ -22,11 +23,12 @@ type FormValues = {
   sectors: Set<string>;
   stages: Set<string>;
   /**
-   * The text in the Area box, which is "" while it is empty. An empty box means the User has
-   * stated no area, and `toBody` sends that as null: the boundary schema refuses a blank string
-   * on purpose, so that "unstated" has exactly one spelling. See db/user-profile-input.ts.
+   * Which area radio is chosen: an `Area`, or null for "Not set". Not a string, because there
+   * are exactly two answers the app can honour and a box to type a third one in was the bug —
+   * "San Francisco" was stored and widened that User's Diary to the whole world. See
+   * db/user-profile-input.ts and Ticket #375.
    */
-  area: string;
+  area: Area | null;
   excludedSectors: Set<string>;
 };
 
@@ -53,15 +55,44 @@ export const SAVED_MESSAGE = "Saved.";
 const LOADING_SETTINGS_DETAIL = "Reading back what you last told the Deck.";
 const LOAD_ERROR_DETAIL = "Check your connection, then reload the page.";
 
-function toBody(values: FormValues): UserProfileBody {
-  const area = values.area.trim();
+/**
+ * The Area radios, in the order they are shown. Each carries the description the radio points
+ * at with `aria-describedby`, so what the choice actually changes is read out with it rather
+ * than left for the User to find out by swiping: the Deck and the Diary do different things
+ * with `area`, and "Not set" is not the Diary showing nothing. See `readDeckPage` in
+ * `db/deck.ts`, `readDiary` in `db/events.ts`, and docs/adr/0011.
+ *
+ * `value` is what `toBody` sends, so "Not set" is null here and nothing has to translate it.
+ */
+const AREA_CHOICES: {
+  id: string;
+  value: Area | null;
+  label: string;
+  description: string;
+}[] = [
+  {
+    id: "area-bay-area",
+    value: BAY_AREA,
+    label: BAY_AREA,
+    description:
+      "Bay Area companies rank higher in your Deck. The Diary shows Bay Area Events.",
+  },
+  {
+    id: "area-not-set",
+    value: null,
+    label: "Not set",
+    description:
+      "Your Deck is not ordered by place. The Diary still shows Bay Area Events.",
+  },
+];
 
+function toBody(values: FormValues): UserProfileBody {
   return {
     sectors: [...values.sectors],
     stages: [...values.stages],
-    // An empty box is "no area stated", which is null rather than "". Trimmed first, so that a
-    // box holding only spaces is the same claim as an empty one.
-    area: area === "" ? null : area,
+    // "Not set" is null, which is the whole of what it takes to send it now: there is no blank
+    // string to fold away, because there is no box to type one into.
+    area: values.area,
     excluded_sectors: [...values.excludedSectors],
   };
 }
@@ -70,7 +101,7 @@ function toValues(body: UserProfileBody): FormValues {
   return {
     sectors: new Set(body.sectors),
     stages: new Set(body.stages),
-    area: body.area ?? "",
+    area: body.area,
     excludedSectors: new Set(body.excluded_sectors),
   };
 }
@@ -210,7 +241,7 @@ export function Settings() {
     setValues({ ...values, stages: toggled(values.stages, stage) });
   }
 
-  function setArea(area: string) {
+  function setArea(area: Area | null) {
     setValues({ ...values, area });
   }
 
@@ -300,23 +331,36 @@ export function Settings() {
           </div>
         </fieldset>
 
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="area">
-            Area
-          </label>
-          {/* Not `required`. Leaving it empty is a real answer — "rank my Deck by nothing in
-              particular" — and it is the answer a User who skipped the first-run screen already
-              has stored. Marking it required would make the one state most Users are in
-              unreachable from the form that is supposed to show it back to them. */}
-          <input
-            className={styles.input}
-            id="area"
-            name="area"
-            type="text"
-            value={values.area}
-            onChange={(event) => setArea(event.target.value)}
-          />
-        </div>
+        {/* Two radios rather than a box, because there are two answers the app can honour and
+            a third typed into a box was never one of them. "Not set" is an option in its own
+            right — it is the answer a User who skipped the first-run screen already has stored,
+            and it says what it does for both the Deck and the Diary, so neither choice is a
+            guess about what stating an area will change. */}
+        <fieldset className={styles.fieldset}>
+          <legend className={styles.legend}>Area</legend>
+          <div className={styles.radioGroup}>
+            {AREA_CHOICES.map((choice) => (
+              <div key={choice.id} className={styles.radioOption}>
+                <label className={styles.radioLabel}>
+                  <input
+                    type="radio"
+                    name="area"
+                    checked={values.area === choice.value}
+                    onChange={() => setArea(choice.value)}
+                    aria-describedby={`${choice.id}-description`}
+                  />
+                  {choice.label}
+                </label>
+                <p
+                  className={styles.radioDescription}
+                  id={`${choice.id}-description`}
+                >
+                  {choice.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </fieldset>
 
         {state.save.status === "rejected" ? (
           <p className={styles.error} role="alert">

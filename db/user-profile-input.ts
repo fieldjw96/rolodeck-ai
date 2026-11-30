@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AREA_VALUES } from "../lib/location/bay-area";
 import { sectorSchema, statedStageSchema } from "./profile-input";
 
 /**
@@ -13,11 +14,14 @@ export const userProfileInputSchema = z
     sectors: z.array(sectorSchema),
     // Stated stages only: `not-stated` marks a Source's silence, and is not something to prefer.
     stages: z.array(statedStageSchema),
-    // Null is "I have stated no area", which is a real answer and the one a User who skips the
-    // first-run screen gives. A present `area` still may not be blank: an empty string would be
-    // a second spelling of the same claim, and two spellings of one state is how `area` came to
-    // reorder Decks nobody had asked to reorder. See db/schema.ts and docs/adr/0011.
-    area: z.string().min(1, "must not be blank").nullable(),
+    // A choice from the closed list, or null for "I have stated no area" — a real answer, and
+    // the one a User who skips the first-run screen gives. Not free text: the only spelling the
+    // app can honour is `BAY_AREA`'s, and any other string used to be accepted here, stored, and
+    // then widen that User's Diary to the whole world. `""` is refused for the same reason it
+    // always was — it would be a second spelling of "not stated". The database says the same
+    // thing underneath, in `user_profiles_area_is_controlled`; this is where the rejection names
+    // the field. See db/schema.ts, docs/adr/0011 and Ticket #375.
+    area: z.enum(AREA_VALUES).nullable(),
     excluded_sectors: z.array(sectorSchema),
   })
   .superRefine((value, ctx) => {

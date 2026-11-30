@@ -49,8 +49,11 @@ _Avoid_: library, dataset, corpus, the pool
 
 **User Profile**:
 One User's stated preferences, which rank their Deck: sectors, stages, area, exclusions. Private
-to that User. Ranks rather than filters, except exclusions; see `docs/adr/0011`.
-_Avoid_: settings, preferences, brief
+to that User. Ranks rather than filters, except exclusions; see `docs/adr/0011`. Area is a
+choice, not free text: Bay Area, or not set. Bay Area ranks Bay Area companies higher in the
+Deck; not set ranks by no place at all. The Diary shows Bay Area Events either way, so stating
+an area never widens it.
+_Avoid_: settings, preferences, brief, an area of your own
 
 **Deck**:
 The ordered set of Company Profiles a session works through, ranked by the User Profile. Every

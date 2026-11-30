@@ -158,21 +158,46 @@ export function isBayArea(location: string | null): boolean {
 }
 
 /**
+ * The one spelling of the one area this app offers. Every other place in the codebase that
+ * means "the Bay Area, as a User Profile's stated area" says it by naming this constant, so
+ * the string exists once: `db/schema.ts`'s check constraint, `db/events.ts`'s
+ * `DIARY_DEFAULT_AREA`, `db/user-profile-input.ts`'s boundary, and the settings page's radio.
+ */
+export const BAY_AREA = "Bay Area";
+
+/**
+ * Every area a User Profile may state. One today, and deliberately a list rather than a lone
+ * constant: a second area later is one more literal here — picked up by the Zod boundary, the
+ * check constraint and the settings form at once — rather than a type change. "Not stated" is
+ * not a member: it is `null`, which the column holds and `citiesInArea` takes below.
+ *
+ * There is no worldwide or "Anywhere" area. Jack chose not to offer one: see Ticket #375.
+ */
+export const AREA_VALUES = [BAY_AREA] as const;
+
+/** A User Profile's stated area. Not stating one is `null`, not a member of this type. */
+export type Area = (typeof AREA_VALUES)[number];
+
+/**
  * The cities a User Profile's `area` stands for, so the Deck can rank on it inside Postgres
  * rather than calling `isBayArea` on every row in TypeScript. `db/deck.ts` reproduces
  * `cityOf` in SQL against this list, and `db/deck-ranking.test.ts` holds the two to the same
  * answers.
  *
- * "Bay Area" is the one area with a list. Any other area is empty — it matches no Company
- * Profile rather than raising — because `area` is free text and a User who types somewhere
- * this module does not know should get the Deck unranked by place, not an error.
+ * `area` is a choice from `AREA_VALUES`, not free text, so there is no unrecognised spelling to
+ * answer for and nothing to trim or case-fold: the Zod boundary and
+ * `user_profiles_area_is_controlled` both refuse anything but a member of that list, and
+ * migration `0019_area_is_a_choice` rewrote the rows that predate them. It used to answer any
+ * string, which meant a User who typed "San Francisco" got an unranked Deck and — worse — a
+ * worldwide Diary, so stating an area was worse than stating nothing.
  *
- * Null is the same answer for a different reason: a User who has stated no area at all, which
- * `user_profiles.area` can now hold. Taking it here rather than making every caller guard
- * keeps "unstated ranks by nothing" in one place.
+ * Null is the empty list: a User who has stated no area at all, which `user_profiles.area`
+ * holds for most of them. Taking it here rather than making every caller guard keeps "unstated
+ * ranks by nothing" in one place. The Diary makes the opposite choice for itself, by passing
+ * `DIARY_DEFAULT_AREA` rather than null; see `readDiary` in `db/events.ts`.
  */
-export function citiesInArea(area: string | null): readonly string[] {
-  return area?.trim().toLowerCase() === "bay area" ? [...BAY_AREA_CITIES] : [];
+export function citiesInArea(area: Area | null): readonly string[] {
+  return area === BAY_AREA ? [...BAY_AREA_CITIES] : [];
 }
 
 /**
