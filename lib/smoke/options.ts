@@ -107,8 +107,11 @@ export function describeWrongPath(landedOn: string, expected: string): string {
   return `landed on ${landedOn}, expected ${expected}`;
 }
 
-/** Redacts a secret from text before it is printed or logged. */
-export function redact(text: string, secret: string): string {
-  if (secret === "") return text;
-  return text.split(secret).join("[redacted]");
+/** Redacts each secret from text before it is printed or logged. Empty secrets are skipped. */
+export function redact(text: string, secrets: readonly string[]): string {
+  return secrets.reduce(
+    (redacted, secret) =>
+      secret === "" ? redacted : redacted.split(secret).join("[redacted]"),
+    text,
+  );
 }
