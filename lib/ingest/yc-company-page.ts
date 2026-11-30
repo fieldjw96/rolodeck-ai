@@ -71,6 +71,10 @@ const ycFounderSchema = z.looseObject({
  */
 const ycCompanySchema = z.looseObject({
   name: z.string(),
+  // YC's own key for the company's stated status (Active, Public, Acquired or Inactive) is
+  // `ycdc_status`; every rejection this module writes still calls the concept `status`, which is
+  // what the rest of this file's own comments already called it before this field existed.
+  ycdc_status: z.string(),
   one_liner: z.string().nullish(),
   long_description: z.string().nullish(),
   tags: z.array(z.string()),
@@ -197,10 +201,28 @@ export function parseCompanyPage(
   if (!page.success) {
     // A failed safeParse always carries at least one issue.
     const issue = page.error.issues[0]!;
-    return rejected(issueField(issue), issue.message, payload);
+    const field = issueField(issue);
+    // `ycdc_status` is YC's own key (see `ycCompanySchema`), but the field named here, and in
+    // the check just below, is always `status` — the one name an operator needs to search for,
+    // whether the page omitted it or stated one that is not Active.
+    return rejected(
+      field === "props.company.ycdc_status" ? "status" : field,
+      issue.message,
+      payload,
+    );
   }
 
   const company = page.data.props.company;
+  const status = company.ycdc_status.trim();
+
+  if (status.toLowerCase() !== "active") {
+    return rejected(
+      "status",
+      `"${trimmed(company.name) ?? company.name}" states status "${status}", not Active`,
+      payload,
+    );
+  }
+
   const rawSector = trimmed(company.tags[0]);
   const sectorOutcome: SectorRecordOutcome =
     rawSector === undefined

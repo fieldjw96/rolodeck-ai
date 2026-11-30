@@ -130,8 +130,7 @@ export function sectorFromRawText(raw: string): Sector {
  * tally what fell through without any module-level mutable state. `mapped` covers both a raw
  * label the table maps onto a real Sector and one it maps onto `other` on purpose
  * (`nonprofit`); `fellThrough` is a label the table does not cover at all; `absent` is a Source
- * that stated no sector, which only `sectorForAbsentTag` (`yc-company-page.ts`) and
- * `sectorForStatusOnly` (`angelpad.ts`) produce today.
+ * that stated no sector, which only `sectorForAbsentTag` (`yc-company-page.ts`) produces today.
  */
 export type SectorRecordOutcome =
   | { readonly kind: "mapped" }
