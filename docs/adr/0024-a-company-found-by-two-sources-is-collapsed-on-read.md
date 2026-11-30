@@ -1,8 +1,18 @@
 ---
 status: accepted
+amended-by: 0025
 ---
 
 # A company found by two Sources is collapsed where it is read, not where it is written
+
+_Amended by docs/adr/0025, 2026-11-30: a Retired Source's Sibling joins the Siblings an excluded
+Sector removes, and is treated the same way. The Deck ranks the Siblings that a Sector exclusion
+**and** a Retired Source leave, so a company a live Source also found is dealt under that
+Source's row rather than lost — which is this ADR's own rule, that an exclusion taking out the
+best-ranked Sibling must not take out the company. A Keep or a Pass recorded on a retired Sibling
+still answers for every Sibling, because the reader has judged the company; a Kept retired
+Sibling stays on the Watchlist; and the dealt card still fills a blank field from a retired
+Sibling that states it._
 
 A company two Sources both found is two Company Profiles. `(source, name_key)` is the Catalogue's
 key per docs/adr/0008, so the SEC filing index and Show HN each get their own row for Sprocket,

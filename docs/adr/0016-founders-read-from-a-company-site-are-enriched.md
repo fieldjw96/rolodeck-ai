@@ -1,8 +1,17 @@
 ---
 status: accepted
+amended-by: 0025
 ---
 
 # Founders read from a company's own site by a model are attributed `enriched`, and only fill a gap
+
+_Amended by docs/adr/0025, 2026-11-30: the team-page enrichment skips Retired Sources.
+`selectTeamPageCandidates` carries `fromLiveSource`, so no site is read for a `sec-form-d` or
+`show-hn` row — a model reads each candidate's site, and a row the Deck will never deal would
+cost money for a card no reader sees. The `show-hn` rows named below as part of the gap are
+therefore no longer part of what this fills. The predicate is on the candidate only and not on
+the Sibling clause of rule 3: a retired Sibling that already states `founders` still answers that
+question, because the dealt card's fill rule will still deal its team._
 
 Y Combinator is the only Source that states a team. Every Company Profile from
 `south-park-commons`, `angelpad` and `show-hn` has `founders` null, about 325 of them, and

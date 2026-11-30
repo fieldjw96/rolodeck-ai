@@ -6,6 +6,7 @@ import { issueField } from "../lib/zod/issues";
 import type { Database } from "./connection";
 import { isNewestDecisionForCompany } from "./deck";
 import type { IngestRejection } from "./profile-input";
+import { fromLiveSource } from "./retired-sources";
 import {
   newsArticles,
   newsItems,
@@ -35,9 +36,17 @@ export type NewsCompany = {
 };
 
 /**
- * Every Company Profile in the Catalogue, which is what a News run scores against and searches
- * for. Not anybody's Keeps: docs/adr/0022 removed the gathering User, so there is no swipe in
- * this query and nothing for the ingest role to be told about one.
+ * Every Company Profile in the Catalogue from a Source the pipeline still runs, which is what a
+ * News run scores against and searches for. Not anybody's Keeps: docs/adr/0022 removed the
+ * gathering User, so there is no swipe in this query and nothing for the ingest role to be told
+ * about one.
+ *
+ * `fromLiveSource` is the one narrowing of docs/adr/0022's "the whole Catalogue", and it follows
+ * that ADR's own argument rather than contradicting it: gathering is worth doing for a company
+ * Users could be dealt, and a Retired Source's row cannot be dealt at all (docs/adr/0025), so
+ * every feed score, history search and site search spent on one buys nothing. The `news_items`
+ * already stored for such a row are untouched, and `readNews` and `readNewsForProfile` still
+ * show them.
  *
  * Oldest first, because that is the order the history search's per-run cap works through: a
  * Company Profile that has waited longest for its first search is searched for first.
@@ -53,6 +62,7 @@ export async function readCatalogueCompaniesForNews(
       website: profiles.website,
     })
     .from(profiles)
+    .where(fromLiveSource)
     .orderBy(asc(profiles.createdAt), asc(profiles.id));
 }
 

@@ -58,8 +58,9 @@ _Avoid_: settings, preferences, brief, an area of your own
 
 **Deck**:
 The ordered set of Company Profiles a session works through, ranked by the User Profile. Every
-Company Profile not yet swiped appears except those in an excluded Sector, and one per company
-where Siblings would otherwise deal it twice. See `docs/adr/0011` and `docs/adr/0024`.
+Company Profile not yet swiped appears except those in an excluded Sector or from a Retired
+Source, and one per company where Siblings would otherwise deal it twice. See `docs/adr/0011`,
+`docs/adr/0024` and `docs/adr/0025`.
 _Avoid_: feed, list, queue
 
 **Keep** / **Pass**:
@@ -100,15 +101,23 @@ comparable.
 _Avoid_: source, origin
 
 **Source**:
-One place Company Profiles are ingested from — SEC filings, Show HN, an accelerator's own
-pages — named as a lowercase slug. A Source is where a record came from; its Provenance is
-what kind of value each of its fields is.
+One place Company Profiles are ingested from — Y Combinator's company pages, an accelerator's
+own batch pages — named as a lowercase slug. A Source is where a record came from; its
+Provenance is what kind of value each of its fields is.
 _Avoid_: feed, provider, site
 
+**Retired Source**:
+A Source the pipeline no longer runs. Its Company Profiles stay in the Catalogue and on any
+Watchlist that Kept them, but the Deck does not deal them, and News and team pages do not spend
+requests on them. `sec-form-d` and `show-hn` are the two; the list is `RETIRED_SOURCES` in
+`db/retired-sources.ts` and nowhere else. See `docs/adr/0025`.
+_Avoid_: disabled, archived, removed
+
 **News**:
-Articles about a Company Profile. Part of the Catalogue: gathered for every Company Profile the
-Catalogue holds, whoever has Kept it, and read by the Users who Keep that company. See
-`docs/adr/0022`, which amends `docs/adr/0019` on who gathering is for.
+Articles about a Company Profile. Part of the Catalogue: gathered for every Company Profile in
+the Catalogue from a live Source, whoever has Kept it, and read by the Users who Keep that
+company. See `docs/adr/0022`, which amends `docs/adr/0019` on who gathering is for, and
+`docs/adr/0025` on why a Retired Source's rows are left out.
 _Avoid_: dispatch, feed, updates
 
 **Attribution**:

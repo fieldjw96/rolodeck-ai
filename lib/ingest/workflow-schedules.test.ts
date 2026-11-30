@@ -146,8 +146,9 @@ describe("this repository's own workflows", () => {
       await readFiles([".github/workflows"], [".yml", ".yaml"]),
     );
 
-    // Six Sources exist as this is written. Asserting "more than one" rather than "six" is
-    // deliberate: the list comes from the directory, and a seventh must not fail a test here.
+    // Four Sources exist as this is written, two having been retired by docs/adr/0025.
+    // Asserting "more than one" rather than "four" is deliberate: the list comes from the
+    // directory, and a fifth must not fail a test here.
     expect(sources.length).toBeGreaterThan(1);
 
     for (const source of sources) {
@@ -170,5 +171,44 @@ describe("this repository's own workflows", () => {
     expect(paths).not.toContain(".github/workflows/deploy.yml");
     expect(paths).not.toContain(".github/workflows/ingest-freshness.yml");
     expect(paths).not.toContain(INGEST_RUN_WORKFLOW);
+  });
+
+  /**
+   * The Retired Sources of docs/adr/0025, held here rather than against a list: a Source is a
+   * caller of `ingest-run.yml` and nothing else, so the way to stop running one is to delete its
+   * caller — which also takes it out of the freshness check, since a Source with no cron has no
+   * cadence to be late against.
+   *
+   * The second test's needles are written out because two of them are not Source slugs at all:
+   * `ingest:sec-form-d` and `source:show-hn` are `package.json` scripts, which stay — the
+   * Sources are still runnable by hand — and `SEC_EDGAR_CONTACT` is a secret only the deleted
+   * Form D caller ever supplied. What is asserted is that no workflow in the shipped directory
+   * names any of the three.
+   */
+  describe("the Retired Sources of docs/adr/0025", () => {
+    it("names neither sec-form-d nor show-hn among the Sources on a schedule", async () => {
+      const names = ingestSources(
+        await readFiles([".github/workflows"], [".yml", ".yaml"]),
+      ).map((source) => source.name);
+
+      expect(names).not.toContain("sec-form-d");
+      expect(names).not.toContain("show-hn");
+      // The live Sources are still there, so this is not passing on an empty directory.
+      expect(names).toContain("ycombinator");
+    });
+
+    it.each(["ingest:sec-form-d", "source:show-hn", "SEC_EDGAR_CONTACT"])(
+      "has no workflow mentioning %s",
+      async (needle) => {
+        const files = await readFiles([".github/workflows"], [".yml", ".yaml"]);
+
+        expect(files).not.toHaveLength(0);
+        expect(
+          files
+            .filter((candidate) => candidate.text.includes(needle))
+            .map((candidate) => candidate.path),
+        ).toEqual([]);
+      },
+    );
   });
 });
