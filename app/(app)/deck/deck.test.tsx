@@ -345,6 +345,100 @@ describe("the Deck", () => {
     );
   });
 
+  it("ignores auto-repeat on the left arrow key and sends no Pass", async () => {
+    const fetchMock = stubFetch({
+      "GET /api/profiles": {
+        profiles: [acme, globex],
+        next_cursor: null,
+      },
+    });
+
+    render(<Deck />);
+
+    await screen.findByRole("heading", { name: "Acme" });
+
+    fireEvent.keyDown(window, { key: "ArrowLeft", repeat: true });
+
+    // Still on Acme, no POST was sent.
+    expect(screen.getByRole("heading", { name: "Acme" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores auto-repeat on the right arrow key and sends no Keep", async () => {
+    const fetchMock = stubFetch({
+      "GET /api/profiles": {
+        profiles: [acme, globex],
+        next_cursor: null,
+      },
+    });
+
+    render(<Deck />);
+
+    await screen.findByRole("heading", { name: "Acme" });
+
+    fireEvent.keyDown(window, { key: "ArrowRight", repeat: true });
+
+    // Still on Acme, no POST was sent.
+    expect(screen.getByRole("heading", { name: "Acme" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats one press and three auto-repeats of the left arrow as a single Pass", async () => {
+    const swipes = stubSwipes({
+      "GET /api/profiles": {
+        profiles: [acme, globex, initech],
+        next_cursor: null,
+      },
+    });
+
+    render(<Deck />);
+
+    await screen.findByRole("heading", { name: "Acme" });
+
+    // One real press followed by three auto-repeat events.
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    fireEvent.keyDown(window, { key: "ArrowLeft", repeat: true });
+    fireEvent.keyDown(window, { key: "ArrowLeft", repeat: true });
+    fireEvent.keyDown(window, { key: "ArrowLeft", repeat: true });
+
+    // Exactly one Pass recorded, leaving Globex on top.
+    expect(swipes.posted()).toEqual([`/api/profiles/${acme.id}/pass`]);
+    expect(screen.getByRole("heading", { name: "Globex" })).toBeInTheDocument();
+  });
+
+  it("allows a new press after auto-repeat events", async () => {
+    const swipes = stubSwipes({
+      "GET /api/profiles": {
+        profiles: [acme, globex, initech],
+        next_cursor: null,
+      },
+    });
+
+    render(<Deck />);
+
+    await screen.findByRole("heading", { name: "Acme" });
+
+    // One real press followed by three auto-repeat events.
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    fireEvent.keyDown(window, { key: "ArrowLeft", repeat: true });
+    fireEvent.keyDown(window, { key: "ArrowLeft", repeat: true });
+    fireEvent.keyDown(window, { key: "ArrowLeft", repeat: true });
+
+    expect(screen.getByRole("heading", { name: "Globex" })).toBeInTheDocument();
+
+    // Now a fresh press on Globex.
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+
+    // A second Pass, on Globex, leaving Initech on top.
+    expect(swipes.posted()).toEqual([
+      `/api/profiles/${acme.id}/pass`,
+      `/api/profiles/${globex.id}/pass`,
+    ]);
+    expect(
+      screen.getByRole("heading", { name: "Initech" }),
+    ).toBeInTheDocument();
+  });
+
   it("ignores keys other than the left and right arrows", async () => {
     const fetchMock = stubFetch({
       "GET /api/profiles": {

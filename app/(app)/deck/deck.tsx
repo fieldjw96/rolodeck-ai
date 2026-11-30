@@ -521,8 +521,8 @@ export function Deck() {
       setUndoError(null);
 
       // Advance first, then record. A second decision fired before React re-renders (a fast
-      // double click, arrow-key auto-repeat) reads the advanced `stateRef` and decides the
-      // next Profile, which is what the reader asked for, rather than being swallowed.
+      // double click) reads the advanced `stateRef` and decides the next Profile, which is
+      // what the reader asked for, rather than being swallowed.
       commit(stateAfterAdvancing(current));
       save(profile, decision);
 
@@ -716,6 +716,13 @@ export function Deck() {
       // A key something inside the page has already claimed, such as an arrow key moving
       // between the card's tabs, is not a Keep or a Pass.
       if (event.defaultPrevented) {
+        return;
+      }
+
+      // A held arrow key fires auto-repeat events, one per browser auto-repeat cycle. Each is
+      // a decision in the keydown handler as written, and nothing here stops the second and
+      // later ones. This check confines a held key to one decision: a final key press down.
+      if (event.repeat) {
         return;
       }
 
