@@ -5,15 +5,15 @@ import {
   countDistinct,
   desc,
   eq,
+  gte,
   inArray,
   isNotNull,
   isNull,
+  lte,
   notInArray,
   or,
   sql,
-  type SQL,
 } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import type { CoveragePersona } from "../lib/coverage/personas";
 import {
@@ -28,7 +28,10 @@ import {
   type EventWeek,
   type PersonaCoverage,
 } from "../lib/coverage/report";
-import { measureProfileDuplicates, readOnly } from "../lib/ingest/measure-profile-duplicates";
+import {
+  measureProfileDuplicates,
+  readOnly,
+} from "../lib/ingest/measure-profile-duplicates";
 import { BAY_AREA, citiesInArea } from "../lib/location/bay-area";
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
 import type { Database } from "./connection";
@@ -39,11 +42,7 @@ import {
   isOnlineLocation,
   matchesAreaCity,
 } from "./events";
-import {
-  NOT_STATED_STAGE,
-  type Sector,
-  type Stage,
-} from "./profile-input";
+import { NOT_STATED_STAGE, type Sector, type Stage } from "./profile-input";
 import { eventAttendances, events, newsItems, profiles } from "./schema";
 import type { UserProfile } from "./user-profile";
 import type { UserProfileInput } from "./user-profile-input";
@@ -138,6 +137,14 @@ export async function readPersonaDeck(
   const userProfile = personaUserProfile(persona.userProfile);
   const score = deckScore(userProfile);
 
+  /**
+   * Every Company Profile the persona could be dealt, each carrying its score, its own
+   * location's city and its place among its Siblings. The same window `readDeckPage` builds:
+   * `sibling_rank` is 1 for the Sibling that stands for the company.
+   *
+   * There is no swipe clause, because a persona has swiped nothing — and could not have, since
+   * the role this runs as cannot read `swipes` at all.
+   */
   const dealable = db
     .select({
       id: profiles.id,
@@ -145,6 +152,7 @@ export async function readPersonaDeck(
       createdAt: profiles.createdAt,
       sector: profiles.sector,
       stage: profiles.stage,
+      ownCity: locationCity.as("own_city"),
       score: score.as("score"),
       siblingRank:
         sql<number>`row_number() over (partition by ${profiles.nameKey} order by ${score} desc, ${profiles.createdAt} desc, ${profiles.id} desc)`.as(
@@ -156,33 +164,38 @@ export async function readPersonaDeck(
     .as("dealable");
 
   /**
-   * Whether this company states `column` anywhere: on the dealt row itself or on any Sibling.
-   * The same fill the dealt card applies, as an existence test — `filled` in `db/deck.ts` reads
-   * the newest Sibling that states the field, and "the newest one that states it exists" and
-   * "some one of them states it" are the same question. `profiles` here is a fresh scan of the
-   * table, not the one inside `dealable`, which is what makes this a Sibling lookup.
+   * What the dealt card's fill rule can reach, per company rather than per row: whether any of
+   * a `name_key`'s Company Profiles states each fillable field, and the city of the location the
+   * newest of them that states one carries.
+   *
+   * Grouped over every Company Profile, with no Sector exclusion, because `filled` in
+   * `db/deck.ts` fills from a Sibling without consulting the Sector either — two Sources can
+   * place one company in different Sectors, and the card still shows the website the excluded
+   * row stated. `(array_agg(… order by …))[1]` is the newest stating Sibling: rows that state no
+   * location sort last, so the first element is a stated city or, where no Sibling states one,
+   * null.
    */
-  const statedAnywhere = (column: AnyPgColumn): SQL<boolean> =>
-    sql<boolean>`exists (select 1 from ${profiles} where ${profiles.nameKey} = ${dealable.nameKey} and ${column} is not null)`;
-
-  /**
-   * The city of the location the dealt card shows, by `locationCity`'s rule applied to the
-   * filled value: the dealt row's own location where it states one, else the newest Sibling
-   * that does. Written as two subqueries and a `coalesce` rather than by coalescing the
-   * locations first, because `locationCity` is `db/deck.ts`'s own expression over
-   * `profiles.location` and reusing it unchanged is the point — inside each subquery it reads
-   * that subquery's own row.
-   */
-  const dealtCity = sql<string | null>`coalesce(
-    (select ${locationCity} from ${profiles}
-      where ${profiles.id} = ${dealable.id} and ${profiles.location} is not null),
-    (select ${locationCity} from ${profiles}
-      where ${profiles.nameKey} = ${dealable.nameKey}
-        and ${profiles.id} <> ${dealable.id}
-        and ${profiles.location} is not null
-      order by ${profiles.createdAt} desc, ${profiles.id} desc
-      limit 1)
-  )`;
+  const perCompany = db
+    .select({
+      nameKey: profiles.nameKey,
+      website: sql<boolean>`bool_or(${profiles.website} is not null)`.as(
+        "website",
+      ),
+      location: sql<boolean>`bool_or(${profiles.location} is not null)`.as(
+        "location",
+      ),
+      founders: sql<boolean>`bool_or(${profiles.founders} is not null)`.as(
+        "founders",
+      ),
+      statedCity: sql<
+        string | null
+      >`(array_agg(${locationCity} order by (${profiles.location} is null) asc, ${profiles.createdAt} desc, ${profiles.id} desc))[1]`.as(
+        "stated_city",
+      ),
+    })
+    .from(profiles)
+    .groupBy(profiles.nameKey)
+    .as("per_company");
 
   // The News window: the `RECENT_NEWS_DAYS` before `now`, both ends inclusive. An article
   // published after `now` — a Source stating a future date — is not news from the last 90 days
@@ -191,6 +204,40 @@ export async function readPersonaDeck(
     now.getTime() - RECENT_NEWS_DAYS * 24 * 60 * 60 * 1000,
   );
 
+  /**
+   * The companies, by `name_key`, that have News the News page would show and that is recent;
+   * and the companies with an Attendance at an Event still to come. Joined below on `name_key`
+   * rather than asked per row, so a Sibling's Attribution or Attendance answers for the company
+   * — the same collapsing `readNewsForProfile` and `persistEvents` arrange, per docs/adr/0024.
+   */
+  const withRecentNews = db
+    .selectDistinct({ nameKey: profiles.nameKey })
+    .from(newsItems)
+    .innerJoin(profiles, eq(profiles.id, newsItems.profileId))
+    .where(
+      and(
+        gte(newsItems.confidence, NEWS_DISPLAY_THRESHOLD),
+        gte(newsItems.publishedAt, newsFrom),
+        lte(newsItems.publishedAt, now),
+      ),
+    )
+    .as("with_recent_news");
+
+  const withUpcomingEvent = db
+    .selectDistinct({ nameKey: profiles.nameKey })
+    .from(eventAttendances)
+    .innerJoin(profiles, eq(profiles.id, eventAttendances.profileId))
+    .innerJoin(events, eq(events.id, eventAttendances.eventId))
+    .where(
+      sql`coalesce(${events.endDate}, ${events.startDate}) >= ${today}::date`,
+    )
+    .as("with_upcoming_event");
+
+  /** The city of the location the dealt card shows: its own, or the filling Sibling's. */
+  const dealtCity = sql<
+    string | null
+  >`coalesce(${dealable.ownCity}, ${perCompany.statedCity})`;
+
   const rows = await db
     .select({
       id: dealable.id,
@@ -198,29 +245,22 @@ export async function readPersonaDeck(
         inArray(dealable.sector, [...persona.userProfile.sectors]),
         inArray(dealable.stage, [...persona.userProfile.stages]),
       )!,
-      website: statedAnywhere(profiles.website),
-      location: statedAnywhere(profiles.location),
-      founders: statedAnywhere(profiles.founders),
+      website: perCompany.website,
+      location: perCompany.location,
+      founders: perCompany.founders,
       bay_area_location: inArray(dealtCity, [...citiesInArea(BAY_AREA)]),
       sector_known: sql<boolean>`${dealable.sector} <> ${UNSTATED_SECTOR}`,
       stage_known: sql<boolean>`${dealable.stage} <> ${UNSTATED_STAGE}`,
-      recent_news: sql<boolean>`exists (
-        select 1 from ${newsItems}
-          inner join ${profiles} on ${profiles.id} = ${newsItems.profileId}
-         where ${profiles.nameKey} = ${dealable.nameKey}
-           and ${newsItems.confidence} >= ${NEWS_DISPLAY_THRESHOLD}
-           and ${newsItems.publishedAt} >= ${newsFrom.toISOString()}::timestamptz
-           and ${newsItems.publishedAt} <= ${now.toISOString()}::timestamptz
-      )`,
-      upcoming_event: sql<boolean>`exists (
-        select 1 from ${eventAttendances}
-          inner join ${profiles} on ${profiles.id} = ${eventAttendances.profileId}
-          inner join ${events} on ${events.id} = ${eventAttendances.eventId}
-         where ${profiles.nameKey} = ${dealable.nameKey}
-           and coalesce(${events.endDate}, ${events.startDate}) >= ${today}::date
-      )`,
+      recent_news: sql<boolean>`${withRecentNews.nameKey} is not null`,
+      upcoming_event: sql<boolean>`${withUpcomingEvent.nameKey} is not null`,
     })
     .from(dealable)
+    .innerJoin(perCompany, eq(perCompany.nameKey, dealable.nameKey))
+    .leftJoin(withRecentNews, eq(withRecentNews.nameKey, dealable.nameKey))
+    .leftJoin(
+      withUpcomingEvent,
+      eq(withUpcomingEvent.nameKey, dealable.nameKey),
+    )
     .where(sql`${dealable.siblingRank} = 1`)
     .orderBy(desc(dealable.score), desc(dealable.createdAt), desc(dealable.id));
 
@@ -311,28 +351,46 @@ export async function readEventsPerWeek(
   const inTheArea = matchesAreaCity(bayAreaCities);
   const weekOf = sql<number>`floor((${events.startDate} - ${today}::date) / 7)`;
 
-  const counted = await db
+  /**
+   * The Events in the window, each labelled with the week it starts in and whether its venue is
+   * in the area. A subquery rather than a grouped scan of `events` directly, because `today` is
+   * a bound parameter and so the week expression in a `group by` would not be the same
+   * expression Postgres saw in the select list — different parameter, different node, and
+   * "column must appear in the GROUP BY clause". Grouping on a subquery's own column is a plain
+   * column reference, which cannot drift.
+   */
+  const dated = db
     .select({
       week: weekOf.mapWith(Number).as("week"),
-      events: count(),
-      bayAreaLocation:
-        sql<number>`count(*) filter (where ${inTheArea})`.mapWith(Number),
+      inTheArea: sql<boolean>`${inTheArea}`.as("in_the_area"),
     })
     .from(events)
     .where(
       and(
         sql`${events.startDate} >= ${today}::date`,
-        sql`${events.startDate} < ${today}::date + ${COVERAGE_EVENT_WEEKS * 7}`,
+        // `::int` because an uncast parameter beside a `date` is ambiguous to Postgres, which
+        // refuses `date + unknown` rather than guessing at a number of days.
+        sql`${events.startDate} < ${today}::date + ${COVERAGE_EVENT_WEEKS * 7}::int`,
         or(isNull(events.location), isOnlineLocation, inTheArea),
         sql`not (${excludedByTitle})`,
       ),
     )
-    .groupBy(weekOf);
+    .as("dated");
+
+  const counted = await db
+    .select({
+      week: dated.week,
+      events: count(),
+      bayAreaLocation:
+        sql<number>`count(*) filter (where ${dated.inTheArea})`.mapWith(Number),
+    })
+    .from(dated)
+    .groupBy(dated.week);
 
   // Every week is reported, including the empty ones: "nothing is happening in three weeks" is
   // a finding, and a table with a row missing reads as a bug in the report.
   return Array.from({ length: COVERAGE_EVENT_WEEKS }, (_unused, week) => {
-    const row = counted.find((candidate) => candidate.week === week);
+    const row = counted.find((candidate) => Number(candidate.week) === week);
 
     return {
       week,
@@ -385,10 +443,9 @@ export async function readCatalogueHealth(
    */
   const hosts = db
     .select({
-      host:
-        sql<string>`split_part(regexp_replace(lower(${profiles.website}), '^[a-z]+://', ''), '/', 1)`.as(
-          "host",
-        ),
+      host: sql<string>`split_part(regexp_replace(lower(${profiles.website}), '^[a-z]+://', ''), '/', 1)`.as(
+        "host",
+      ),
       nameKey: profiles.nameKey,
     })
     .from(profiles)
@@ -397,10 +454,9 @@ export async function readCatalogueHealth(
 
   const stripped = db
     .select({
-      host:
-        sql<string>`case when ${hosts.host} like 'www.%' then substring(${hosts.host} from 5) else ${hosts.host} end`.as(
-          "host",
-        ),
+      host: sql<string>`case when ${hosts.host} like 'www.%' then substring(${hosts.host} from 5) else ${hosts.host} end`.as(
+        "host",
+      ),
       nameKey: hosts.nameKey,
     })
     .from(hosts)
@@ -413,9 +469,7 @@ export async function readCatalogueHealth(
     .having(sql`count(distinct ${stripped.nameKey}) > 1`)
     .as("shared");
 
-  const [sharedWebsites] = await db
-    .select({ groups: count() })
-    .from(shared);
+  const [sharedWebsites] = await db.select({ groups: count() }).from(shared);
 
   return {
     profiles: counts?.profiles ?? 0,
