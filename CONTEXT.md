@@ -146,7 +146,9 @@ public-company media events, and always shows an Event a Kept company attends.
 _Avoid_: calendar, agenda
 
 **Event**:
-A startup event with a name, date, location and link. Exists independently of any company;
+A startup event with a name, date, location and link, and the start time its Source stated where
+it stated one. The date and the time are both the Event's own local clock, never converted to the
+reader's zone: an Event in Austin at 4pm shows 4:00 PM. Exists independently of any company;
 companies may attend it.
 _Avoid_: meetup, conference
 
