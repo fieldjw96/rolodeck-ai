@@ -60,16 +60,11 @@ const workflowSchema = z.object({
   ),
 });
 
-const workflow = workflowSchema.parse(
-  parse(read("production-smoke.yml")),
-);
+const workflow = workflowSchema.parse(parse(read("production-smoke.yml")));
 const deployText = read("deploy.yml");
 const deployWorkflow = z
   .object({
-    jobs: z.record(
-      z.string(),
-      z.object({ env: stringMap.optional() }),
-    ),
+    jobs: z.record(z.string(), z.object({ env: stringMap.optional() })),
   })
   .parse(parse(deployText));
 
@@ -174,9 +169,9 @@ describe("the production smoke workflow", () => {
   });
 
   it("names no secret beyond the two smoke credentials, anywhere in the file", () => {
-    expect([...new Set(secretNames(read("production-smoke.yml")))].sort()).toEqual(
-      ["ROLODECK_SMOKE_EMAIL", "ROLODECK_SMOKE_PASSWORD"].sort(),
-    );
+    expect(
+      [...new Set(secretNames(read("production-smoke.yml")))].sort(),
+    ).toEqual(["ROLODECK_SMOKE_EMAIL", "ROLODECK_SMOKE_PASSWORD"].sort());
   });
 
   it("lets nothing run after a failed step except the failure report", () => {
@@ -226,14 +221,16 @@ describe("the production smoke workflow", () => {
       "The smoke test failed before it reported any check " +
         "(an install or browser step, or the run was cancelled).",
     );
-    expect(run).toMatch(/Run: %s.*run_url/s);
+    expect(run).toMatch(/Run: %s[\s\S]*run_url/);
     expect(run).toContain("$SMOKE_ALARM_TITLE_PREFIX");
   });
 
   it("comments on the first open alarm instead of opening a second, and titles a new one exactly the prefix", () => {
     const run = step("report").run ?? "";
     expect(run).toContain("gh issue comment");
-    expect(run).toContain('gh issue create --repo "$GITHUB_REPOSITORY" --title "$prefix"');
+    expect(run).toContain(
+      'gh issue create --repo "$GITHUB_REPOSITORY" --title "$prefix"',
+    );
     expect(run).not.toContain('--title "$prefix:');
   });
 
@@ -254,10 +251,14 @@ describe("the production smoke workflow", () => {
 });
 
 describe("the two alarm prefixes", () => {
-  const smokePrefix = (parse(read("production-smoke.yml")) as { jobs: Record<string, { env: { SMOKE_ALARM_TITLE_PREFIX: string } }> }).jobs["smoke"]!
-    .env.SMOKE_ALARM_TITLE_PREFIX;
-  const deployPrefix = (deployWorkflow.jobs["deploy"]! as { env?: Record<string, string> })
-    .env?.["DEPLOY_ALARM_TITLE_PREFIX"];
+  const smokePrefix = (
+    parse(read("production-smoke.yml")) as {
+      jobs: Record<string, { env: { SMOKE_ALARM_TITLE_PREFIX: string } }>;
+    }
+  ).jobs["smoke"]!.env.SMOKE_ALARM_TITLE_PREFIX;
+  const deployPrefix = (
+    deployWorkflow.jobs["deploy"]! as { env?: Record<string, string> }
+  ).env?.["DEPLOY_ALARM_TITLE_PREFIX"];
 
   it("are read from each file rather than hardcoded here", () => {
     expect(smokePrefix).toBe("Production smoke test failing");
