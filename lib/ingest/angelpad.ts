@@ -71,9 +71,7 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
 const STATUS_TOKENS: ReadonlySet<string> = new Set(["exited"]);
 
 function hasStatusToken(filterAttribute: string): boolean {
-  return filterAttribute
-    .split(/\s+/)
-    .some((token) => STATUS_TOKENS.has(token));
+  return filterAttribute.split(/\s+/).some((token) => STATUS_TOKENS.has(token));
 }
 
 /**

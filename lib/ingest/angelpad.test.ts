@@ -105,7 +105,9 @@ describe("parseAngelPadPortfolio, against the captured page", () => {
   it("lands exactly four Profiles on other: three unmapped Mobile entries and one that states only an exit", () => {
     const { profiles } = parseAngelPadPortfolio(fixture.html, fixture.capture);
 
-    const others = profiles.filter((profile) => profile.input.sector === "other");
+    const others = profiles.filter(
+      (profile) => profile.input.sector === "other",
+    );
 
     expect(others.map((profile) => profile.input.name).sort()).toEqual(
       ["Astrid", "Fieldwire", "Spotsetter", "Truly Wireless"].sort(),
@@ -115,10 +117,14 @@ describe("parseAngelPadPortfolio, against the captured page", () => {
   it("does not let an exit status beat a mappable category sitting beside it in the same filter attribute", () => {
     const { profiles } = parseAngelPadPortfolio(fixture.html, fixture.capture);
 
-    const pipedrive = profiles.find((profile) => profile.input.name === "Pipedrive");
+    const pipedrive = profiles.find(
+      (profile) => profile.input.name === "Pipedrive",
+    );
     expect(pipedrive?.input.sector).toBe("saas-enterprise");
 
-    const paintzen = profiles.find((profile) => profile.input.name === "Paintzen");
+    const paintzen = profiles.find(
+      (profile) => profile.input.name === "Paintzen",
+    );
     expect(paintzen?.input.sector).toBe("consumer-marketplace");
   });
 
