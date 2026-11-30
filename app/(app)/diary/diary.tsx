@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { formatEventTime } from "../../../lib/ui/event-time";
 import { StateNotice } from "../../../lib/ui/state-notice";
 import styles from "./diary.module.css";
 
@@ -10,6 +11,13 @@ export type DiaryEntry = {
   id: string;
   name: string;
   start_date: string;
+  /**
+   * The clock time the Event's Source stated it starts at, `HH:MM` in the Event's own local
+   * time. Null where the Source stated only a date, and optional because a payload written
+   * before the field existed — a mock in `e2e/`, say — states nothing either way, which is the
+   * same claim as null.
+   */
+  start_time?: string | null;
   end_date: string | null;
   location: string | null;
   url: string;
@@ -76,10 +84,31 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
 const formatDate = (isoDate: string): string =>
   dateFormat.format(new Date(`${isoDate}T00:00:00Z`));
 
-function EventDates({ start, end }: { start: string; end: string | null }) {
+/**
+ * When an Event is, in its own local time: the start date, the stated start time where there is
+ * one, and the end date where it differs. The time hangs off the start rather than the whole
+ * range, because the Source states when the Event begins and this Ticket keeps only that — so a
+ * conference reads `Thu, Dec 3, 2026 · 9:00 AM – Sat, Dec 5, 2026`.
+ *
+ * `dateTime` carries the same statement in machine form: `2026-12-04` on its own where no time
+ * was stated, and the local `2026-12-04T18:00` where one was. No offset and no `Z`, because the
+ * Event's own zone is not something the Source told us — the time is a clock on a wall.
+ */
+function EventDates({
+  start,
+  startTime,
+  end,
+}: {
+  start: string;
+  startTime: string | null;
+  end: string | null;
+}) {
   return (
     <p className={styles.when}>
-      <time dateTime={start}>{formatDate(start)}</time>
+      <time dateTime={startTime === null ? start : `${start}T${startTime}`}>
+        {formatDate(start)}
+        {startTime === null ? null : ` · ${formatEventTime(startTime)}`}
+      </time>
       {end === null || end === start ? null : (
         <>
           {" – "}
@@ -97,7 +126,11 @@ function EventItem({ event }: { event: DiaryEntry }) {
         event.important ? `${styles.event} ${styles.important}` : styles.event
       }
     >
-      <EventDates start={event.start_date} end={event.end_date} />
+      <EventDates
+        start={event.start_date}
+        startTime={event.start_time ?? null}
+        end={event.end_date}
+      />
       <h2 className={styles.name}>
         <a
           className={styles.link}

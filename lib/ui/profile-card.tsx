@@ -6,6 +6,7 @@ import { NOT_STATED_STAGE } from "../../db/not-stated-stage";
 import type { CompanyLinks, Founder } from "../../db/profile-input";
 import { SECTOR_LABELS } from "../../db/sector-labels";
 import { STAGE_LABELS } from "../../db/stage-labels";
+import { formatEventTime } from "./event-time";
 import styles from "./profile-card.module.css";
 
 /**
@@ -38,6 +39,9 @@ export type EventsTabEvent = {
   url: string;
   /** A calendar date, `YYYY-MM-DD`, same as `start_date`/`end_date` travel on the wire. */
   startDate: string;
+  /** The stated start, `HH:MM` on a 24-hour clock in the Event's own local time. Null where
+   * the Event's Source stated only a date. */
+  startTime: string | null;
   endDate: string | null;
   location: string | null;
 };
@@ -568,8 +572,19 @@ function EventsPanel({ state }: { state: EventsTabState }) {
       {state.items.map((item) => (
         <li key={item.id} className={styles.tabItem}>
           <p className={styles.tabItemWhen}>
-            <time dateTime={item.startDate}>
+            {/* The start, written exactly as `app/(app)/diary` writes it and through the same
+                formatter: the date, then the stated time where there is one. */}
+            <time
+              dateTime={
+                item.startTime === null
+                  ? item.startDate
+                  : `${item.startDate}T${item.startTime}`
+              }
+            >
               {formatEventDate(item.startDate)}
+              {item.startTime === null
+                ? null
+                : ` · ${formatEventTime(item.startTime)}`}
             </time>
             {item.endDate === null || item.endDate === item.startDate ? null : (
               <>

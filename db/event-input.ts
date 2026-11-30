@@ -27,6 +27,20 @@ export const eventInputSchema = z
     name: nonBlankString,
     /** A calendar date, `YYYY-MM-DD`, in the Event's own local time. */
     startDate: z.iso.date(),
+    /**
+     * The clock time the Event starts at, `HH:MM` on a 24-hour clock, in the Event's own local
+     * time — stated, never derived. A Source that states a time states it in the Event's own
+     * offset, and the offset is dropped rather than converted, the same choice `startDate`
+     * makes. Left unset where the Source states only a date; a parser must never fill it in
+     * from a default, a guess or a conversion, per ADR 0002.
+     *
+     * `z.iso.time()` is deliberately not used: it also accepts seconds and fractional seconds,
+     * and this is a clock time a Source wrote on a page, not an instant to the millisecond.
+     */
+    startTime: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "must be a 24-hour clock time, HH:MM")
+      .optional(),
     /** Inclusive, and only where the Source states one. */
     endDate: z.iso.date().optional(),
     location: nonBlankString.optional(),

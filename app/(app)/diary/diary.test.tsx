@@ -23,6 +23,7 @@ const SUMMIT: DiaryEntry = {
   id: "11111111-1111-1111-1111-111111111111",
   name: "Sprocket Summit",
   start_date: "2026-10-01",
+  start_time: null,
   end_date: "2026-10-02",
   location: "San Francisco",
   url: "https://example.com/summit",
@@ -35,6 +36,7 @@ const DEMO_DAY: DiaryEntry = {
   id: "22222222-2222-2222-2222-222222222222",
   name: "Demo Day",
   start_date: "2026-11-01",
+  start_time: null,
   end_date: null,
   location: null,
   url: "https://example.com/demo-day",
@@ -47,6 +49,7 @@ const OLD_MIXER: DiaryEntry = {
   id: "33333333-3333-3333-3333-333333333333",
   name: "Old Founders Mixer",
   start_date: "2026-01-01",
+  start_time: null,
   end_date: null,
   location: null,
   url: "https://example.com/old-mixer",
@@ -194,5 +197,75 @@ describe("the Diary", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       LOAD_ERROR_MESSAGE,
     );
+  });
+});
+
+describe("an Event's start time", () => {
+  const renderWith = (events: DiaryEntry[]) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ events })),
+    );
+    render(<Diary />);
+  };
+
+  it("reads the date, then the stated time, with the local time in `datetime`", async () => {
+    renderWith([
+      { ...DEMO_DAY, start_date: "2026-12-04", start_time: "18:00" },
+    ]);
+
+    const start = await screen.findByText("Fri, Dec 4, 2026 · 6:00 PM", {
+      selector: "time",
+    });
+
+    // The Event's own clock time, carried as a local datetime: no offset and no `Z`, because
+    // the Source never told us the Event's zone.
+    expect(start).toHaveAttribute("datetime", "2026-12-04T18:00");
+  });
+
+  it("reads exactly as before where the Source stated no time", async () => {
+    renderWith([{ ...DEMO_DAY, start_date: "2026-12-04", start_time: null }]);
+
+    const start = await screen.findByText("Fri, Dec 4, 2026", {
+      selector: "time",
+    });
+
+    expect(start).toHaveAttribute("datetime", "2026-12-04");
+    expect(start.closest("p")).toHaveTextContent(/^Fri, Dec 4, 2026$/);
+  });
+
+  it("hangs the time off the start of a multi-day Event, not off the range", async () => {
+    renderWith([
+      {
+        ...SUMMIT,
+        start_date: "2026-12-03",
+        start_time: "09:00",
+        end_date: "2026-12-05",
+      },
+    ]);
+
+    const start = await screen.findByText("Thu, Dec 3, 2026 · 9:00 AM", {
+      selector: "time",
+    });
+
+    expect(start.closest("p")).toHaveTextContent(
+      /^Thu, Dec 3, 2026 · 9:00 AM – Sat, Dec 5, 2026$/,
+    );
+  });
+
+  // A mocked payload written before the field existed — one of `e2e/`'s, say — states nothing
+  // about a time, which is the same claim as null rather than a reason to break.
+  it("renders a payload with no start_time field at all", async () => {
+    const withoutTheField: DiaryEntry = { ...DEMO_DAY };
+    delete withoutTheField.start_time;
+    renderWith([withoutTheField]);
+
+    expect(Object.hasOwn(withoutTheField, "start_time")).toBe(false);
+
+    const start = await screen.findByText("Sun, Nov 1, 2026", {
+      selector: "time",
+    });
+
+    expect(start).toHaveAttribute("datetime", "2026-11-01");
   });
 });
