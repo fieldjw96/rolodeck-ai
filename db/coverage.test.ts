@@ -855,6 +855,18 @@ describe("the whole report", () => {
     expect(report.catalogue.profiles).toBe(2);
   });
 
+  /** What `--json <path>` writes, read back: the file is the contract, not the object. */
+  it("writes JSON that parses as a coverage report", async () => {
+    const report = await readCoverageReport(scratch.db, {
+      personas: COVERAGE_PERSONAS,
+      clock: CLOCK,
+    });
+
+    const written: unknown = JSON.parse(JSON.stringify(report, null, 2));
+
+    expect(coverageReportSchema.parse(written)).toEqual(report);
+  });
+
   it("reports only the personas it was asked for", async () => {
     const report = await readCoverageReport(scratch.db, {
       personas: [COVERAGE_PERSONAS[2]!],

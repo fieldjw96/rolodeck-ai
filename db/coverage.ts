@@ -500,8 +500,8 @@ export async function readCoverageReport(
   return readOnly(db, async (tx) => {
     const measured: PersonaCoverage[] = [];
 
-    // One persona at a time: each is a correlated-subquery-heavy scan of the Catalogue, and
-    // running four of them at once on one connection buys nothing.
+    // One persona at a time: each is a scan of the whole Catalogue, and they share one
+    // connection, so starting four at once would only queue them.
     for (const persona of personas) {
       measured.push(
         summarisePersona(persona, await readPersonaDeck(tx, persona, clock)),
