@@ -40,6 +40,8 @@ const icsDateSchema = z
  *
  * `DTSTART` must be a `DATE`, not a `DATE-TIME`: Techmeme's Events are all-day, and a feed that
  * started sending instants would need a timezone decision this parser should not quietly make.
+ * That is also why no Event from this Source carries a `startTime`: the feed states a day and
+ * nothing else, and a start time is only ever what a Source stated.
  */
 const veventSchema = z.looseObject({
   UID: z.string(),
