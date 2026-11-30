@@ -175,8 +175,8 @@ The five live Sources above are on a schedule in `.github/workflows/`, not run b
 `ingest-accelerator-batches.yml` (South Park Commons and AngelPad — AngelPad's own `data-filter`
 carries the token `exited` for a company it says has left the portfolio, rejected naming
 `status` the same as a YC page stating one) runs
-weekly, Monday mornings UTC: company Sources change slowly, and those pages are public
-services `lib/ingest/throttle.ts` already asks this project to be polite to. `ingest-events.yml`
+weekly, Monday mornings UTC: company Sources change slowly, and those are sites
+`lib/ingest/throttle.ts` already asks this project to be polite to. `ingest-events.yml`
 and `ingest-news.yml` run daily, since the Diary and News go stale by definition.
 `ingest-ycombinator.yml` runs daily too, though YC changes no faster than the other company
 Sources: each run fetches one bounded window of its sitemap, and the window only advances a day

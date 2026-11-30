@@ -178,9 +178,10 @@ describe("selectTeamPageCandidates", () => {
   it.each(["show-hn", "sec-form-d"])(
     "does not read a site for a %s Profile, though the same row under a live Source is read",
     async (retired) => {
-      const retiredRow = await profile({ name: "Retired Co", source: retired });
+      // One company, two Sources, so the two rows differ in nothing but their Source.
+      const retiredRow = await profile({ name: "Sprocket", source: retired });
       const liveRow = await profile({
-        name: "Retired Co",
+        name: "Sprocket",
         source: "south-park-commons",
       });
 

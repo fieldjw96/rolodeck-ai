@@ -320,18 +320,24 @@ describe("readCatalogueCompaniesForNews", () => {
       name: "Live Co",
       sources: ["ycombinator"],
     });
-    const retired = await seedSiblings(scratch.db, {
-      name: "Retired Co",
-      sources: ["show-hn", "sec-form-d"],
+    const [showHn] = await seedSiblings(scratch.db, {
+      name: "Shown Co",
+      sources: ["show-hn"],
       minute: 10,
     });
+    const [secFormD] = await seedSiblings(scratch.db, {
+      name: "Filed Co",
+      sources: ["sec-form-d"],
+      minute: 20,
+    });
 
-    const catalogue = await readCatalogueCompaniesForNews(scratch.db);
+    const gathered = (await readCatalogueCompaniesForNews(scratch.db)).map(
+      (company) => company.id,
+    );
 
-    expect(catalogue.map((company) => company.id)).toEqual(live);
-    for (const id of retired) {
-      expect(catalogue.map((company) => company.id)).not.toContain(id);
-    }
+    expect(gathered).toEqual(live);
+    expect(gathered).not.toContain(showHn);
+    expect(gathered).not.toContain(secFormD);
   });
 });
 

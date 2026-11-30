@@ -336,17 +336,21 @@ describe("the Deck the report measures", () => {
       });
 
       const dealt = await wholeDeck(scratch.db, JACK);
-
-      expect(dealt).toContain(pairYc);
-      for (const retired of [loneShowHn, loneFormD, pairShowHn]) {
-        expect(dealt).not.toContain(retired);
-      }
       const measured = await readPersonaDeck(scratch.db, persona, CLOCK);
+      const measuredIds = measured.map((row) => row.id);
+
+      for (const ids of [dealt, measuredIds]) {
+        expect(ids).toContain(pairYc);
+
+        for (const retired of [loneShowHn, loneFormD, pairShowHn]) {
+          expect(ids).not.toContain(retired);
+        }
+      }
 
       expect(measured).not.toHaveLength(0);
       expect(dealt.length).toBeGreaterThan(TOP_COHORT_SIZE);
-      expect(new Set(measured.map((row) => row.id))).toEqual(new Set(dealt));
-      expect(measured.map((row) => row.id).slice(0, TOP_COHORT_SIZE)).toEqual(
+      expect(new Set(measuredIds)).toEqual(new Set(dealt));
+      expect(measuredIds.slice(0, TOP_COHORT_SIZE)).toEqual(
         dealt.slice(0, TOP_COHORT_SIZE),
       );
 

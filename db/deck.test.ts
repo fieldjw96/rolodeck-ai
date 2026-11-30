@@ -715,15 +715,15 @@ describe("filling a dealt card's blanks from its Siblings", () => {
  * Sibling fill reads a retired row exactly as it reads any other.
  */
 describe("a Retired Source's Company Profiles", () => {
-  const dealtIds = async (userId = JACK) => {
+  const dealtIds = async () => {
     const ids: string[] = [];
     let cursor: DeckCursor | undefined;
 
     // Paged to the end, not one page: "never dealt" has to mean never, and a limit of 2 over a
     // handful of rows is several pages.
     for (;;) {
-      const page: DeckPage = await asUser(scratch.db, userId, (tx) =>
-        readDeckPage(tx, { userId, limit: 2, cursor }),
+      const page: DeckPage = await asUser(scratch.db, JACK, (tx) =>
+        readDeckPage(tx, { userId: JACK, limit: 2, cursor }),
       );
       ids.push(...page.profiles.map((profile) => profile.id));
 

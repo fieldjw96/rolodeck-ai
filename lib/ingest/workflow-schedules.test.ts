@@ -179,9 +179,11 @@ describe("this repository's own workflows", () => {
    * caller — which also takes it out of the freshness check, since a Source with no cron has no
    * cadence to be late against.
    *
-   * The slugs are written out rather than imported from `db/retired-sources.ts` on purpose: what
-   * this asserts is that no workflow names them, so reading them from the same place a workflow
-   * would have to be edited to reintroduce them is the point.
+   * The second test's needles are written out because two of them are not Source slugs at all:
+   * `ingest:sec-form-d` and `source:show-hn` are `package.json` scripts, which stay — the
+   * Sources are still runnable by hand — and `SEC_EDGAR_CONTACT` is a secret only the deleted
+   * Form D caller ever supplied. What is asserted is that no workflow in the shipped directory
+   * names any of the three.
    */
   describe("the Retired Sources of docs/adr/0025", () => {
     it("names neither sec-form-d nor show-hn among the Sources on a schedule", async () => {

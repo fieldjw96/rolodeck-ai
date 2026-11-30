@@ -179,11 +179,11 @@ export async function readPersonaDeck(
    * newest of them that states one carries.
    *
    * Grouped over every Company Profile, with neither the Sector exclusion nor `fromLiveSource`,
-   * because `filled` in `db/deck.ts` fills from a Sibling without consulting either — two Sources
-   * can place one company in different Sectors, and the card still shows the website the excluded
-   * or retired row stated. `(array_agg(… order by …))[1]` is the newest stating Sibling: rows that state no
-   * location sort last, so the first element is a stated city or, where no Sibling states one,
-   * null.
+   * because `filled` in `db/deck.ts` fills from a Sibling without consulting either — two
+   * Sources can place one company in different Sectors, and the card still shows the website the
+   * excluded or retired row stated. `(array_agg(… order by …))[1]` is the newest stating Sibling:
+   * rows that state no location sort last, so the first element is a stated city or, where no
+   * Sibling states one, null.
    */
   const perCompany = db
     .select({
