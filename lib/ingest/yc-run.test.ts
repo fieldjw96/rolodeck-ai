@@ -450,6 +450,54 @@ describe("summariseYcRun", () => {
     expect(summary).not.toContain("than the recent lane holds");
   });
 
+  it("names a status rejection by URL, company and stated status, against yc-dropbox's committed capture", async () => {
+    const [dropbox] = await readCompanyFixtures(["yc-dropbox"]);
+    if (dropbox === undefined) throw new Error("yc-dropbox fixture missing");
+
+    const client: YcClient = {
+      get: async (url) => {
+        if (url === pageUrl("dropbox")) return dropbox.html;
+        throw new Error(`${url} answered 404`);
+      },
+    };
+
+    const batch = await fetchCompanyProfiles(
+      client,
+      entries(["dropbox"]),
+      TODAY,
+    );
+
+    const statusFailure = batch.failures.find(
+      (failure) => failure.kind === "parse" && failure.field === "status",
+    );
+    if (statusFailure === undefined || statusFailure.kind !== "parse") {
+      throw new Error("yc-dropbox, as captured, did not fail on status");
+    }
+
+    const summary = summariseYcRun({
+      sitemap: {
+        companies: entries(["dropbox"]),
+        excluded: 0,
+        unusableLastmod: [],
+      },
+      selection: {
+        pages: entries(["dropbox"]),
+        recent: 0,
+        recentOverflow: 0,
+        recentSince: TODAY,
+        rotationStart: 0,
+      },
+      batch,
+      report: report(),
+    });
+
+    expect(statusFailure.reason).toContain("Dropbox");
+    expect(statusFailure.reason).toContain("Public");
+    expect(summary).toContain(
+      `${pageUrl("dropbox")} rejected on status: ${statusFailure.reason}`,
+    );
+  });
+
   it("says how many recently changed pages did not fit the recent lane", () => {
     const run = runOf(2, 2, report({ inserted: 2 }));
 
