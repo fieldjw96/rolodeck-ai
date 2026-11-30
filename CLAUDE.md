@@ -72,7 +72,10 @@ Actions, needs a new ADR. See ADR 0013.
 It holds `MIGRATION_DATABASE_URL` and `SUPABASE_POOLER_URL`, as environment secrets whose
 deployment branches are restricted to `main`, for `.github/workflows/deploy.yml` alone. They
 never become repository secrets, and no other workflow names them. The service role key is
-not among them.
+not among them. `.github/workflows/production-smoke.yml` also runs in `production`, on a
+six-hour schedule and only on `main`, but names neither: it reads only `ROLODECK_SMOKE_EMAIL`
+and `ROLODECK_SMOKE_PASSWORD`, read-only, the same two secrets `deploy.yml`'s own smoke step
+already reads.
 
 **Scraped data is hostile.** Every external field is parsed through a Zod schema at the
 boundary. A site that changes shape must fail loudly, at the edge, naming the field, rather

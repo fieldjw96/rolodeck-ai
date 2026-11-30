@@ -133,18 +133,28 @@ describe("describeWrongPath", () => {
 
 describe("redact", () => {
   it("removes the password from output", () => {
-    expect(redact("signed in with hunter2 ok", "hunter2")).toBe(
+    expect(redact("signed in with hunter2 ok", ["hunter2"])).toBe(
       "signed in with [redacted] ok",
     );
   });
 
-  it("removes every occurrence", () => {
-    expect(redact("a hunter2 b hunter2", "hunter2")).toBe(
+  it("removes both the email and the password", () => {
+    expect(
+      redact("signed in as jack@example.com with hunter2 ok", [
+        "jack@example.com",
+        "hunter2",
+      ]),
+    ).toBe("signed in as [redacted] with [redacted] ok");
+  });
+
+  it("removes every occurrence of a secret that occurs twice", () => {
+    expect(redact("a hunter2 b hunter2", ["hunter2"])).toBe(
       "a [redacted] b [redacted]",
     );
   });
 
-  it("leaves text alone when the secret is empty", () => {
-    expect(redact("nothing to do", "")).toBe("nothing to do");
+  it("skips an empty secret in the list rather than redacting everything", () => {
+    expect(redact("nothing to do", [""])).toBe("nothing to do");
+    expect(redact("a hunter2 b", ["", "hunter2"])).toBe("a [redacted] b");
   });
 });

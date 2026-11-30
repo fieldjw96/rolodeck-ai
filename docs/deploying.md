@@ -197,3 +197,18 @@ It exists for the class of failure a diff cannot show. Both real bugs in the fir
 deployment were of that kind: a UTF-8 BOM prepended to an environment variable, so every
 sign-in failed against a URL that looked correct, and a database host that resolves locally
 but not from a serverless function. Tests and review passed both.
+
+## Smoke testing on a schedule
+
+`npm run smoke` only used to run as the last step of a deploy, so production could break
+between merges — an expired Supabase key, a paused project, a Vercel incident — with nothing
+to notice until the next one happened to touch it. `.github/workflows/production-smoke.yml`
+runs the same script every six hours (`41 */6 * * *`, off the hour for the reason
+`ingest-freshness.yml` gives) and on `workflow_dispatch`, in the same `production` environment
+as the deploy but naming only `ROLODECK_SMOKE_EMAIL` and `ROLODECK_SMOKE_PASSWORD`.
+
+A failure opens or comments on an issue titled `Production smoke test failing`, with the
+redacted check summary as its body; a passing run closes that issue itself. That title prefix
+is deliberately not a prefix of `deploy.yml`'s `Deploy to production failed`, or the reverse,
+so the two alarms can never match each other's issues — a breakage both catch produces two
+issues, one per alarm, closed independently.
