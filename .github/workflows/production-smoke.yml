@@ -1,0 +1,162 @@
+# Ticket #374: `npm run smoke` only ever ran as the last step of a deploy, so production could
+# break between merges — an expired Supabase key, a paused project, a Vercel incident — and
+# nobody heard about it until the next merge happened to touch it. This runs the same script on
+# a schedule and raises an alarm issue the way `deploy.yml` does, so GitHub issues stays the one
+# alert channel and Jack hears about it by email the same day.
+#
+# It reuses `npm run smoke`, not a copy of it: the checks are `scripts/smoke.ts`'s to own, and
+# this workflow's only job is to run them on a timer and say loudly when they fail. The two
+# alarms — this one and the deploy's — cannot match each other's issues, because their title
+# prefixes are each a prefix of neither; `scripts/production-smoke-workflow.test.ts` checks that
+# directly, by reading both files.
+#
+# `environment: production` is what hands this job the two smoke secrets `deploy.yml` already
+# reads. It names neither `MIGRATION_DATABASE_URL` nor `SUPABASE_POOLER_URL`, so it gets neither:
+# a job only receives the environment secrets it names in its own `env:`. Nothing here can touch
+# the schema or the app's Vercel configuration. See docs/adr/0014 and CLAUDE.md.
+
+name: Production smoke
+
+on:
+  schedule:
+    # Off the hour, for the reason ingest-freshness.yml gives: the scheduler's own queue is
+    # deepest on the hour. Every six hours is four sign-ins a day to the smoke account, which is
+    # negligible load for Supabase Auth.
+    - cron: "41 */6 * * *"
+  workflow_dispatch: {}
+
+# Its own group, not deploy.yml's `production`: a queued smoke run there would displace a queued
+# deploy. Not cancelled when a newer one is queued, same as the deploy, since a cancelled run
+# would leave `close_alarm` never run after a `smoke` step that actually passed.
+concurrency:
+  group: production-smoke
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PRODUCTION_URL: https://rolodeck-ai.vercel.app
+      # Named once here; `close_alarm` and `report` both read it rather than each holding their
+      # own copy, so the two cannot drift apart and match different issues. Distinct from
+      # deploy.yml's DEPLOY_ALARM_TITLE_PREFIX, so neither alarm's issue matches the other's.
+      SMOKE_ALARM_TITLE_PREFIX: Production smoke test failing
+    steps:
+      - id: checkout
+        name: Check out main
+        uses: actions/checkout@v6
+        with:
+          # Nothing after checkout needs git credentials, and leaving the job token persisted
+          # makes it readable to `npm ci`'s install scripts.
+          persist-credentials: false
+
+      - id: setup_node
+        name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - id: install
+        name: Install dependencies
+        run: npm ci
+
+      - id: browsers
+        name: Install the smoke test browser
+        run: npx playwright install --with-deps chromium
+
+      # Read-only against the real deployment and the real smoke account; see scripts/smoke.ts.
+      # SMOKE_REPORT writes the same (redacted) summary this prints to a file, which `report`
+      # below uses for the issue body instead of the job log: the repository is public, so an
+      # issue body is public, and scripts/smoke.ts's first line names the account's email.
+      - id: smoke
+        name: Smoke test production
+        env:
+          ROLODECK_SMOKE_EMAIL: ${{ secrets.ROLODECK_SMOKE_EMAIL }}
+          ROLODECK_SMOKE_PASSWORD: ${{ secrets.ROLODECK_SMOKE_PASSWORD }}
+          SMOKE_REPORT: ${{ runner.temp }}/smoke-report.md
+        run: npm run smoke -- "$PRODUCTION_URL"
+
+      # A run that reaches here passed every check, so any alarm an earlier failure opened is
+      # stale. No `if:` and no `continue-on-error`: it runs only when `smoke` passed, same as
+      # every step but `report`. A `gh` failure here must not fail the job — production already
+      # passed its smoke test, and failing would make `report` open a new alarm saying it
+      # failed when it did not — so every `gh` call below is guarded and the step always exits 0.
+      - id: close_alarm
+        name: Close the smoke alarm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+                       --json number,title \
+                     | jq -r --arg prefix "$SMOKE_ALARM_TITLE_PREFIX" \
+                         '[.[] | select(.title | startswith($prefix))] | .[].number')
+
+          for number in $existing; do
+            body="$RUNNER_TEMP/smoke-recovered-$number.md"
+            printf 'Production passed the scheduled smoke test.\n\nRun: %s\n' \
+              "$run_url" > "$body"
+
+            if ! gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"; then
+              echo "::warning::Could not comment on issue #$number to close the smoke alarm."
+              continue
+            fi
+            if ! gh issue close "$number" --repo "$GITHUB_REPOSITORY" --reason completed; then
+              echo "::warning::Could not close issue #$number, the smoke alarm."
+              continue
+            fi
+            echo "Closed issue #$number, the smoke alarm."
+          done
+
+          exit 0
+
+      # A broken deployment arrives in the same queue as everything else, not as silence. While
+      # an issue from an earlier failure is still open, a repeat failure comments on it instead
+      # of opening another; a passing run closes that alarm itself, in `close_alarm` above.
+      #
+      # `cancelled()` as well as `failure()`: the job's `timeout-minutes` cancels it rather than
+      # failing it, and a run that hangs installing browsers is exactly the run that must not be
+      # silent — it is also the one with no smoke-report.md to quote.
+      - id: report
+        name: Open an issue for the failure
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          prefix="$SMOKE_ALARM_TITLE_PREFIX"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          report_file="$RUNNER_TEMP/smoke-report.md"
+          body="$RUNNER_TEMP/smoke-failure.md"
+
+          # Command substitution strips the trailing newline either side has, so the blank
+          # line before "Run:" below is exactly one line, not zero or two.
+          if [ -s "$report_file" ]; then
+            content=$(cat "$report_file")
+          else
+            content="The smoke test failed before it reported any check (an install or browser step, or the run was cancelled)."
+          fi
+          printf '%s\n\nRun: %s\n' "$content" "$run_url" > "$body"
+
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+                       --json number,title \
+                     | jq -r --arg prefix "$prefix" \
+                         '[.[] | select(.title | startswith($prefix))][0].number // empty')
+
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+            echo "Commented on the open issue #$existing rather than opening a second."
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$prefix" --body-file "$body"
+          fi
