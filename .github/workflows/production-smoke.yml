@@ -140,13 +140,14 @@ jobs:
           report_file="$RUNNER_TEMP/smoke-report.md"
           body="$RUNNER_TEMP/smoke-failure.md"
 
+          # Command substitution strips the trailing newline either side has, so the blank
+          # line before "Run:" below is exactly one line, not zero or two.
           if [ -s "$report_file" ]; then
-            cat "$report_file" > "$body"
+            content=$(cat "$report_file")
           else
-            printf 'The smoke test failed before it reported any check (an install or browser step, or the run was cancelled).\n' \
-              > "$body"
+            content="The smoke test failed before it reported any check (an install or browser step, or the run was cancelled)."
           fi
-          printf '\nRun: %s\n' "$run_url" >> "$body"
+          printf '%s\n\nRun: %s\n' "$content" "$run_url" > "$body"
 
           existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
                        --json number,title \
