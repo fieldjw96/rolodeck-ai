@@ -15,7 +15,7 @@ import {
   isLumaSource,
   reduceLumaOrganizerName,
 } from "../lib/ingest/luma-calendar";
-import { citiesInArea } from "../lib/location/bay-area";
+import { BAY_AREA, citiesInArea, type Area } from "../lib/location/bay-area";
 import { issueField } from "../lib/zod/issues";
 import type { Database } from "./connection";
 import { isNewestDecisionForCompany } from "./deck";
@@ -304,7 +304,7 @@ const excludedByTitle = or(
  * than a wrong guess and much less useful than this one, since CLAUDE.md's whole product is Bay
  * Area companies. The Deck makes the opposite choice for the opposite reason; see `readDiary`.
  */
-export const DIARY_DEFAULT_AREA = "Bay Area";
+export const DIARY_DEFAULT_AREA: Area = BAY_AREA;
 
 /**
  * How many past Events `readDiary` returns with `includePast`. The Ticket's own choice: about
@@ -346,8 +346,11 @@ export const DIARY_PAST_LIMIT = 30;
  * `citiesInArea` lists for the area; it is filtered out only when none of those hold. A
  * `location` of null is always kept, per the Ticket, since a Source that states no location is
  * not a Source that stated a distant one, and Online is read the same way: it states no venue,
- * not a venue far away. An area `citiesInArea` has no list for — including one nobody has ever
- * typed — filters nothing at all, matching `citiesInArea`'s own contract.
+ * not a venue far away. There is no third case: `area` is one of `AREA_VALUES` or null, every
+ * member of that list has cities, and null is answered by `DIARY_DEFAULT_AREA` above, so the
+ * area filter is always applied. It used to be skippable, because free text that named no
+ * known area produced an empty list and so filtered nothing — which is how stating
+ * "San Francisco" bought a worldwide Diary. See Ticket #375.
  *
  * This is deliberately unlike `db/deck.ts`, which ranks a Company Profile by area rather than
  * hiding it: see docs/adr/0011. An unranked Company Profile is still worth a swipe; an Event on
@@ -387,14 +390,12 @@ export async function readDiary(
   const userProfile = await readUserProfile(db, userId);
   const areaCities = citiesInArea(userProfile.area ?? DIARY_DEFAULT_AREA);
 
+  // No "and skip the filter if the list is empty" branch any more: `areaCities` is the cities of
+  // an area from `AREA_VALUES`, every one of which has some, so the filter always applies. See
+  // the doc comment above, and `lib/location/bay-area.test.ts` for the test that holds a future
+  // area to having cities here.
   const sharedFilters = and(
-    areaCities.length === 0
-      ? undefined
-      : or(
-          isNull(events.location),
-          isOnlineLocation,
-          matchesAreaCity(areaCities),
-        ),
+    or(isNull(events.location), isOnlineLocation, matchesAreaCity(areaCities)),
     or(sql`not (${excludedByTitle})`, sql`exists (${keptAttendees(sql`1`)})`),
   );
 

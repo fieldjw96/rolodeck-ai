@@ -134,6 +134,13 @@
       "when": 1793902241100,
       "tag": "0018_undo_a_swipe",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796066812263,
+      "tag": "0019_area_is_a_choice",
+      "breakpoints": true
     }
   ]
 }

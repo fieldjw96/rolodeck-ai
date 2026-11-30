@@ -373,18 +373,11 @@ describe("ranking the Deck by the User Profile", () => {
     expect([...stated].sort()).toEqual([...none].sort());
   });
 
-  it("ranks nothing by place for an area it has no cities for, rather than erroring", async () => {
-    await seed([
-      { name: "In San Francisco", minute: 0, location: "San Francisco, CA" },
-      { name: "Nowhere stated", minute: 1 },
-    ]);
-    await statePreferences({ area: "New York" });
-
-    await expect(dealPage()).resolves.toEqual([
-      "Nowhere stated",
-      "In San Francisco",
-    ]);
-  });
+  // There was a test here for an area with no city list — "New York", typed into the old free-text
+  // box — ranking nothing by place rather than erroring. `user_profiles.area` can no longer hold
+  // such a value: it is a member of `AREA_VALUES` or null, per `user_profiles_area_is_controlled`.
+  // The surviving half of what it checked, that an unstated area reorders nothing, is
+  // "deals newest first, unreordered by area" below. See Ticket #375.
 });
 
 /**

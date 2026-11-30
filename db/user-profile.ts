@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 
+import type { Area } from "../lib/location/bay-area";
 import type { Database } from "./connection";
 import type { Sector, Stage } from "./profile-input";
 import { userProfiles } from "./schema";
@@ -9,7 +10,7 @@ export type UserProfile = {
   sectors: Sector[];
   stages: Stage[];
   /** Null where the User has stated no area, which is a different claim from stating one. */
-  area: string | null;
+  area: Area | null;
   excludedSectors: Sector[];
 };
 
