@@ -341,7 +341,7 @@ export function Settings() {
           <div className={styles.radioGroup}>
             {AREA_CHOICES.map((choice) => (
               <div key={choice.id} className={styles.radioOption}>
-                <label className={styles.checkboxLabel}>
+                <label className={styles.radioLabel}>
                   <input
                     type="radio"
                     name="area"

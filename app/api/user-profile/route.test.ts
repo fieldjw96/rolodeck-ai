@@ -256,7 +256,6 @@ describe("PUT /api/user-profile with input it will not accept", () => {
     },
   );
 
-
   it("answers 422 rather than 500 for a body that is not JSON at all", async () => {
     const response = await put("not json");
 

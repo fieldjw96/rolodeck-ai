@@ -78,6 +78,12 @@
   gap: var(--space-1);
 }
 
+/* The same row a checkbox's label is — an input, a gap, its text — under its own name, since
+   the control in it is a radio. */
+.radioLabel {
+  composes: checkboxLabel;
+}
+
 /* Indented to the label's text, so the description reads as belonging to that radio. */
 .radioDescription {
   padding-inline-start: var(--space-5);
