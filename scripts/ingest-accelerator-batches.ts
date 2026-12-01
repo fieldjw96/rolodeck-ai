@@ -13,6 +13,7 @@ import {
   emptySources,
   type SourceRun,
 } from "../lib/ingest/multi-source-run";
+import { PEAR_SOURCE, parsePearPortfolio } from "../lib/ingest/pear";
 import {
   toProfileProvenance,
   type ProfileAttribution,
@@ -24,11 +25,11 @@ import {
 } from "../lib/ingest/south-park-commons";
 
 /**
- * The operator entry point for the two accelerator batch pages Ticket #50 kept. Everything
- * worth testing lives in `lib/ingest/`; this file is argv in, stdout out, and an exit code —
- * the same split `scripts/ingest-sec-form-d.ts` makes.
+ * The operator entry point for the three accelerator batch pages Ticket #50 and Ticket #401
+ * kept. Everything worth testing lives in `lib/ingest/`; this file is argv in, stdout out, and
+ * an exit code — the same split `scripts/ingest-sec-form-d.ts` makes.
  *
- * On demand only. It is not in `npm test` and not in CI: it makes real requests to two live
+ * On demand only. It is not in `npm test` and not in CI: it makes real requests to three live
  * sites and writes real rows as the ingest role.
  *
  *     ROLODECK_INGEST_DATABASE_URL=... npm run ingest:accelerators
@@ -42,6 +43,10 @@ import {
  *   deliberately does not fetch it.
  * - AngelPad: `Disallow:` (empty) for every client but `AhrefsBot`, which is refused
  *   entirely. `/portfolio/` is unrestricted.
+ * - Pear VC, checked 30 Nov 2026 per Ticket #401: `User-agent: *` with an empty `Disallow:`
+ *   and a `Crawl-delay: 10`. `/companies/` is unrestricted; the ten-second delay does not
+ *   change anything here, since this Source still fetches that one page once a run, same as
+ *   the other two.
  * - HF0 and Alchemist: see below — both were dropped before their `robots.txt` mattered.
  *
  * HF0 and Alchemist are not here. HF0 publishes no company roster anywhere on its site — its
@@ -61,15 +66,17 @@ import {
  * two cards in the Deck until some later Ticket takes that on." Reconciling two Sources'
  * accounts of one company is entity resolution — it needs a rule for which field wins — and
  * ADR 0008 is explicit that this is not a thing to decide inside a single source's write path.
- * This Source is exactly the overlap case: South Park Commons and AngelPad both pick from
- * companies that may already have a `sec-form-d` or `show-hn` Profile, and running this script
- * deals the Deck a second card for those. Left for the later Ticket ADR 0008 already points to,
- * not solved here.
+ * This Source is exactly the overlap case: South Park Commons, AngelPad and Pear VC all pick
+ * from companies that may already have a `sec-form-d` or `show-hn` Profile — or, now, from
+ * each other, and Ticket #401 measured Pear's own overlap with `ycombinator` directly: about
+ * 10% by 30 Nov 2026 (24 by name, 17 by domain) — and running this script
+ * deals the Deck a second card for those. Left for the later Ticket ADR 0008 already points to
+ * (see also Ticket #399, cross-Source dedupe), not solved here.
  *
- * Exits non-zero when either Source wrote nothing, even if the other wrote rows: a scraper
- * whose selectors have gone stale returns zero rows and reports success, and summing the two
- * Sources' counts before checking would let a healthy South Park Commons run hide a dead
- * AngelPad. See `lib/ingest/multi-source-run.ts`.
+ * Exits non-zero when any Source wrote nothing, even if the others wrote rows: a scraper whose
+ * selectors have gone stale returns zero rows and reports success, and summing the three
+ * Sources' counts before checking would let two healthy runs hide one dead one. See
+ * `lib/ingest/multi-source-run.ts`.
  */
 
 type Batch = {
@@ -98,6 +105,11 @@ const BATCHES: readonly Batch[] = [
     source: ANGELPAD_SOURCE,
     url: "https://angelpad.com/portfolio/",
     parse: parseAngelPadPortfolio,
+  },
+  {
+    source: PEAR_SOURCE,
+    url: "https://pear.vc/companies/",
+    parse: parsePearPortfolio,
   },
 ];
 
