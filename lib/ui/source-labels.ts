@@ -12,6 +12,7 @@ export const SOURCE_LABELS: Readonly<Record<string, string>> = {
   ycombinator: "Y Combinator",
   pear: "Pear VC",
   "a16z-speedrun": "a16z speedrun",
+  afore: "Afore Capital",
   angelpad: "AngelPad",
   "south-park-commons": "South Park Commons",
   // The two Retired Sources (docs/adr/0025). Their rows are still Catalogue, and a Sibling from
