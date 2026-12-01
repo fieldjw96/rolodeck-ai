@@ -153,24 +153,31 @@ export const pagingQuerySchema = z.object({
 const filler = alias(profiles, "filler");
 
 /**
- * Whether `other` is a Sibling of the current `profiles` row: the two share one `company_id`,
- * which is what identity is since docs/adr/0028 — a `name_key` both missed companies two Sources
- * spelled differently and merged namesakes that were never one company.
+ * Which company a row belongs to: its `company_id`, which is what identity is since
+ * docs/adr/0028 — a `name_key` both missed companies two Sources spelled differently and merged
+ * namesakes that were never one company.
  *
- * A null `company_id` matches nothing, not even another null, because `=` on nulls is NULL and a
- * `where` keeps only what is true. That is the answer this needs: a row the assignment has not
- * reached yet is its own company rather than a Sibling of every other unassigned row.
+ * A row with no `company_id` keys on its own id instead, so it is a company of one rather than a
+ * Sibling of every other unassigned row. That case is what `assignCompanyIds` exists to prevent
+ * and this expression exists to survive: `partition by company_id` would deal one card for every
+ * row the assignment has not reached, and null `=` null is NULL, so such a row would not even
+ * match its own swipe. The two halves are prefixed so that a `company_id` and an `id` can never
+ * be read as the same key.
  */
-export const sameCompany = (other: { companyId: AnyPgColumn }) =>
-  eq(other.companyId, profiles.companyId);
+const companyKeyOf = (table: { id: AnyPgColumn; companyId: AnyPgColumn }) =>
+  sql<string>`coalesce('company:' || ${table.companyId}::text, 'profile:' || ${table.id}::text)`;
+
+/** The current `profiles` row's company, as a value to partition, group or join on. */
+export const companyPartition = companyKeyOf(profiles);
 
 /**
- * The same rule as a value to partition or group by, where a null cannot be left to match
- * nothing: `group by company_id` would put every unassigned row in one bucket and deal one card
- * for all of them. An unassigned row keys on its own id instead, prefixed so that a `company_id`
- * and an `id` can never be read as the same key.
+ * Whether `other` is the current `profiles` row's company — a Sibling of it, or the row itself,
+ * which every caller below either wants or excludes by id of its own.
  */
-export const companyPartition = sql<string>`coalesce('company:' || ${profiles.companyId}::text, 'profile:' || ${profiles.id}::text)`;
+export const sameCompany = (other: {
+  id: AnyPgColumn;
+  companyId: AnyPgColumn;
+}) => sql`${companyKeyOf(other)} = ${companyPartition}`;
 
 /**
  * The newest Sibling by `created_at`, the higher `id` breaking a tie, whose own `fillerColumn`
@@ -361,9 +368,9 @@ export function deckScore(userProfile: UserProfile): SQL<number> {
  * A Company Profile's siblings: the rows sharing its `company_id`, which is one company found by
  * more than one Source. `(source, name_key)` is still the Catalogue's write key, so two Sources
  * that both found a company are two rows and stay two rows — docs/adr/0008 defers merging them,
- * docs/adr/0028 declined it again, and nothing here merges them. What the surfaces below do is deal, Keep and group a company once,
- * by reading its siblings as one. Aliases, because every such clause is `profiles` joined to
- * itself.
+ * docs/adr/0028 declined it again, and nothing here merges them. What the surfaces below do is
+ * deal, Keep and group a company once, by reading its siblings as one. Aliases, because every
+ * such clause is `profiles` joined to itself.
  */
 const sibling = alias(profiles, "sibling");
 const siblingSwipe = alias(swipes, "sibling_swipe");
@@ -376,9 +383,9 @@ const sourceSibling = alias(profiles, "source_sibling");
 
 /**
  * Every Source that found the company on this card, sorted, as the Deck and the Watchlist deal
- * it. The row's own Source is in it by name rather than by being a Sibling of itself, so a
- * Company Profile the assignment has not reached yet still names the Source that wrote it
- * instead of nothing at all.
+ * it. The row's own Source is in it because `sameCompany` counts the row itself, so a Company
+ * Profile the assignment has not reached yet still names the Source that wrote it rather than
+ * nothing at all.
  *
  * This is what the collapse was hiding: a company Pear, YC and Afore all list reads as better
  * founded than one a single list carries, and until docs/adr/0028 the dealt card said only which
@@ -388,7 +395,7 @@ function siblingSources(db: Database): SQL<string[]> {
   return sql<string[]>`array(${db
     .selectDistinct({ source: sourceSibling.source })
     .from(sourceSibling)
-    .where(or(eq(sourceSibling.id, profiles.id), sameCompany(sourceSibling)))
+    .where(sameCompany(sourceSibling))
     .orderBy(asc(sourceSibling.source))})`;
 }
 

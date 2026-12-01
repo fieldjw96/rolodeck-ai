@@ -12,6 +12,7 @@ import {
 import { STATED_STAGE_VALUES, type Sector, type Stage } from "./profile-input";
 import { asUser } from "./rls";
 import { profiles, swipes, userProfiles } from "./schema";
+import { assignCompanyIds } from "./company-identity";
 import { createScratchDb, type ScratchDb } from "./testing/scratch-db";
 import { FIRST_CREATED_AT, SEEDED_PROVENANCE } from "./testing/seed-profiles";
 import { writeUserProfile } from "./user-profile";
@@ -46,7 +47,7 @@ type Company = {
 async function insertCompanies(
   companies: Company[],
 ): Promise<{ id: string; name: string }[]> {
-  return scratch.db
+  const written = await scratch.db
     .insert(profiles)
     .values(
       companies.map((company) => ({
@@ -67,6 +68,13 @@ async function insertCompanies(
       })),
     )
     .returning({ id: profiles.id, name: profiles.name });
+
+  // Rows written straight to the table have no `company_id` until the identity rules run, and
+  // Siblings are the rows that share one (docs/adr/0028). `persistProfiles` does this after
+  // every write in the app; a test that seeds the table itself has to do it too.
+  await assignCompanyIds(scratch.db);
+
+  return written;
 }
 
 /** The same, for the tests that know every name is its own company, by name. */

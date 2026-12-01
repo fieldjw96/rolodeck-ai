@@ -150,6 +150,9 @@ export async function readPersonaDeck(
   const dealable = db
     .select({
       id: profiles.id,
+      // Four subqueries in this statement key on a company, so each names its key differently:
+      // Drizzle writes a subquery's selected expression unqualified in a join condition, and
+      // four columns called `company_key` would be ambiguous rather than joined.
       companyKey: companyPartition.as("company_key"),
       createdAt: profiles.createdAt,
       sector: profiles.sector,
@@ -187,7 +190,7 @@ export async function readPersonaDeck(
    */
   const perCompany = db
     .select({
-      companyKey: companyPartition.as("company_key"),
+      companyKey: companyPartition.as("per_company_key"),
       website: sql<boolean>`bool_or(${profiles.website} is not null)`.as(
         "website",
       ),
@@ -222,7 +225,7 @@ export async function readPersonaDeck(
    * and docs/adr/0028.
    */
   const withRecentNews = db
-    .selectDistinct({ companyKey: companyPartition.as("company_key") })
+    .selectDistinct({ companyKey: companyPartition.as("news_company_key") })
     .from(newsItems)
     .innerJoin(profiles, eq(profiles.id, newsItems.profileId))
     .where(
@@ -235,7 +238,7 @@ export async function readPersonaDeck(
     .as("with_recent_news");
 
   const withUpcomingEvent = db
-    .selectDistinct({ companyKey: companyPartition.as("company_key") })
+    .selectDistinct({ companyKey: companyPartition.as("event_company_key") })
     .from(eventAttendances)
     .innerJoin(profiles, eq(profiles.id, eventAttendances.profileId))
     .innerJoin(events, eq(events.id, eventAttendances.eventId))
@@ -467,7 +470,7 @@ export async function readCatalogueHealth(
   const hosts = db
     .select({
       host: profiles.websiteHost,
-      companyKey: companyPartition.as("company_key"),
+      companyKey: companyPartition.as("host_company_key"),
     })
     .from(profiles)
     .where(isNotNull(profiles.websiteHost))

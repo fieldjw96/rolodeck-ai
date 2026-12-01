@@ -95,10 +95,10 @@ beforeAll(async () => {
   await client.exec(await readFile(SHIM_PATH, "utf8"));
 
   // Every migration up to but not including this Ticket's, in order.
-  const earlier = (await readdir(MIGRATIONS_FOLDER))
-    .filter((name) => name.endsWith(".sql") && name < "0013")
+  const sqlFiles = (await readdir(MIGRATIONS_FOLDER))
+    .filter((name) => name.endsWith(".sql"))
     .sort();
-  for (const filename of earlier) {
+  for (const filename of sqlFiles.filter((name) => name.slice(0, 4) < "0013")) {
     await apply(filename);
   }
 
@@ -136,6 +136,14 @@ beforeAll(async () => {
   before = await counts();
   await apply("0013_shared_catalogue.sql");
   after = await counts();
+
+  // The counts above are what this migration did, and they are taken before anything else runs.
+  // The Deck test below reads through `db/deck.ts`, which is written against the schema as it is
+  // today rather than as it was at 0013 — `profiles.company_id` arrives in 0022 — so the rest of
+  // the migrations are applied once those counts are in hand.
+  for (const filename of sqlFiles.filter((name) => name.slice(0, 4) > "0013")) {
+    await apply(filename);
+  }
 }, 60_000);
 
 afterAll(async () => {
