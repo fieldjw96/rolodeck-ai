@@ -1023,6 +1023,65 @@ describe("fetchNewsForTheCatalogue", () => {
     expect(report.covered).toBe(0);
   });
 
+  it("counts a search's only hit as a quiet company, not a failure, when it is rejected only for its own url not being http(s)", async () => {
+    const nomod = await companyProfile("Nomod", "developer-tools");
+
+    const nomodHit = hit("1", "Nomod", "javascript:alert(1)");
+    const { search } = fakeSearch(() => ({ hits: [nomodHit] }));
+
+    const report = await run({ search });
+
+    expect(report.searches).toEqual([
+      {
+        company: "Nomod",
+        articles: 0,
+        tooCommonTitles: null,
+        rejections: [
+          { field: "hits.0.url", reason: "Invalid URL", raw: nomodHit },
+        ],
+      },
+    ]);
+    expect(report.covered).toBe(1);
+    expect(newsRunFailures(report)).toEqual([]);
+    expect(
+      (await scratch.db.select().from(newsProfileCoverage)).map(
+        (row) => row.profileId,
+      ),
+    ).toEqual([nomod]);
+    // The feeds' half still stored what it found.
+    expect(report.articles).toMatchObject({ stored: 2, fresh: 2 });
+  });
+
+  it("keeps a valid hit beside one rejected for its own invalid url, and does not fail the search", async () => {
+    const raisesHit = hit("1", "Ramp raises a Series D", "javascript:alert(1)");
+    const launchesHit = hit(
+      "2",
+      "Ramp launches a corporate card",
+      "https://ramp.com/blog/d",
+    );
+
+    await companyProfile("Ramp", "fintech");
+
+    const { search } = fakeSearch(() => ({
+      hits: [raisesHit, launchesHit],
+    }));
+
+    const report = await run({ search });
+
+    expect(report.searches).toEqual([
+      {
+        company: "Ramp",
+        articles: 1,
+        tooCommonTitles: null,
+        rejections: [
+          { field: "hits.0.url", reason: "Invalid URL", raw: raisesHit },
+        ],
+      },
+    ]);
+    expect(report.covered).toBe(1);
+    expect(newsRunFailures(report)).toEqual([]);
+  });
+
   it("reads Launch HN and scores its posts against every Company Profile, like a feed article", async () => {
     const alter = await companyProfile("Alter", "security");
     await companyProfile("Quiet Co", "other");

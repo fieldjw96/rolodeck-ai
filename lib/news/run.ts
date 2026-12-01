@@ -412,6 +412,17 @@ async function readLaunchHn(
 }
 
 /**
+ * Whether a hit was rejected only because its own `url` field was not an http(s) URL, rather
+ * than for a structural field (`objectID`, `title`, `created_at_i`) changing shape. That is
+ * hostile Hacker News data on one story, which `hitSchema` already rejects one hit at a time; it
+ * is not a sign the response itself changed shape, which is what the all-rejected check below
+ * exists to catch.
+ */
+function isInvalidHitUrl(rejection: IngestRejection): boolean {
+  return rejection.field.endsWith(".url") && rejection.reason === "Invalid URL";
+}
+
+/**
  * Runs one company's queries and returns the distinct articles they found, or why they found
  * none. Any query failing fails the company: half a search reported as a whole one would read as
  * a company with less news than it has, and would then be recorded as searched.
@@ -466,10 +477,17 @@ async function searchCompany(
     }
   }
 
-  // Hits to read and not one that validated is a response that changed shape, not a quiet company.
+  // Hits to read and not one that validated is a response that changed shape, not a quiet
+  // company — unless every rejection is a hit's own `url` failing to be an http(s) URL, which is
+  // hostile Hacker News data on those stories rather than a changed envelope: see
+  // `isInvalidHitUrl`.
   const firstRejection = rejections[0];
 
-  if (firstRejection !== undefined && rejections.length === hits) {
+  if (
+    firstRejection !== undefined &&
+    rejections.length === hits &&
+    !rejections.every(isInvalidHitUrl)
+  ) {
     return {
       failure:
         `rejected all ${rejections.length} of its hits, the first on ` +
