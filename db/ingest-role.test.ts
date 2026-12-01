@@ -14,6 +14,8 @@ import {
   eventAttendances,
   events,
   ingestRole,
+  jobBoards,
+  jobPostings,
   newsArticles,
   newsItems,
   newsProfileCoverage,
@@ -94,6 +96,8 @@ beforeEach(async () => {
   await scratch.db.delete(newsArticles);
   await scratch.db.delete(newsProfileCoverage);
   await scratch.db.delete(newsProfileSiteRecovery);
+  await scratch.db.delete(jobPostings);
+  await scratch.db.delete(jobBoards);
   await scratch.db.delete(swipes);
   await scratch.db.delete(userProfiles);
   await scratch.db.delete(profiles);
@@ -149,6 +153,12 @@ describe("the ingest role itself", () => {
       { table: "public.event_attendances", privilege: "SELECT" },
       { table: "public.events", privilege: "INSERT" },
       { table: "public.events", privilege: "SELECT" },
+      // Open roles: select and insert, and no DELETE on either, because a posting a board
+      // stops listing is closed rather than deleted. See docs/adr/0029.
+      { table: "public.job_boards", privilege: "INSERT" },
+      { table: "public.job_boards", privilege: "SELECT" },
+      { table: "public.job_postings", privilege: "INSERT" },
+      { table: "public.job_postings", privilege: "SELECT" },
       { table: "public.news_articles", privilege: "INSERT" },
       { table: "public.news_articles", privilege: "SELECT" },
       { table: "public.news_items", privilege: "INSERT" },
@@ -201,6 +211,30 @@ describe("the ingest role itself", () => {
         ],
       },
       {
+        table: "public.job_boards",
+        privilege: "UPDATE",
+        // Not `profile_id`, which is this table's whole key: a board belongs to the Company
+        // Profile whose own site linked it. See docs/adr/0029.
+        columns: ["board", "board_url", "checked_at", "provider", "status"],
+      },
+      {
+        table: "public.job_postings",
+        privilege: "UPDATE",
+        // Not `id`, nor the `(provider, external_id)` pair the write path is idempotent on, nor
+        // `first_seen_at`, which records when a posting was first read.
+        columns: [
+          "closed_at",
+          "employment_type",
+          "is_bay_area",
+          "is_internship",
+          "location",
+          "posted_at",
+          "profile_id",
+          "title",
+          "url",
+        ],
+      },
+      {
         table: "public.news_articles",
         privilege: "UPDATE",
         // Not `url`, which is this table's key, not `searched_for_profile_id`, which says
@@ -226,6 +260,10 @@ describe("the ingest role itself", () => {
         table: "public.profiles",
         privilege: "UPDATE",
         columns: [
+          // `board_sought_at` is 0021's, and needed naming there for the reason `start_time`
+          // needed naming in 0020: a column added after 0009 revoked the table-wide grant gets
+          // no `UPDATE` until a migration grants it. See docs/adr/0029.
+          "board_sought_at",
           "created_at",
           "description",
           "founders",
@@ -393,7 +431,7 @@ describe("logged in as the ingest role", () => {
     expect(rows).toEqual([{ description: "Sprocket, corrected by ingest." }]);
   });
 
-  it.each(["profiles", "news_items", "events"])(
+  it.each(["profiles", "news_items", "events", "job_boards", "job_postings"])(
     "has no owner column on %s to write at all",
     async (table) => {
       expect(
@@ -402,7 +440,7 @@ describe("logged in as the ingest role", () => {
     },
   );
 
-  it.each(["profiles", "news_items", "events"])(
+  it.each(["profiles", "news_items", "events", "job_postings"])(
     "cannot change the id of a row of %s",
     async (table) => {
       expect(
@@ -411,6 +449,9 @@ describe("logged in as the ingest role", () => {
     },
   );
 
+  // `job_boards` and `job_postings` are here for a reason of their own: an Open role a board
+  // stops listing is closed by setting `closed_at`, so there is no delete for this run to need.
+  // See docs/adr/0029.
   it.each([
     "profiles",
     "news_items",
@@ -418,6 +459,8 @@ describe("logged in as the ingest role", () => {
     "news_profile_coverage",
     "news_profile_site_recovery",
     "events",
+    "job_boards",
+    "job_postings",
   ])("cannot delete from %s", async (table) => {
     expect(await refusal(`delete from ${table}`)).toMatch(
       new RegExp(`permission denied for table ${table}`),
@@ -426,6 +469,23 @@ describe("logged in as the ingest role", () => {
 
   // The two tables ingest may not update at all: a Company Profile is covered once, and
   // re-searched once, and each row says that it happened. See migrations 0016 and 0017.
+  // The three columns that are an Open role's identity: a posting's `(provider, external_id)`
+  // pair and the date it was first read. See docs/adr/0029.
+  it.each(["provider", "external_id", "first_seen_at"])(
+    "cannot update job_postings.%s",
+    async (column) => {
+      expect(await refusal(`update job_postings set ${column} = null`)).toMatch(
+        /permission denied for table job_postings/,
+      );
+    },
+  );
+
+  it("cannot move a job board to another Company Profile", async () => {
+    expect(
+      await refusal("update job_boards set profile_id = $1", [JACK]),
+    ).toMatch(/permission denied for table job_boards/);
+  });
+
   it("cannot update news_profile_coverage", async () => {
     expect(
       await refusal("update news_profile_coverage set covered_at = now()"),
@@ -459,6 +519,8 @@ describe("logged in as the ingest role", () => {
     "news_profile_site_recovery",
     "events",
     "event_attendances",
+    "job_boards",
+    "job_postings",
   ])("cannot truncate %s", async (table) => {
     expect(await refusal(`truncate ${table} cascade`)).toMatch(
       /permission denied/,
@@ -764,6 +826,21 @@ describe("the check on the role", () => {
       "delete on profiles",
       "grant delete on profiles to rolodeck_ingest",
       "revoke delete on profiles from rolodeck_ingest",
+    ],
+    [
+      "delete on job_postings, which closing a posting is deliberately not",
+      "grant delete on job_postings to rolodeck_ingest",
+      "revoke delete on job_postings from rolodeck_ingest",
+    ],
+    [
+      "delete on job_boards",
+      "grant delete on job_boards to rolodeck_ingest",
+      "revoke delete on job_boards from rolodeck_ingest",
+    ],
+    [
+      "update on a job posting's natural key",
+      "grant update (external_id) on job_postings to rolodeck_ingest",
+      "revoke update (external_id) on job_postings from rolodeck_ingest",
     ],
     [
       "the right to create roles",

@@ -7,6 +7,7 @@
 # make. `-text` pins them.
 db/fixtures/*.html -text
 db/fixtures/show-hn-*.json -text
+db/fixtures/job-board-*.json -text
 db/fixtures/*.meta.json text
 db/fixtures/*.xml -text
 # iCalendar mandates CRLF line endings, so for these a rewritten newline is not even cosmetic:
