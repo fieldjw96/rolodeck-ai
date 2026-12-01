@@ -76,6 +76,29 @@ function rejected(
 }
 
 /**
+ * A rejection stating that the Source itself says this company has exited, carrying the name the
+ * Source gave it. Separate from `rejected` above so the one kind of rejection ingest acts on
+ * rather than only counts is written out by name at each place it is decided. The company is
+ * archived if a Company Profile for it already exists, and never inserted. See docs/adr/0031.
+ */
+function rejectedAsExited(
+  field: string,
+  reason: string,
+  raw: unknown,
+  name: string | undefined,
+): PearEntryResult {
+  return {
+    success: false,
+    rejection: {
+      field,
+      reason,
+      raw,
+      ...(name === undefined ? {} : { exited: name }),
+    },
+  };
+}
+
+/**
  * Parses one `div.companies-all-box`'s own markup, already sliced out of the page by
  * `parsePearPortfolio` below.
  *
@@ -119,10 +142,14 @@ function parseBox(boxHtml: string, capture: Capture): PearEntryResult {
 
   const exitToken = EXIT_TOKENS.find((token) => stagesHtml.includes(token));
   if (exitToken !== undefined) {
-    return rejected(
+    // Pear's own statement that this company has exited. The name, where the box stated one,
+    // goes on the rejection so a company already in the Catalogue is archived. See
+    // docs/adr/0031.
+    return rejectedAsExited(
       "stages-area",
       `"${name ?? "an entry"}" states ${exitToken}`,
       stagesHtml,
+      name,
     );
   }
 

@@ -1,5 +1,11 @@
 import type { Database } from "../../db/connection";
-import { persistProfiles, type IngestReport } from "../../db/ingest";
+import {
+  archiveExitedCompanies,
+  persistProfiles,
+  type ArchiveReport,
+  type IngestReport,
+} from "../../db/ingest";
+import { describeArchived } from "./archive-run";
 import { wroteNothing } from "./form-d-run";
 import { toProfileProvenance, type ScrapedProfile } from "./scraped-profile";
 import {
@@ -35,6 +41,12 @@ export type YcPageFailure =
       /** The field `parseCompanyPage` stopped on. */
       readonly field: string;
       readonly reason: string;
+      /**
+       * The company's name, where the rejection is YC's own page stating that it has exited —
+       * Public, Acquired or Inactive. Carried through so `runYcIngest` can archive a company
+       * already in the Catalogue rather than only count the page as failed. See docs/adr/0031.
+       */
+      readonly exited?: string;
     };
 
 export type YcPageBatch = {
@@ -82,6 +94,9 @@ export async function fetchCompanyProfiles(
         url: page.url,
         field: result.rejection.field,
         reason: result.rejection.reason,
+        ...(result.rejection.exited === undefined
+          ? {}
+          : { exited: result.rejection.exited }),
       });
     }
   }
@@ -112,6 +127,8 @@ export type YcRun = {
   readonly selection: CompanyPageSelection;
   readonly batch: YcPageBatch;
   readonly report: IngestReport;
+  /** The companies this run's pages state have exited and that were already stored. */
+  readonly archived: ArchiveReport;
 };
 
 /**
@@ -128,7 +145,23 @@ export async function runYcIngest(
   const batch = await fetchCompanyProfiles(client, selection.pages, today);
   const report = await persistYcProfiles(db, batch.profiles);
 
-  return { sitemap, selection, batch, report };
+  /**
+   * After the write, not before it: a page states an exit or it states a Profile, never both, so
+   * the order cannot matter for one company — but `persistProfiles` ends by assigning
+   * `company_id`, and archiving every Sibling of a Company reads that assignment. A company this
+   * run first learned was a Sibling of another is therefore archived with that Sibling rather
+   * than on the next run. See docs/adr/0028 and docs/adr/0031.
+   */
+  const archived = await archiveExitedCompanies(db, {
+    source: YC_SOURCE,
+    names: batch.failures.flatMap((failure) =>
+      failure.kind === "parse" && failure.exited !== undefined
+        ? [failure.exited]
+        : [],
+    ),
+  });
+
+  return { sitemap, selection, batch, report, archived };
 }
 
 /**
@@ -181,6 +214,7 @@ export function summariseYcRun({
   selection,
   batch,
   report,
+  archived,
 }: YcRun): string {
   const lines = [
     `Read ${sitemap.companies.length + sitemap.excluded} sitemap entries: ${sitemap.companies.length} company pages, ${sitemap.excluded} not.`,

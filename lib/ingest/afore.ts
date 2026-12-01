@@ -97,11 +97,42 @@ function rejected(
   return { success: false, rejection: { field, reason, raw } };
 }
 
+/**
+ * A rejection stating that the Source itself says this company has exited, carrying the name the
+ * Source gave it. Separate from `rejected` above so the one kind of rejection ingest acts on
+ * rather than only counts is written out by name at each place it is decided. The company is
+ * archived if a Company Profile for it already exists, and never inserted. See docs/adr/0031.
+ */
+function rejectedAsExited(
+  field: string,
+  reason: string,
+  raw: unknown,
+  name: string | undefined,
+): AforeEntryResult {
+  return {
+    success: false,
+    rejection: {
+      field,
+      reason,
+      raw,
+      ...(name === undefined ? {} : { exited: name }),
+    },
+  };
+}
+
 function parseEntry(
   entryHref: string,
   entryBody: string,
   capture: Capture,
 ): AforeEntryResult {
+  // The name is read first now, and still not *checked* first: the two exit rejections below
+  // come before "missing company name", exactly as they did before, so which rejection an entry
+  // with neither gets is unchanged. What the name is needed for up here is the rejection itself
+  // — a company already in the Catalogue is archived by the name its Source states, and an entry
+  // that states an exit for a company it does not name is left alone because nothing could look
+  // it up. See docs/adr/0031.
+  const name = trimmedText(NAME_PATTERN.exec(entryBody)?.[1]);
+
   // A Source's own statement that a company has exited is rejected rather than written, whether
   // the exit was an acquisition (`.aquire_tag` carries the acquirer's name) or an IPO (the one
   // visible `.portfolio__company-stage` is `ipo`) — neither is an ordinary Company Profile, and
@@ -109,16 +140,15 @@ function parseEntry(
   // `stage: not-stated` below.
   const aquireTagText = trimmedText(AQUIRE_TAG_PATTERN.exec(entryBody)?.[1]);
   if (aquireTagText !== undefined) {
-    return rejected("aquire_tag", aquireTagText, entryBody);
+    return rejectedAsExited("aquire_tag", aquireTagText, entryBody, name);
   }
 
   const visibleStage = visibleStageOf(entryBody);
   if (visibleStage?.slug === IPO_SLUG) {
     const text = trimmedText(visibleStage.text) ?? visibleStage.text;
-    return rejected("aquire_tag", text, entryBody);
+    return rejectedAsExited("aquire_tag", text, entryBody, name);
   }
 
-  const name = trimmedText(NAME_PATTERN.exec(entryBody)?.[1]);
   if (name === undefined) {
     return rejected("h3.t-48", "missing company name", entryBody);
   }

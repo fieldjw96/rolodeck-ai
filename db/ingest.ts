@@ -1,9 +1,11 @@
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { issueField } from "../lib/zod/issues";
+import { archivedNow, nameKeysOf, notArchived } from "./archived";
 import { assignCompanyIds } from "./company-identity";
 import type { Database } from "./connection";
+import { companyPartition } from "./deck";
 import {
   profileInputSchema,
   type IngestRejection,
@@ -275,3 +277,91 @@ export async function persistProfiles(
     rejections,
   };
 }
+
+/** The names on the rejections that are a Source stating an exit, and on no others. */
+export const exitedNames = (rejections: readonly IngestRejection[]): string[] =>
+  rejections.flatMap((rejection) =>
+    rejection.exited === undefined ? [] : [rejection.exited],
+  );
+
+/** What one run's archiving did, for the run's own summary. */
+export type ArchiveReport = {
+  /** Companies named as exited that a Company Profile already existed for. */
+  readonly companies: number;
+  /** Company Profiles archived, Siblings included, so never fewer than `companies`. */
+  readonly profiles: number;
+};
+
+/**
+ * Archives the companies `names` names, under `source`, because that Source's own page now
+ * states they have exited. The second half of docs/adr/0031, and the only half that happens
+ * after the migration is merged.
+ *
+ * Here beside `persistProfiles` rather than in `db/archived.ts` with the predicate, for two
+ * reasons. It is a write into `profiles`, which is what this module is; and it needs
+ * `companyPartition` from `db/deck.ts`, which reads `notArchived` from that module, so the two
+ * would import each other.
+ *
+ * **Inserts nothing.** Ticket #389 decided that a company a Source states has exited is rejected
+ * at the parse boundary and never written, and that stands: a name here matching no stored row
+ * is simply not found, which is the brand-new exited company, left as the rejection it already
+ * was. What this adds is the company that was *already* stored — from a run before that
+ * rejection existed, or before the exit happened — found by `(source, name_key)`, the
+ * Catalogue's own write key (docs/adr/0008).
+ *
+ * Archives every Sibling of each Company it finds, not only the row that Source wrote: an exit
+ * is a fact about the company, so another Source's account of it is no longer a card to deal
+ * either. This is the one place archiving is decided about a Company rather than about a row.
+ *
+ * Idempotent, and never a correction: `notArchived` leaves a row that is already archived with
+ * the reason it has, so the Retired Source's Sibling the migration archived keeps
+ * `retired-source` while its live Sibling gains `source-stated-exit`. Nothing is deleted, here
+ * or anywhere in phase 1.
+ */
+export async function archiveExitedCompanies(
+  db: Database,
+  { source, names }: { source: string; names: readonly string[] },
+): Promise<ArchiveReport> {
+  const nameKeys = nameKeysOf(names);
+
+  if (nameKeys.length === 0) {
+    return NOTHING_ARCHIVED;
+  }
+
+  return db.transaction(async (tx) => {
+    /**
+     * Which Companies those names are, as `companyPartition`'s key. Read first rather than
+     * written as a subquery of the update below, where the inner `profiles` would shadow the
+     * one being updated — legal SQL, and a trap for whoever reads it next.
+     */
+    const found = await tx
+      .selectDistinct({ companyKey: companyPartition.as("company_key") })
+      .from(profiles)
+      .where(
+        and(eq(profiles.source, source), inArray(profiles.nameKey, nameKeys)),
+      );
+
+    if (found.length === 0) {
+      return NOTHING_ARCHIVED;
+    }
+
+    const archived = await tx
+      .update(profiles)
+      .set(archivedNow("source-stated-exit"))
+      .where(
+        and(
+          notArchived,
+          inArray(
+            companyPartition,
+            found.map((row) => row.companyKey),
+          ),
+        ),
+      )
+      .returning({ id: profiles.id });
+
+    return { companies: found.length, profiles: archived.length };
+  });
+}
+
+/** No name to look up, or none of them stored: a run that archived nothing. */
+const NOTHING_ARCHIVED: ArchiveReport = { companies: 0, profiles: 0 };

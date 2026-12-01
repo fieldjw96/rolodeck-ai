@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import type { IngestReport } from "../../db/ingest";
+import type { ArchiveReport, IngestReport } from "../../db/ingest";
 import { profiles } from "../../db/schema";
 import { createScratchDb, type ScratchDb } from "../../db/testing/scratch-db";
 import { readCompanyFixtures, type CompanyFixture } from "../testing/fixtures";
@@ -18,6 +18,9 @@ import {
   type YcRun,
 } from "./yc-run";
 import type { YcCompanyEntry } from "./yc-sitemap";
+
+/** A run that archived nothing, which is what most runs do. */
+const NOTHING_ARCHIVED: ArchiveReport = { companies: 0, profiles: 0 };
 
 const JACK = "11111111-1111-1111-1111-111111111111";
 const TODAY = "2026-09-16";
@@ -332,6 +335,7 @@ function runOf(
       fallthrough: { unmapped: new Map(), absent: 0 },
     },
     report: written,
+    archived: NOTHING_ARCHIVED,
   };
 }
 
@@ -429,6 +433,7 @@ describe("summariseYcRun", () => {
         inserted: 1,
         rejections: [{ field: "website", reason: "Invalid URL", raw: null }],
       }),
+      archived: NOTHING_ARCHIVED,
     });
 
     expect(summary).toContain(
@@ -488,6 +493,9 @@ describe("summariseYcRun", () => {
         rotationStart: 0,
       },
       batch,
+      // Dropbox is not in this Catalogue, so there was nothing to archive — the run states the
+      // exit as a rejection and stops there, which is Ticket #389's rule unchanged.
+      archived: NOTHING_ARCHIVED,
       report: report(),
     });
 
