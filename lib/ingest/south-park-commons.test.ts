@@ -47,14 +47,15 @@ describe("parseSouthParkCommonsCompanies, against the captured page", () => {
     expect(otherCount).toBe(33);
   });
 
-  it("tallies the page's own fallthrough exactly: Crypto and Deep Tech, no absent", () => {
+  it("tallies the page's own fallthrough exactly: Crypto, no absent", () => {
     const batch = parseSouthParkCommonsCompanies(fixture.html, fixture.capture);
 
+    // Deep Tech no longer shows up here: Ticket #401 gave `lib/ingest/sector.ts` a deliberate
+    // "deep tech" -> other mapping (Pear VC states it as a real tag), the same way `nonprofit`
+    // was already mapped. These 21 companies still land on sector `other`, same as before — see
+    // the "33 having sector: other" assertion above — they just stop reading as an unmapped gap.
     expect(batch.fallthrough).toEqual({
-      unmapped: new Map([
-        ["deep tech", 21],
-        ["crypto", 12],
-      ]),
+      unmapped: new Map([["crypto", 12]]),
       absent: 0,
     });
   });

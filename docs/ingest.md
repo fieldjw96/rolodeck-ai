@@ -112,6 +112,26 @@ with a `db/fixtures/show-hn-<slug>.meta.json` beside it recording `query` and `c
 part of `npm test` or CI for that reason: it needs `ROLODECK_INGEST_DATABASE_URL`, and it exits
 non-zero if it inserts nothing.
 
+`scripts/ingest-accelerator-batches.ts` runs three further Sources, each a single server-rendered
+page parsed and nothing else: South Park Commons (`lib/ingest/south-park-commons.ts`), AngelPad
+(`lib/ingest/angelpad.ts`), and Pear VC (`lib/ingest/pear.ts`, Ticket #401). South Park Commons
+and AngelPad admit every company at the same point — a fellowship pick, a batch's demo day —
+so both record `stage: "pre-seed"` for everything and attribute it `enriched` rather than read
+it off the page. Pear is different: its own page states the round it entered at _and_ every
+later round a company has since raised, so `parsePearPortfolio` reads the most advanced one
+through `stageFromRoundName` and attributes it `scraped`, falling back to `not-stated`
+(`enriched`) only for an entry that names none. An entry whose page states it has exited —
+AngelPad's `data-filter` carrying `exited`, Pear's `.stages-area` carrying `Acquired` or `IPO`
+— is a rejection, not a Profile, naming the field that said so. `npm run ingest:accelerators`
+runs all three live and writes through `ROLODECK_INGEST_DATABASE_URL`; their fixtures are
+captured the same way as YC's own page:
+
+```
+curl https://pear.vc/companies/ -o db/fixtures/pear-companies.html
+```
+
+with a `db/fixtures/pear-companies.meta.json` beside it recording `sourceUrl` and `capturedAt`.
+
 ## Writing what a Source parsed
 
 Whatever a Source parses, it persists the same way: `persistProfiles` in `db/ingest.ts` is the
@@ -258,11 +278,12 @@ a calendar naming companies nobody has Kept reads differently from one naming no
 
 ## Scheduled runs
 
-The six live Sources above are on a schedule in `.github/workflows/`, not run by hand.
-`ingest-accelerator-batches.yml` (South Park Commons and AngelPad — AngelPad's own `data-filter`
-carries the token `exited` for a company it says has left the portfolio, rejected naming
-`status` the same as a YC page stating one) and `ingest-speedrun.yml` (a16z speedrun, thirty
-minutes after the other two so the three accelerator-shaped Sources do not all start at once)
+The seven live Sources above are on a schedule in `.github/workflows/`, not run by hand.
+`ingest-accelerator-batches.yml` (South Park Commons, AngelPad and Pear VC — AngelPad's own
+`data-filter` carries the token `exited` for a company it says has left the portfolio, and
+Pear's own `.stages-area` carries `Acquired` or `IPO` for one that has, both rejected the same
+way a YC page stating a non-Active status is) and `ingest-speedrun.yml` (a16z speedrun, thirty
+minutes after the other two so the four accelerator-shaped Sources do not all start at once)
 run
 weekly, Monday mornings UTC: company Sources change slowly, and those are sites
 `lib/ingest/throttle.ts` already asks this project to be polite to. `ingest-events.yml`

@@ -233,7 +233,7 @@ export function parseCompanyPage(
     description:
       trimmed(company.long_description) ?? trimmed(company.one_liner),
     // YC's `tags` are its industry labels, but ordered by what YC puts first, not by how well a
-    // tag reads as an industry — the most common first tag, `B2B`, is a business model, not one.
+    // tag reads as an industry — a common first tag, `Hard Tech`, is a stage descriptor, not one.
     // `sectorFromTags` walks every tag and takes the Sector of the first the table actually
     // maps, rather than reading tags[0] alone; a page that lists none is kept with sector
     // `other` rather than thrown away. See `lib/ingest/sector.ts`.
