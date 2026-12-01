@@ -151,11 +151,11 @@ export function Onboarding() {
       <h1 className={styles.title}>Before your Deck</h1>
       <p className={styles.intro}>
         Pick the Area, Sectors and Stages you want to see more of. All three
-        below reorder your Deck — whatever you pick comes up sooner, but
-        nothing is ever hidden because of it. Area defaults to Bay Area, this
-        product&rsquo;s own brief. Excluding a Sector is a different setting:
-        it lives in Settings, and it does remove it from your Deck for good.
-        This screen never does that.
+        below reorder your Deck — whatever you pick comes up sooner, but nothing
+        is ever hidden because of it. Area defaults to Bay Area, this
+        product&rsquo;s own brief. Excluding a Sector is a different setting: it
+        lives in Settings, and it does remove it from your Deck for good. This
+        screen never does that.
       </p>
 
       <form className={styles.form} onSubmit={handleSubmit}>
