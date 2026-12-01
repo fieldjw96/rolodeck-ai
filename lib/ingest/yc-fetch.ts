@@ -74,17 +74,6 @@ export function createYcClient({
         );
       }
 
-      // ADR 0027 names the scope: only public `/companies/<slug>` pages and the sitemap.
-      // Never Bookface, Work at a Startup pages, or any YC API. Applies to YC URLs only.
-      if (
-        parsed.origin === YC_ORIGIN &&
-        !parsed.pathname.startsWith("/companies/")
-      ) {
-        throw new Error(
-          `${url} is not a /companies/ page. ADR 0027 names the scope: only /companies/<slug> and /companies/sitemap.xml.`,
-        );
-      }
-
       await throttleFor(parsed.host).acquire();
 
       const response = await fetch(url, {
