@@ -168,6 +168,23 @@ function StageValue({
   );
 }
 
+/**
+ * The words a Source's own `links.sourcePage` reads as on the Company tab's "View on …" link.
+ * Keyed by the URL prefix that page lives under, since a Profile carries the page itself and not
+ * which Source wrote it. A small map rather than a shared `SOURCE_LABELS`: nothing else in this
+ * repo names a Source for display yet.
+ */
+const SOURCE_PAGE_LABELS: ReadonlyArray<
+  readonly [prefix: string, label: string]
+> = [["https://speedrun.a16z.com/", "a16z speedrun"]];
+
+/** "View on a16z speedrun", or the generic "View source page" for a URL no entry recognises —
+ * which nothing in this repo writes today, but a prefix lookup should still have an answer for. */
+function sourcePageLabel(url: string): string {
+  const entry = SOURCE_PAGE_LABELS.find(([prefix]) => url.startsWith(prefix));
+  return entry === undefined ? "View source page" : `View on ${entry[1]}`;
+}
+
 type Tab = "company" | "team" | "contact" | "news" | "events";
 
 const TAB_LABELS: Record<Tab, string> = {
@@ -293,6 +310,7 @@ function FullCard({
               sector={sector}
               stage={stage}
               location={location}
+              links={links}
             />
           ) : tab === "team" ? (
             <TeamPanel founders={stated} />
@@ -316,11 +334,13 @@ function CompanyPanel({
   sector,
   stage,
   location,
+  links,
 }: {
   description: string | undefined;
   sector: string;
   stage: string;
   location: string | null | undefined;
+  links: CompanyLinks | null | undefined;
 }) {
   return (
     <>
@@ -348,6 +368,18 @@ function CompanyPanel({
       <ul className={styles.chips} aria-label="Sectors">
         <li className={styles.chip}>{labelOf(sector, SECTOR_LABELS)}</li>
       </ul>
+
+      {links?.sourcePage === undefined ? null : (
+        <LinkChips
+          links={[
+            {
+              label: sourcePageLabel(links.sourcePage),
+              href: links.sourcePage,
+            },
+          ]}
+          label="Source"
+        />
+      )}
     </>
   );
 }
