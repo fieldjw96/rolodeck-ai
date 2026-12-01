@@ -9,6 +9,7 @@ import {
   isOnlineEventLocation,
   type Area,
 } from "../lib/location/bay-area";
+import { nameKeyOfText } from "../lib/ingest/luma-event-hosts";
 import type { EventInput } from "./event-input";
 import {
   DIARY_EXCLUDED_TITLE_PATTERNS,
@@ -18,6 +19,7 @@ import {
   persistEvents,
   readDiary,
   readEventsForProfile,
+  readHostMatchProfiles,
 } from "./events";
 import { recordSwipe } from "./deck";
 import { asUser } from "./rls";
@@ -1240,5 +1242,78 @@ describe("readEventsForProfile", () => {
 
     expect(forShowHn.map((item) => item.name)).toEqual(["Robotics Meetup"]);
     expect(forSecFormD.map((item) => item.name)).toEqual(["Robotics Meetup"]);
+  });
+});
+
+describe("readHostMatchProfiles", () => {
+  /** A Company Profile that states a website, which `company` above never does. */
+  const withWebsite = async (name: string, website: string): Promise<void> => {
+    await scratch.db.insert(profiles).values({
+      source: "seed",
+      name,
+      description: "A company.",
+      sector: "other",
+      stage: "seed",
+      website,
+      // `profiles_provenance_covers_every_field` requires a stated field to say where it came
+      // from, so a website means a provenance for it.
+      provenance: { ...SEEDED_PROVENANCE, website: "scraped" },
+    });
+  };
+
+  it("reads a Profile's name, its name_key and its website host", async () => {
+    await withWebsite("Akkar", "https://www.Akkar.com/team");
+
+    expect(await readHostMatchProfiles(scratch.db)).toEqual([
+      { name: "Akkar", nameKey: "akkar", websiteHost: "akkar.com" },
+    ]);
+  });
+
+  it("gives a Profile that states no website a null host", async () => {
+    await company("Quiet Co");
+
+    expect(await readHostMatchProfiles(scratch.db)).toEqual([
+      { name: "Quiet Co", nameKey: "quiet co", websiteHost: null },
+    ]);
+  });
+
+  it("includes a Retired Source's Profiles", async () => {
+    // A Retired Source's Company Profiles stay in the Catalogue (docs/adr/0025), a reader who
+    // Kept one still has it, and an Event that company hosts is still worth showing them.
+    await company("Retired Thing", { source: "show-hn" });
+
+    expect(
+      (await readHostMatchProfiles(scratch.db)).map((row) => row.name),
+    ).toEqual(["Retired Thing"]);
+  });
+
+  /**
+   * `nameKeyOfText` decides whether a host becomes an attendee at all, in TypeScript, and
+   * `profiles.name_key` is what `persistEvents` then matches that attendee against in Postgres.
+   * If the two disagreed, a host would pass rule (b) and link nothing. So they are held to the
+   * same answers here, the way `db/deck-ranking.test.ts` holds `cityOf` to its SQL twin.
+   */
+  it("agrees with nameKeyOfText about what a name reduces to", async () => {
+    const names = [
+      "Acme AI",
+      "  Acme   AI  ",
+      "ACME ai",
+      "Acme\tAI\nLabs",
+      "Sprocket",
+      "Niural AI's Event Calendar",
+      "Café Robotics",
+    ];
+
+    for (const [index, name] of names.entries()) {
+      // One per Source, because `(source, name_key)` is unique and several of these collide.
+      await company(name, { source: `seed-${index}` });
+    }
+
+    const rows = await readHostMatchProfiles(scratch.db);
+
+    expect(rows.length).toBe(names.length);
+    for (const row of rows) {
+      expect(row.nameKey).toBe(nameKeyOfText(row.name));
+    }
   });
 });
