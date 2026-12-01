@@ -224,6 +224,32 @@ describe("gatherCerebralValleyAttendance", () => {
     expect(run.events[0]!.attendees).toEqual([]);
   });
 
+  it("asks for a page named twice only once, and gives both Events its hosts", async () => {
+    const twice = {
+      externalId: "https://luma.com/ok50sw32",
+      name: "An Event",
+      startDate: "2026-12-01",
+      url: "https://luma.com/ok50sw32",
+      attendees: [],
+    };
+    const client = recordingClient(() => hostsPage.text);
+
+    const run = await gatherCerebralValleyAttendance({
+      batch: {
+        events: [twice, { ...twice, name: "The same Event" }],
+        rejections: [],
+      },
+      client,
+      profiles: CATALOGUE,
+    });
+
+    expect(client.requested).toEqual(["https://luma.com/ok50sw32"]);
+    expect(run.hostPagesRead).toBe(1);
+    for (const event of run.events) {
+      expect([...event.attendees].sort()).toEqual(["Akkar", "OPTIM"]);
+    }
+  });
+
   it("counts a host that matched a name but not a website", async () => {
     const run = await gatherCerebralValleyAttendance({
       batch: parseCerebralValleyEvents(list.text),

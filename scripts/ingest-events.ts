@@ -1,3 +1,4 @@
+import type { Database } from "../db/connection";
 import { persistEvents, readHostMatchProfiles } from "../db/events";
 import { closeIngestDb, getIngestDb } from "../db/ingest-connection";
 import type { IngestRejection } from "../db/profile-input";
@@ -96,39 +97,29 @@ import {
  * the script fetching `url` on its behalf. `url` is still named here because the "parsed
  * cleanly but listed nothing" rejection quotes it.
  */
+type Gathered = EventBatch & { readonly notes?: readonly string[] };
+
 type Source = {
   readonly source: string;
   readonly url: string;
   readonly gather: (
     client: AcceleratorClient,
-  ) => Promise<EventBatch & { readonly notes?: readonly string[] }>;
+    db: Database,
+  ) => Promise<Gathered>;
 };
 
 /** One request, one parse: every Source but Cerebral Valley. */
 function onePage(
+  source: string,
   url: string,
   parse: (text: string) => EventBatch,
-): Source["gather"] {
-  return async (client) => parse((await client.get(url)).html);
-}
-
-const SOURCES: readonly Source[] = [
-  {
-    source: TECHMEME_EVENTS_SOURCE,
-    url: TECHMEME_EVENTS_URL,
-    gather: onePage(TECHMEME_EVENTS_URL, parseTechmemeEvents),
-  },
-  ...LUMA_CALENDARS.map(({ source, url }) => ({
+): Source {
+  return {
     source,
     url,
-    gather: onePage(url, parseLumaCalendar),
-  })),
-  {
-    source: CEREBRAL_VALLEY_SOURCE,
-    url: CEREBRAL_VALLEY_SF_URL,
-    gather: cerebralValley,
-  },
-];
+    gather: async (client) => parse((await client.get(url)).html),
+  };
+}
 
 /**
  * Cerebral Valley: one request to the list page, then at most `CV_HOST_PAGES_PER_RUN` requests
@@ -139,10 +130,10 @@ const SOURCES: readonly Source[] = [
  * The Catalogue's Company Profiles are read once, here, rather than per host: matching twenty
  * pages' hosts against a few hundred rows in memory is one query instead of fifty.
  */
-async function cerebralValley(
+async function gatherCerebralValley(
   client: AcceleratorClient,
-): Promise<EventBatch & { readonly notes: readonly string[] }> {
-  const db = await getIngestDb();
+  db: Database,
+): Promise<Gathered> {
   const page = await client.get(CEREBRAL_VALLEY_SF_URL);
   const batch = parseCerebralValleyEvents(page.html);
 
@@ -155,6 +146,18 @@ async function cerebralValley(
   return { ...run, notes: describeCerebralValleyRun(run) };
 }
 
+const SOURCES: readonly Source[] = [
+  onePage(TECHMEME_EVENTS_SOURCE, TECHMEME_EVENTS_URL, parseTechmemeEvents),
+  ...LUMA_CALENDARS.map(({ source, url }) =>
+    onePage(source, url, parseLumaCalendar),
+  ),
+  {
+    source: CEREBRAL_VALLEY_SOURCE,
+    url: CEREBRAL_VALLEY_SF_URL,
+    gather: gatherCerebralValley,
+  },
+];
+
 async function main(): Promise<void> {
   const client = createAcceleratorClient();
   const db = await getIngestDb();
@@ -164,7 +167,7 @@ async function main(): Promise<void> {
 
   for (const { source, url, gather } of SOURCES) {
     try {
-      const parsed = await gather(client);
+      const parsed = await gather(client, db);
 
       const rejections =
         parsed.events.length === 0

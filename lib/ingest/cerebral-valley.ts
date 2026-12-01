@@ -217,7 +217,9 @@ export function parseCerebralValleyEvents(html: string): EventBatch {
       rejections.push({
         field: CEREBRAL_VALLEY_LOCALITY_FIELD,
         reason: "is not a Bay Area city, and the Event is not online",
-        raw: event.location,
+        // The whole item, not just the `Place`: a reader seeing this needs to know which Event
+        // was dropped, and the locality alone could belong to any of twenty.
+        raw: event,
       });
       return;
     }

@@ -66,10 +66,12 @@ export function lumaEventUrls(
   events: readonly EventInput[],
   limit: number = CV_HOST_PAGES_PER_RUN,
 ): string[] {
-  return events
-    .map((event) => event.url)
-    .filter(isLumaEventUrl)
-    .slice(0, limit);
+  // Distinct, so the cap counts pages rather than list entries. An Event's URL is also its
+  // `externalId`, so two entries sharing one are one Event in the Diary anyway: asking Luma
+  // for the same page twice would spend the cap on a row that is about to be overwritten.
+  const urls = new Set(events.map((event) => event.url).filter(isLumaEventUrl));
+
+  return [...urls].slice(0, limit);
 }
 
 /** What reading the Event pages added, and what it cost. */
@@ -114,6 +116,9 @@ export async function gatherCerebralValleyAttendance({
   const events: EventInput[] = [];
   const rejections: IngestRejection[] = [...batch.rejections];
 
+  /** Attendees per URL already read, so a list that names one page twice asks for it once. */
+  const alreadyRead = new Map<string, readonly string[]>();
+
   let hostPagesRead = 0;
   let attendancesStated = 0;
   let hostWebsiteMismatch = 0;
@@ -121,6 +126,13 @@ export async function gatherCerebralValleyAttendance({
   for (const event of batch.events) {
     if (!toRead.has(event.url)) {
       events.push(event);
+      continue;
+    }
+
+    const seen = alreadyRead.get(event.url);
+
+    if (seen !== undefined) {
+      events.push({ ...event, attendees: [...seen] });
       continue;
     }
 
@@ -135,6 +147,9 @@ export async function gatherCerebralValleyAttendance({
         }`,
         raw: error,
       });
+      // Recorded as "read, and it said nothing", so a page named twice is not asked for twice
+      // and is not rejected twice either.
+      alreadyRead.set(event.url, []);
       events.push(event);
       continue;
     }
@@ -148,6 +163,7 @@ export async function gatherCerebralValleyAttendance({
     hostWebsiteMismatch += matched.websiteMismatches;
     attendancesStated += matched.attendees.length;
 
+    alreadyRead.set(event.url, matched.attendees);
     events.push({ ...event, attendees: [...matched.attendees] });
   }
 
