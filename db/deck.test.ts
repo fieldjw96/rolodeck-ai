@@ -993,7 +993,15 @@ describe("a Retired Source's Company Profiles", () => {
     expect(page.profiles[0]!.provenance.website).toBe("scraped");
   });
 
-  it("keeps a Kept lone show-hn row on the Watchlist", async () => {
+  /**
+   * What docs/adr/0031 changed about docs/adr/0025, and the one thing it changed. Retiring a
+   * Source still leaves its rows on a Watchlist that Kept them; what takes one off is the
+   * *Archived* marker, which migration `0023_archive_companies` then set on every one of those
+   * rows. So this is two tests where it was one, and the difference between them is the marker
+   * and not the Source: a `show-hn` row nothing archived is still on the Watchlist, and the
+   * Catalogue has none of those left.
+   */
+  it("keeps a Kept show-hn row that nothing archived on the Watchlist", async () => {
     const [retired] = await seedSiblings(scratch.db, {
       name: "Retired Co",
       sources: ["show-hn"],
@@ -1008,6 +1016,31 @@ describe("a Retired Source's Company Profiles", () => {
     );
 
     expect(kept.map((profile) => profile.id)).toEqual([retired]);
+  });
+
+  it("takes a Kept lone show-hn row off the Watchlist once it is archived", async () => {
+    const [retired] = await seedSiblings(scratch.db, {
+      name: "Retired Co",
+      sources: [{ source: "show-hn", archived: "retired-source" }],
+    });
+
+    await scratch.db
+      .insert(swipes)
+      .values({ userId: JACK, profileId: retired!, decision: "keep" });
+
+    const kept = await asUser(scratch.db, JACK, (tx) =>
+      readKeptProfiles(tx, JACK),
+    );
+
+    // The Keep itself is untouched: phase 1 deletes nothing, and the reader's judgement about
+    // the company is still in the table. See docs/adr/0031.
+    expect(kept).toEqual([]);
+    expect(
+      await scratch.db
+        .select({ profileId: swipes.profileId })
+        .from(swipes)
+        .where(eq(swipes.userId, JACK)),
+    ).toEqual([{ profileId: retired }]);
   });
 });
 

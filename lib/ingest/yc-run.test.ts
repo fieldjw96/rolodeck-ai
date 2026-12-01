@@ -2,8 +2,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { ArchiveReport, IngestReport } from "../../db/ingest";
-import { profiles } from "../../db/schema";
+import { profiles, swipes } from "../../db/schema";
 import { createScratchDb, type ScratchDb } from "../../db/testing/scratch-db";
+import { seedSiblings } from "../../db/testing/seed-profiles";
 import { readCompanyFixtures, type CompanyFixture } from "../testing/fixtures";
 import type { ScrapedProfile } from "./scraped-profile";
 import type { YcClient } from "./yc-fetch";
@@ -90,6 +91,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await scratch.reset();
+  await scratch.db.delete(swipes);
   await scratch.db.delete(profiles);
 });
 
@@ -279,6 +281,62 @@ describe("runYcIngest", () => {
     );
 
     expect(again.report).toMatchObject({ inserted: 0, updated: 4 });
+  });
+
+  /**
+   * docs/adr/0031's second half, end to end against `yc-dropbox`'s committed capture, whose own
+   * page states `ycdc_status` `Public`. Ticket #389 rejects that entry and writes nothing, which
+   * still happens; what is new is that the Dropbox *already in the Catalogue* — written by a run
+   * from before that rejection existed — is archived, Siblings included, and not deleted.
+   */
+  it("archives an already-stored company whose page now states an exit, Siblings included", async () => {
+    const [dropbox] = await readCompanyFixtures(["yc-dropbox"]);
+    if (dropbox === undefined) throw new Error("yc-dropbox fixture missing");
+
+    const stored = await seedSiblings(scratch.db, {
+      name: "Dropbox",
+      sources: ["ycombinator", "pear"],
+    });
+    await scratch.db
+      .insert(swipes)
+      .values({ userId: JACK, profileId: stored[0]!, decision: "keep" });
+
+    const client: YcClient & { requested: string[] } = {
+      requested: [],
+      get: async (url) => {
+        if (url === "https://www.ycombinator.com/companies/sitemap.xml") {
+          return sitemapListing(["dropbox"]);
+        }
+        if (url === pageUrl("dropbox")) return dropbox.html;
+        throw new Error(`${url} answered 404`);
+      },
+    };
+
+    const run = await runYcIngest(client, scratch.db, TODAY);
+
+    expect(run.archived).toEqual({ companies: 1, profiles: 2 });
+    // Nothing inserted: a company a Source states has exited is never written.
+    expect(run.report).toMatchObject({ inserted: 0, updated: 0 });
+    expect(summariseYcRun(run)).toContain("Archived 1 company");
+
+    const rows = await scratch.db
+      .select({
+        source: profiles.source,
+        reason: profiles.archivedReason,
+      })
+      .from(profiles);
+    expect(rows.map((row) => row.reason)).toEqual([
+      "source-stated-exit",
+      "source-stated-exit",
+    ]);
+    expect(rows.map((row) => row.source).sort()).toEqual([
+      "pear",
+      "ycombinator",
+    ]);
+
+    // And the Keep is untouched: phase 1 deletes nothing.
+    const kept = await scratch.db.select({ id: swipes.profileId }).from(swipes);
+    expect(kept).toEqual([{ id: stored[0] }]);
   });
 
   it("throws, before fetching any company page, when the sitemap cannot be read", async () => {

@@ -56,6 +56,11 @@ describe("parseAforePortfolio, against the captured page", () => {
       rejection.reason.toLowerCase().includes("ibm"),
     );
     expect(kubecost?.reason).toBe("ACQ. BY IBM");
+    // And the name, which is what the archiving looks the company up by. See docs/adr/0031.
+    expect(kubecost?.exited).toBe("Kubecost");
+    expect(
+      aquired.filter((rejection) => rejection.exited === undefined),
+    ).toEqual([]);
   });
 
   it("reads name, website, description, sector and location off a known entry", () => {
@@ -259,6 +264,7 @@ describe("parseAforePortfolio, against pages that have changed shape or state an
     expect(batch.rejections).toHaveLength(1);
     expect(batch.rejections[0]?.field).toBe("aquire_tag");
     expect(batch.rejections[0]?.reason).toBe("ACQ. BY EXAMPLE");
+    expect(batch.rejections[0]?.exited).toBe("Sprocket");
   });
 
   it("rejects a visible ipo stage the same way an acquisition is rejected", () => {
@@ -268,6 +274,7 @@ describe("parseAforePortfolio, against pages that have changed shape or state an
     expect(batch.rejections).toHaveLength(1);
     expect(batch.rejections[0]?.field).toBe("aquire_tag");
     expect(batch.rejections[0]?.reason).toBe("IPO");
+    expect(batch.rejections[0]?.exited).toBe("Sprocket");
   });
 
   it("derives a stated round from the one visible stage badge", () => {

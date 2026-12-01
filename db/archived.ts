@@ -1,4 +1,5 @@
 import { isNull, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import { nameKeyOfText } from "../lib/ingest/luma-event-hosts";
 import { ARCHIVED_REASONS, type ArchivedReason } from "./archived-reasons";
@@ -36,8 +37,14 @@ export { ARCHIVED_REASONS, type ArchivedReason };
  * window, for the reason `fromLiveSource` does (docs/adr/0024, docs/adr/0025): a company whose
  * Archived Sibling would have won the window has to be dealt under its live Sibling rather than
  * disappear with it.
+ *
+ * `rowNotArchived` is the same clause about a named row rather than the current one, for a query
+ * that reads `profiles` twice: the Diary asks it of the *attending* Sibling while the swiped one
+ * stays `profiles`, so that one predicate still states the rule once.
  */
-export const notArchived = isNull(profiles.archivedAt);
+export const rowNotArchived = (table: { archivedAt: AnyPgColumn }) =>
+  isNull(table.archivedAt);
+export const notArchived = rowNotArchived(profiles);
 
 /**
  * The `name_key`s of names a Source stated, deduplicated — what a company already in the

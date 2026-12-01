@@ -9,6 +9,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import {
@@ -20,7 +21,7 @@ import {
   isLumaSource,
   reduceLumaOrganizerName,
 } from "../lib/ingest/luma-calendar";
-import { notArchived } from "./archived";
+import { notArchived, rowNotArchived } from "./archived";
 import {
   nameKeyOfText,
   normaliseWebsiteHost,
@@ -34,7 +35,7 @@ import {
 } from "../lib/location/bay-area";
 import { issueField } from "../lib/zod/issues";
 import type { Database } from "./connection";
-import { isNewestDecisionForCompany } from "./deck";
+import { isNewestDecisionForCompany, sameCompany } from "./deck";
 import { eventInputSchema, type EventInput } from "./event-input";
 import { sourceSchema } from "./ingest";
 import type { IngestRejection } from "./profile-input";
@@ -337,6 +338,20 @@ export const DIARY_PAST_LIMIT = 30;
  * page, so there is one answer to "what shape is a start time" and every reader gets it — the
  * same shape `eventInputSchema.startTime` accepts on the way in.
  */
+/**
+ * The Company Profile an Attendance is *against*, read under its own alias so that the swiped
+ * row stays `profiles` and `isNewestDecisionForCompany` — written against that table — keeps
+ * meaning what it means. See `keptAttendees` in `readDiary`.
+ *
+ * `ATTENDEE` is the alias as a `from` clause writes it. Drizzle renders an alias's columns
+ * correctly inside a raw `sql` template but renders the alias on its own as just the name, with
+ * no table before it, so the clause is spelled out here from the one constant rather than twice
+ * by hand.
+ */
+const ATTENDEE_ALIAS = "kept_attendee";
+const attendee = alias(profiles, ATTENDEE_ALIAS);
+const ATTENDEE = sql.raw(`"${ATTENDEE_ALIAS}"`);
+
 const hoursAndMinutes = (time: string | null): string | null =>
   time === null ? null : time.slice(0, 5);
 
@@ -464,15 +479,22 @@ export async function readDiary(
    * `isNewestDecisionForCompany` from `db/deck.ts`, reused rather than re-written, so a Pass
    * recorded after this Event's attendee was Kept supersedes it here exactly as it does there.
    *
-   * `notArchived` is the one other clause, and it decides both of the things this subquery
-   * answers: an Attendance whose companies are all Archived does not mark an Event important,
-   * and `keptCompanies` never names an Archived company. An Event with a Kept live Sibling
-   * attending is unaffected — `persistEvents` links an Attendance to every Sibling, so the live
-   * row carries the same Attendance. Nothing is deleted: the `event_attendances` rows stay, and
-   * an Event is still shown whether anybody Kept an attendee or not. See docs/adr/0031.
+   * It reads `profiles` twice, which docs/adr/0031 is what forced: the *attending* row must not
+   * be Archived, and the *swiped* row may well be. A reader who Kept a company under the Sibling
+   * that has since been archived has still Kept the company, so the Event its live Sibling
+   * attends is still important to them and is still named by that live Sibling — the same rule
+   * the Watchlist applies through `keptSiblingRank`. So the swipe hangs off `profiles`, where
+   * `isNewestDecisionForCompany` expects it, the Attendance hangs off `attendee`, and
+   * `sameCompany` is what ties the two together.
+   *
+   * What that decides, between them: an Attendance whose attending Company Profiles are all
+   * Archived marks no Event important and names no company, and an Archived Sibling never
+   * appears in `keptCompanies` beside its live one. Nothing is deleted — the
+   * `event_attendances` rows stay — and an Event is still shown whether anybody Kept an
+   * attendee or not.
    */
   const keptAttendees = (selection: SQL) =>
-    sql`select ${selection} from ${eventAttendances} inner join ${profiles} on ${profiles.id} = ${eventAttendances.profileId} inner join ${swipes} on ${swipes.profileId} = ${profiles.id} where ${eventAttendances.eventId} = ${events.id} and ${swipes.userId} = ${userId} and ${swipes.decision} = 'keep' and ${notArchived} and ${isNewestDecisionForCompany(db, userId)}`;
+    sql`select ${selection} from ${eventAttendances} inner join ${profiles} ${ATTENDEE} on ${attendee.id} = ${eventAttendances.profileId} inner join ${profiles} on ${sameCompany(attendee)} inner join ${swipes} on ${swipes.profileId} = ${profiles.id} where ${eventAttendances.eventId} = ${events.id} and ${swipes.userId} = ${userId} and ${swipes.decision} = 'keep' and ${rowNotArchived(attendee)} and ${isNewestDecisionForCompany(db, userId)}`;
 
   const userProfile = await readUserProfile(db, userId);
   const areaCities = citiesInArea(userProfile.area ?? DIARY_DEFAULT_AREA);
@@ -510,7 +532,7 @@ export async function readDiary(
     // which reads `company_id`.
     keptCompanies: sql<
       string[]
-    >`array(${keptAttendees(sql`distinct ${profiles.name}`)} order by 1)`,
+    >`array(${keptAttendees(sql`distinct ${attendee.name}`)} order by 1)`,
   };
 
   const upcoming = db

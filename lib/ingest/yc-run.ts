@@ -261,5 +261,10 @@ export function summariseYcRun({
     lines.push(`  rejected on ${rejection.field}: ${rejection.reason}`);
   }
 
+  // After the failures, which already name each exited company as YC's own page spelled it:
+  // this line says how many of those the Catalogue already held, and so archived. See
+  // docs/adr/0031.
+  lines.push(...describeArchived(archived));
+
   return lines.join("\n");
 }
