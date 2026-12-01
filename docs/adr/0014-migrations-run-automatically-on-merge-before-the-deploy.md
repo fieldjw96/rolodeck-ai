@@ -12,6 +12,21 @@ step already reads, read-only, and only when its job runs on `main`. It holds ne
 `MIGRATION_DATABASE_URL` nor `SUPABASE_POOLER_URL`, so the widening this ADR records — exactly
 two credentials, in this one environment — is unchanged.
 
+**Amended, 2026-12-01.** Ticket #422 adds a third job to the `production` environment:
+`.github/workflows/production-runtime-errors.yml` reads production's own runtime error logs and
+5xx request records through the Vercel CLI, on an hourly schedule, and raises or clears a GitHub
+issue — replacing the intent of #378 without a new Sentry account. It names exactly one secret,
+`VERCEL_TOKEN`, the same project-scoped token `deploy.yml`'s `environment` and `deploy` steps
+already read, and only when its job runs on `main`. That token can also deploy and change
+Vercel's own environment variables, so the new workflow is forbidden from calling `vercel
+deploy`, `vercel env` or `vercel link` and is tested that way
+(`scripts/production-runtime-errors-workflow.test.ts`), the same shape of guarantee this ADR
+already asks of `deploy.yml` itself. It names neither `MIGRATION_DATABASE_URL` nor
+`SUPABASE_POOLER_URL`; `scripts/deploy-workflow.test.ts` asserts that directly, and that
+`VERCEL_TOKEN` is now named only by these two workflow files. The widening this ADR records is
+otherwise unchanged: still exactly two database credentials, in this one environment, held by
+`deploy.yml` alone.
+
 Until Ticket #137, merging did not deploy and nothing applied migrations. Deploying was
 `deploy-rolodeck.ps1`, run by hand on the server laptop, and migrating was nobody's job. Five
 Tickets merged over two days and none of them reached `rolodeck-ai.vercel.app`; by the time
