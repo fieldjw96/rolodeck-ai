@@ -32,6 +32,13 @@ function toJson(profile: DeckProfile) {
     sources: profile.sources,
     provenance: profile.provenance,
     created_at: profile.createdAt.toISOString(),
+    // This company's open-role counts, from `readHiringSummary`, which is what the Deck's and
+    // the Watchlist's "Hiring" badge and the Watchlist's two filters read. See docs/adr/0029.
+    hiring: {
+      open: profile.hiring.open,
+      internships: profile.hiring.internships,
+      bay_area: profile.hiring.bayArea,
+    },
   };
 }
 

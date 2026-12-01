@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import type { CompanyLinks, Founder } from "../../../db/profile-input";
-import { ProfileCard } from "../../../lib/ui/profile-card";
+import { ProfileCard, type HiringBadgeData } from "../../../lib/ui/profile-card";
 import { StateNotice } from "../../../lib/ui/state-notice";
 import styles from "./deck.module.css";
 
@@ -25,6 +25,8 @@ type Profile = {
   links: CompanyLinks | null;
   /** Every Source that found the company, which the Company tab names. */
   sources?: string[];
+  /** This company's open-role counts, for the "Hiring" badge. */
+  hiring?: HiringBadgeData;
 };
 
 type ProfilesPage = {
@@ -855,6 +857,7 @@ export function Deck() {
           onPointerDown={startGesture}
         >
           <ProfileCard
+            id={profile.id}
             headingLevel={1}
             name={profile.name}
             description={profile.description}
@@ -865,6 +868,7 @@ export function Deck() {
             founders={profile.founders}
             links={profile.links}
             sources={profile.sources}
+            hiring={profile.hiring}
           />
         </div>
 
@@ -887,6 +891,7 @@ export function Deck() {
             }
           >
             <ProfileCard
+              id={leaving.profile.id}
               headingLevel={1}
               name={leaving.profile.name}
               description={leaving.profile.description}
@@ -897,6 +902,7 @@ export function Deck() {
               founders={leaving.profile.founders}
               links={leaving.profile.links}
               sources={leaving.profile.sources}
+              hiring={leaving.profile.hiring}
             />
           </div>
         )}

@@ -25,10 +25,13 @@ import {
 
 afterEach(cleanup);
 
+const SAMPLE_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+
 describe("a Profile card", () => {
   it("leads with the name as the heading, at the level the page asks for", () => {
     render(
       <ProfileCard
+        id={SAMPLE_ID}
         headingLevel={1}
         name="Acme"
         description="Widgets, but faster."
@@ -45,6 +48,7 @@ describe("a Profile card", () => {
 
     render(
       <ProfileCard
+        id={SAMPLE_ID}
         headingLevel={2}
         name="Acme"
         sector="Hardware"
@@ -66,6 +70,7 @@ describe("a Profile card", () => {
   ])("pairs %s with its value on the compact card", (label, value) => {
     render(
       <ProfileCard
+        id={SAMPLE_ID}
         compact
         headingLevel={1}
         name="Acme"
@@ -85,6 +90,7 @@ describe("a Profile card", () => {
   it("renders a `not-stated` stage as `Not stated`, set apart from a stated one", () => {
     render(
       <ProfileCard
+        id={SAMPLE_ID}
         headingLevel={1}
         name="Stated"
         sector="Hardware"
@@ -97,6 +103,7 @@ describe("a Profile card", () => {
 
     render(
       <ProfileCard
+        id={SAMPLE_ID}
         headingLevel={1}
         name="Unstated"
         sector="Hardware"
@@ -116,6 +123,7 @@ describe("a Profile card", () => {
   it("shows the Sector and Stage as words, not as their stored slugs", () => {
     render(
       <ProfileCard
+        id={SAMPLE_ID}
         headingLevel={1}
         name="Acme"
         sector="saas-enterprise"
@@ -132,6 +140,7 @@ describe("a Profile card", () => {
   it("renders no description when there is none to render", () => {
     render(
       <ProfileCard
+        id={SAMPLE_ID}
         headingLevel={2}
         name="Acme"
         sector="Hardware"
@@ -146,6 +155,7 @@ describe("a Profile card", () => {
   it("pairs Location with its value when the Profile states one", () => {
     render(
       <ProfileCard
+        id={SAMPLE_ID}
         headingLevel={1}
         name="Acme"
         sector="Hardware"
@@ -167,6 +177,7 @@ describe("a Profile card", () => {
   ])("renders no Location field when it is %s", (_description, location) => {
     render(
       <ProfileCard
+        id={SAMPLE_ID}
         headingLevel={1}
         name="Acme"
         sector="Hardware"
@@ -221,6 +232,7 @@ function renderFull(
 ) {
   return render(
     <ProfileCard
+      id={SAMPLE_ID}
       headingLevel={1}
       name="Versive"
       description="Security analytics for the enterprise."
@@ -242,7 +254,7 @@ describe("the full card", () => {
   it("shows Company, Team and Contact tabs, in that order, and opens on Company", () => {
     renderFull();
 
-    expect(tabNames()).toEqual(["Company", "Team", "Contact"]);
+    expect(tabNames()).toEqual(["Company", "Team", "Roles", "Contact"]);
     expect(screen.getByRole("tab", { name: "Company" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -509,7 +521,7 @@ describe("the full card", () => {
       expect(
         screen.queryByRole("list", { name: "Founders" }),
       ).not.toBeInTheDocument();
-      expect(tabNames()).toEqual(["Company", "Contact"]);
+      expect(tabNames()).toEqual(["Company", "Roles", "Contact"]);
 
       fireEvent.click(screen.getByRole("tab", { name: "Contact" }));
       expect(screen.getByRole("link", { name: "LinkedIn" })).toHaveAttribute(
@@ -595,6 +607,7 @@ describe("the News and Events tabs", () => {
     expect(tabNames()).toEqual([
       "Company",
       "Team",
+      "Roles",
       "Contact",
       "News",
       "Events",
@@ -703,7 +716,7 @@ describe("the card's tabs from the keyboard", () => {
 
     expect(
       screen.getAllByRole("tab").map((tab) => tab.getAttribute("tabindex")),
-    ).toEqual(["0", "-1", "-1"]);
+    ).toEqual(["0", "-1", "-1", "-1"]);
   });
 
   it("move and select with the arrow keys, wrapping at either end", () => {
@@ -721,6 +734,9 @@ describe("the card's tabs from the keyboard", () => {
     expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Team");
 
     fireEvent.keyDown(team, { key: "ArrowRight" });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Roles" }), {
+      key: "ArrowRight",
+    });
     fireEvent.keyDown(screen.getByRole("tab", { name: "Contact" }), {
       key: "ArrowRight",
     });
@@ -764,6 +780,7 @@ describe("the compact card", () => {
   it("grows no tabs and no founder strip, whatever it is given", () => {
     render(
       <ProfileCard
+        id={SAMPLE_ID}
         compact
         headingLevel={2}
         name="Versive"

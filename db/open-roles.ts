@@ -1,0 +1,163 @@
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+
+import type { Database } from "./connection";
+import { companyPartition, sameCompany } from "./deck";
+import type { EmploymentType } from "./opening-input";
+import { jobBoards, jobPostings, profiles } from "./schema";
+
+/**
+ * Open roles, read for the UI: one Company Profile's own postings, with its Siblings', and the
+ * counts the Deck and Watchlist badge from. See docs/adr/0029 for the tables this reads and
+ * CONTEXT.md for "Open role". The write side is `db/openings.ts`; this is the read side,
+ * `db/events.ts`'s `readEventsForProfile` is to `persistEvents`.
+ */
+
+/** One Open role, as the Roles tab shows it. */
+export type OpenRole = {
+  readonly title: string;
+  readonly location: string | null;
+  readonly employmentType: EmploymentType;
+  readonly isInternship: boolean;
+  readonly url: string;
+  readonly postedAt: Date | null;
+};
+
+/** A Sibling of the requested Company Profile, for both queries below. One alias, reused: the
+ * two queries never run inside the same statement, so there is nothing for it to collide with. */
+const sibling = alias(profiles, "role_sibling");
+
+/**
+ * The open postings (`closed_at is null`) for one Company Profile and its Siblings, newest
+ * `posted_at` first and nulls last — a board that states no date is not the oldest posting, it
+ * is one whose date is unknown, so it belongs at the end rather than at the start.
+ *
+ * Siblings are read through `sameCompany`/`companyPartition` (`db/deck.ts`), the collapse the
+ * Deck and the Watchlist already read every other surface through, rather than `name_key`: a
+ * row with no `company_id` is a company of one and is not pulled in with every other unassigned
+ * row. A posting may sit on a Sibling's own `profile_id` rather than the requested Profile's —
+ * the `(provider, external_id)` index is global, and a posting belongs to whichever Sibling
+ * checked its board last (docs/adr/0029) — so reading only `profileId`'s own rows would miss it.
+ *
+ * `profiles` is joined in, filtered to the one requested row, rather than resolved to a company
+ * key first: `sameCompany` is written against the literal `profiles` table, and joining it in is
+ * what lets this reuse that expression rather than re-deriving it. An id that is not a Company
+ * Profile's matches no row here, so this answers `[]` for one exactly as it does for a Profile
+ * with no open postings; the route tells the two apart itself.
+ */
+export async function readOpenRoles(
+  db: Database,
+  profileId: string,
+): Promise<OpenRole[]> {
+  return db
+    .select({
+      title: jobPostings.title,
+      location: jobPostings.location,
+      employmentType: jobPostings.employmentType,
+      isInternship: jobPostings.isInternship,
+      url: jobPostings.url,
+      postedAt: jobPostings.postedAt,
+    })
+    .from(profiles)
+    .innerJoin(sibling, sameCompany(sibling))
+    .innerJoin(jobPostings, eq(jobPostings.profileId, sibling.id))
+    .where(and(eq(profiles.id, profileId), isNull(jobPostings.closedAt)))
+    .orderBy(
+      sql`${jobPostings.postedAt} desc nulls last`,
+      sql`${jobPostings.id} asc`,
+    );
+}
+
+/**
+ * Whether the Company Profile `profileId` names, or any Sibling of it, has a `job_boards` row —
+ * what tells the Roles tab's two empty states apart: a board that lists nothing open, from a
+ * site that links no board at all. Reuses the same join `readOpenRoles` does, rather than
+ * `profiles.board_sought_at`, which only ever says a site was read and never that a board was
+ * found; see docs/adr/0029.
+ */
+export async function readHasJobBoard(
+  db: Database,
+  profileId: string,
+): Promise<boolean> {
+  const [found] = await db
+    .select({ one: sql`1` })
+    .from(profiles)
+    .innerJoin(sibling, sameCompany(sibling))
+    .innerJoin(jobBoards, eq(jobBoards.profileId, sibling.id))
+    .where(eq(profiles.id, profileId))
+    .limit(1);
+
+  return found !== undefined;
+}
+
+/** How a company's Open roles summarise, for the Deck's and the Watchlist's "Hiring" badge and
+ * the Watchlist's two filters. */
+export type HiringSummary = {
+  readonly open: number;
+  readonly internships: number;
+  readonly bayArea: number;
+};
+
+/** What a Company Profile with no open postings carries — every requested id gets an entry, so
+ * callers never need this as a fallback, but it is here for the one that would rather not say
+ * so twice. */
+export const EMPTY_HIRING_SUMMARY: HiringSummary = {
+  open: 0,
+  internships: 0,
+  bayArea: 0,
+};
+
+/** A second Sibling alias, apart from `sibling` above: `readHiringSummary` runs its own join in
+ * the same statement a caller might run `readOpenRoles` or `readHasJobBoard` in, inside one
+ * `Promise.all`, and two aliases of `profiles` in the same query would collide. */
+const hiringSibling = alias(profiles, "hiring_sibling");
+
+/**
+ * Every one of `profileIds`' open-role counts, in one query — not one per Profile, which is
+ * what makes this safe for `readDeckPage` and the Watchlist to call for a whole page at once.
+ * `open` and `internships` count a company's open postings and its open internships; `bayArea`
+ * counts how many of `open` the board itself said were in the Bay Area, read from
+ * `job_postings.is_bay_area` rather than re-derived from `location` — that derivation is
+ * ingest's, done once, per docs/adr/0029.
+ *
+ * Every id in `profileIds` gets an entry, including one open to no roles: `sameCompany` always
+ * answers for a Profile (a company of one, if nothing else), so the left join below always
+ * matches at least the row itself, and `count` of a column with nothing to count is `0`, not a
+ * missing row.
+ */
+export async function readHiringSummary(
+  db: Database,
+  profileIds: readonly string[],
+): Promise<Map<string, HiringSummary>> {
+  if (profileIds.length === 0) {
+    return new Map();
+  }
+
+  const rows = await db
+    .select({
+      profileId: profiles.id,
+      open: sql<number>`count(${jobPostings.id}) filter (where ${jobPostings.closedAt} is null)`.mapWith(
+        Number,
+      ),
+      internships:
+        sql<number>`count(${jobPostings.id}) filter (where ${jobPostings.closedAt} is null and ${jobPostings.isInternship})`.mapWith(
+          Number,
+        ),
+      bayArea:
+        sql<number>`count(${jobPostings.id}) filter (where ${jobPostings.closedAt} is null and ${jobPostings.isBayArea})`.mapWith(
+          Number,
+        ),
+    })
+    .from(profiles)
+    .leftJoin(hiringSibling, sameCompany(hiringSibling))
+    .leftJoin(jobPostings, eq(jobPostings.profileId, hiringSibling.id))
+    .where(inArray(profiles.id, [...profileIds]))
+    .groupBy(profiles.id);
+
+  return new Map(
+    rows.map((row) => [
+      row.profileId,
+      { open: row.open, internships: row.internships, bayArea: row.bayArea },
+    ]),
+  );
+}

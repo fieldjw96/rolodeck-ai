@@ -1,13 +1,15 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
+import { EMPLOYMENT_TYPE_LABELS } from "../../db/employment-type-labels";
 import { NOT_STATED_STAGE } from "../../db/not-stated-stage";
 import type { CompanyLinks, Founder } from "../../db/profile-input";
 import { sourceLabels } from "./source-labels";
 import { SECTOR_LABELS } from "../../db/sector-labels";
 import { STAGE_LABELS } from "../../db/stage-labels";
 import { formatEventTime } from "./event-time";
+import { formatRelativeDate } from "./relative-date";
 import styles from "./profile-card.module.css";
 
 /**
@@ -60,7 +62,46 @@ export type EventsTabState =
   | { status: "error" }
   | { status: "ready"; items: readonly EventsTabEvent[] };
 
+/** One Open role for the Roles tab, as `GET /api/profiles/:id/roles` sends it. */
+export type RolesTabRole = {
+  title: string;
+  location: string | null;
+  employmentType: string;
+  isInternship: boolean;
+  url: string;
+  /** An ISO instant, or null where the board stated no date. */
+  postedAt: string | null;
+};
+
+/**
+ * The Roles tab's state. Unlike `NewsTabState` and `EventsTabState`, the card fetches this
+ * itself rather than being handed it: the Deck never "opens" a card the way the Watchlist's
+ * Dialog does, so there is no caller in common for the two to share a fetch with, and fetching
+ * on the Roles tab's own first selection is cheaper than fetching for every card dealt or
+ * listed, most of which are never opened to it. See the Ticket's own note on this.
+ */
+export type RolesTabState =
+  | { status: "loading" }
+  | { status: "error" }
+  | {
+      status: "ready";
+      items: readonly RolesTabRole[];
+      /** Whether the Company Profile or a Sibling has a `job_boards` row at all, which is what
+       * tells the tab's two empty states apart. */
+      hasBoard: boolean;
+    };
+
+/** This company's open-role counts, for the "Hiring" badge. The Deck and the Watchlist already
+ * read this off `GET /api/profiles`, so the card is handed it rather than fetching it itself —
+ * unlike the Roles tab's own detail, which is not part of that payload. */
+export type HiringBadgeData = {
+  open: number;
+  internships: number;
+};
+
 type ProfileCardProps = {
+  /** The Company Profile's id: what the Roles tab fetches by. */
+  id: string;
   name: string;
   sector: string;
   stage: string;
@@ -96,6 +137,9 @@ type ProfileCardProps = {
   /** An Events tab after Contact (and after News, where both are passed), present exactly
    * when this is passed. */
   events?: EventsTabState;
+  /** This company's open-role counts, for the "Hiring" badge on both the compact and the full
+   * card. Absent where a caller has none to pass, and then no badge is shown. */
+  hiring?: HiringBadgeData;
 };
 
 /**
@@ -103,9 +147,10 @@ type ProfileCardProps = {
  * Ticket asks for a Watchlist "consistent with the Deck's card", and this is that consistency
  * expressed as a single component rather than as two stylesheets that happen to agree.
  *
- * A presentation component: it renders what it is handed and fetches nothing. The only state
- * it holds is which tab is open, and a caller that wants every Profile to open on Company
- * gives each Profile its own `key`.
+ * Mostly a presentation component — it renders what it is handed, and the only state it holds
+ * besides the Roles tab is which tab is open, a caller that wants every Profile to open on
+ * Company giving each Profile its own `key`. The one exception is the Roles tab, which the
+ * full card fetches itself, by `id`, the first time it is selected: see `RolesTabState`.
  */
 export function ProfileCard(props: ProfileCardProps) {
   return props.compact === true ? (
@@ -123,12 +168,15 @@ function CompactCard({
   description,
   location,
   headingLevel,
+  hiring,
 }: ProfileCardProps) {
   const Heading = headingLevel === 1 ? "h1" : "h2";
 
   return (
     <article className={`${styles.card} ${styles.compact}`}>
       <Heading className={styles.name}>{name}</Heading>
+
+      {hiring === undefined ? null : <HiringBadge hiring={hiring} />}
 
       {description === undefined ? null : (
         <p className={styles.description}>{description}</p>
@@ -193,9 +241,9 @@ function sourcePageLabel(url: string): string {
   return entry === undefined ? "View source page" : `View on ${entry[1]}`;
 }
 
-type Tab = "company" | "team" | "contact" | "news" | "events";
+type Tab = "company" | "team" | "roles" | "contact" | "news" | "events";
 
-const TAB_LABELS: Record<Tab, string> = {
+const TAB_LABELS: Record<Exclude<Tab, "roles">, string> = {
   company: "Company",
   team: "Team",
   contact: "Contact",
@@ -203,7 +251,44 @@ const TAB_LABELS: Record<Tab, string> = {
   events: "Events",
 };
 
+/** The open card's own fetch, unlike News and Events: see `RolesTabState`. */
+async function fetchRoles(
+  profileId: string,
+): Promise<{ items: RolesTabRole[]; hasBoard: boolean }> {
+  const url = `/api/profiles/${profileId}/roles`;
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`GET ${url} failed with ${response.status}`);
+  }
+
+  const body = (await response.json()) as {
+    roles: {
+      title: string;
+      location: string | null;
+      employment_type: string;
+      is_internship: boolean;
+      url: string;
+      posted_at: string | null;
+    }[];
+    has_board: boolean;
+  };
+
+  return {
+    items: body.roles.map((role) => ({
+      title: role.title,
+      location: role.location,
+      employmentType: role.employment_type,
+      isInternship: role.is_internship,
+      url: role.url,
+      postedAt: role.posted_at,
+    })),
+    hasBoard: body.has_board,
+  };
+}
+
 function FullCard({
+  id,
   name,
   sector,
   stage,
@@ -216,23 +301,62 @@ function FullCard({
   headingLevel,
   news,
   events,
+  hiring,
 }: ProfileCardProps) {
   const Heading = headingLevel === 1 ? "h1" : "h2";
   const stated = founders ?? [];
   // A Profile with no founders has no Team tab at all, rather than one that opens on nothing.
-  // News and Events follow Contact, each present exactly when its prop is passed, per the
-  // Ticket: the Deck passes neither, so its card is unaffected.
+  // Roles always has one, after Team, per the Ticket: there is always something to say about a
+  // company's open roles, even if it is "no job board found". News and Events follow Contact,
+  // each present exactly when its prop is passed: the Deck passes neither, so its card is
+  // otherwise unaffected.
   const tabs: Tab[] = [
     "company",
     ...(stated.length > 0 ? (["team"] as const) : []),
+    "roles",
     "contact",
     ...(news === undefined ? [] : (["news"] as const)),
     ...(events === undefined ? [] : (["events"] as const)),
   ];
   const [selected, setSelected] = useState<Tab>("company");
-  const id = useId();
-  const tabId = (tab: Tab) => `${id}-tab-${tab}`;
-  const panelId = (tab: Tab) => `${id}-panel-${tab}`;
+  const reactId = useId();
+  const tabId = (tab: Tab) => `${reactId}-tab-${tab}`;
+  const panelId = (tab: Tab) => `${reactId}-panel-${tab}`;
+
+  const [rolesState, setRolesState] = useState<RolesTabState>({
+    status: "loading",
+  });
+  const rolesRequested = useRef(false);
+
+  // Fetched once, the first time the Roles tab is selected, rather than on mount: the Deck
+  // never "opens" a card the way the Watchlist's Dialog does, so most dealt cards would spend
+  // a request on a tab nobody looks at. `profileCardId` is a dependency so a different
+  // Profile's card — a fresh mount, since every caller keys by id — starts its own fetch.
+  useEffect(() => {
+    if (selected !== "roles" || rolesRequested.current) {
+      return;
+    }
+
+    rolesRequested.current = true;
+    let current = true;
+
+    fetchRoles(id)
+      .then(({ items, hasBoard }) => {
+        if (current) {
+          setRolesState({ status: "ready", items, hasBoard });
+        }
+      })
+      .catch((error: unknown) => {
+        console.error(error);
+        if (current) {
+          setRolesState({ status: "error" });
+        }
+      });
+
+    return () => {
+      current = false;
+    };
+  }, [selected, id]);
 
   // The WAI-ARIA tabs pattern: one stop in the tab order, the arrow keys (and Home and End)
   // moving between tabs, and selection following focus. `preventDefault` is also what tells
@@ -268,6 +392,7 @@ function FullCard({
         {description === undefined ? null : (
           <p className={styles.tagline}>{firstSentence(description)}</p>
         )}
+        {hiring === undefined ? null : <HiringBadge hiring={hiring} />}
       </header>
 
       {stated.length === 0 ? null : (
@@ -299,7 +424,7 @@ function FullCard({
             onClick={() => setSelected(tab)}
             onKeyDown={onTabKeyDown}
           >
-            {TAB_LABELS[tab]}
+            {tab === "roles" ? rolesTabLabel(rolesState) : TAB_LABELS[tab]}
           </button>
         ))}
       </div>
@@ -324,6 +449,8 @@ function FullCard({
             />
           ) : tab === "team" ? (
             <TeamPanel founders={stated} />
+          ) : tab === "roles" ? (
+            <RolesPanel state={rolesState} />
           ) : tab === "contact" ? (
             <ContactPanel website={website} links={links} founders={stated} />
           ) : tab === "news" ? (
@@ -436,6 +563,98 @@ function TeamPanel({ founders }: { founders: readonly Founder[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * "Hiring · N roles", with "· M internships" appended once there is at least one, or null where
+ * there are no open roles at all — which is what tells `HiringBadge` and `CompactCard` not to
+ * show one. Exact wording per the Ticket, so a card from the Deck and one from the Watchlist
+ * never say this two different ways.
+ */
+export function hiringBadgeText(hiring: HiringBadgeData): string | null {
+  if (hiring.open <= 0) {
+    return null;
+  }
+
+  const roles = `Hiring · ${hiring.open} roles`;
+
+  return hiring.internships > 0
+    ? `${roles} · ${hiring.internships} internships`
+    : roles;
+}
+
+function HiringBadge({ hiring }: { hiring: HiringBadgeData }) {
+  const text = hiringBadgeText(hiring);
+
+  return text === null ? null : <p className={styles.hiringBadge}>{text}</p>;
+}
+
+/** "Roles" while the count is not known yet, "Roles (N)" once it is. */
+function rolesTabLabel(state: RolesTabState): string {
+  return state.status === "ready" ? `Roles (${state.items.length})` : "Roles";
+}
+
+export const LOADING_ROLES_TAB_MESSAGE = "Loading Roles…";
+export const ROLES_TAB_ERROR_MESSAGE = "Couldn't load Roles.";
+export const NO_OPEN_ROLES_MESSAGE =
+  "No open roles found on this company's job board";
+export const NO_JOB_BOARD_MESSAGE = "No job board found";
+
+/**
+ * The Roles tab: this company's open postings, in the order `readOpenRoles` hands them back —
+ * newest `postedAt` first. Two empty states rather than one, per the Ticket: a board that lists
+ * nothing open reads differently from a company whose site links no board at all, which is what
+ * `hasBoard` is for.
+ */
+function RolesPanel({ state }: { state: RolesTabState }) {
+  if (state.status === "loading") {
+    return <p className={styles.absent}>{LOADING_ROLES_TAB_MESSAGE}</p>;
+  }
+
+  if (state.status === "error") {
+    return (
+      <p role="alert" className={styles.absent}>
+        {ROLES_TAB_ERROR_MESSAGE}
+      </p>
+    );
+  }
+
+  if (state.items.length === 0) {
+    return (
+      <p className={styles.absent}>
+        {state.hasBoard ? NO_OPEN_ROLES_MESSAGE : NO_JOB_BOARD_MESSAGE}
+      </p>
+    );
+  }
+
+  return (
+    <ol className={styles.tabItems} aria-label="Roles">
+      {state.items.map((role) => (
+        <li key={role.url} className={styles.tabItem}>
+          <a
+            className={styles.headline}
+            href={role.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {role.title}
+          </a>
+          <p className={styles.tabItemMeta}>
+            {role.location === null ? null : <span>{role.location}</span>}
+            <span>{labelOf(role.employmentType, EMPLOYMENT_TYPE_LABELS)}</span>
+            {role.isInternship ? (
+              <span className={styles.chip}>Internship</span>
+            ) : null}
+          </p>
+          {role.postedAt === null ? null : (
+            <p className={styles.tabItemMeta}>
+              Posted {formatRelativeDate(role.postedAt)}
+            </p>
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }
 

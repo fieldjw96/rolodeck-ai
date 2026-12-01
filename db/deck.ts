@@ -17,6 +17,11 @@ import { z } from "zod";
 import { citiesInArea } from "../lib/location/bay-area";
 import type { Database } from "./connection";
 import {
+  EMPTY_HIRING_SUMMARY,
+  readHiringSummary,
+  type HiringSummary,
+} from "./open-roles";
+import {
   STATED_STAGE_VALUES,
   type CompanyLinks,
   type Founder,
@@ -299,7 +304,28 @@ export type DeckProfile = Omit<
 > & {
   /** Every Source that found this company, sorted. See `siblingSources`. */
   readonly sources: string[];
+  /** This company's open-role counts, read by `readHiringSummary` for the whole page in one
+   * query. See docs/adr/0029. */
+  readonly hiring: HiringSummary;
 };
+
+/** Every `profile`, each carrying its own entry of `hiring` — one query for the whole list,
+ * never one per Profile, which is what keeps `readDeckPage` and `readKeptProfiles` free of an
+ * N+1. */
+async function withHiring<T extends { id: string }>(
+  db: Database,
+  rows: readonly T[],
+): Promise<(T & { hiring: HiringSummary })[]> {
+  const hiring = await readHiringSummary(
+    db,
+    rows.map((row) => row.id),
+  );
+
+  return rows.map((row) => ({
+    ...row,
+    hiring: hiring.get(row.id) ?? EMPTY_HIRING_SUMMARY,
+  }));
+}
 
 export type DeckPage = {
   profiles: DeckProfile[];
@@ -521,8 +547,15 @@ export async function readDeckPage(
   const page = rows.slice(0, limit);
   const last = page.at(-1);
 
+  // One query for the whole page's `hiring`, after it is cut to `limit`: the extra row kept
+  // only to answer "is there a next page?" never needs its own count.
+  const withHiringCounts = await withHiring(
+    db,
+    page.map((row) => row.profile),
+  );
+
   return {
-    profiles: page.map((row) => row.profile),
+    profiles: withHiringCounts,
     nextCursor:
       rows.length > limit && last !== undefined
         ? encodeCursor({
@@ -582,7 +615,7 @@ export async function readKeptProfiles(
   db: Database,
   userId: string,
 ): Promise<DeckProfile[]> {
-  return db
+  const rows = await db
     .select(deckColumns(db))
     .from(profiles)
     .innerJoin(
@@ -593,6 +626,10 @@ export async function readKeptProfiles(
       and(eq(swipes.decision, "keep"), isNewestDecisionForCompany(db, userId)),
     )
     .orderBy(desc(swipes.decidedAt), desc(profiles.id));
+
+  // One query for every Kept company's `hiring`, for the same reason `readDeckPage` takes it
+  // after cutting to `limit`: the Watchlist is unpaged, so this is the whole list, once.
+  return withHiring(db, rows);
 }
 
 export type SwipeRecord = {

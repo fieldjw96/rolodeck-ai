@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import type { CompanyLinks, Founder } from "../../../db/profile-input";
@@ -8,6 +9,7 @@ import {
   ProfileCard,
   type EventsTabEvent,
   type EventsTabState,
+  type HiringBadgeData,
   type NewsTabArticle,
   type NewsTabState,
 } from "../../../lib/ui/profile-card";
@@ -26,6 +28,7 @@ type KeptProfile = {
   founders?: Founder[] | null;
   links?: CompanyLinks | null;
   sources?: string[];
+  hiring: HiringBadgeData;
 };
 
 type ProfilesPage = {
@@ -158,9 +161,41 @@ async function recordPass(id: string): Promise<void> {
  * open card's Pass button sends the same `POST /api/profiles/:id/pass` the Deck does, which
  * `recordSwipe` (`db/deck.ts`) treats as the newer decision overwriting the old one.
  */
+/** The two filter toggles' own query keys, each "1" when on and absent when off — present
+ * in `searchParams` so a reload keeps the reader's choice. */
+const HIRING_FILTER_PARAM = "hiring";
+const INTERNSHIPS_FILTER_PARAM = "internships";
+
+export const EMPTY_FILTERED_WATCHLIST_MESSAGE =
+  "No Kept Profiles match these filters.";
+const EMPTY_FILTERED_WATCHLIST_DETAIL =
+  "Turn off a filter above to see the rest of your Watchlist.";
+
 export function Watchlist() {
   const [state, setState] = useState<WatchlistState>({ status: "loading" });
   const [openId, setOpenId] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const hiringOnly = searchParams.get(HIRING_FILTER_PARAM) === "1";
+  const internshipsOnly = searchParams.get(INTERNSHIPS_FILTER_PARAM) === "1";
+
+  /** Flips one of the two filters on or off, reflected in the URL's query so a reload keeps
+   * it: both are written to, and read from, the same `searchParams` this render saw. */
+  function setFilter(param: string, on: boolean) {
+    const next = new URLSearchParams(searchParams.toString());
+
+    if (on) {
+      next.set(param, "1");
+    } else {
+      next.delete(param);
+    }
+
+    const query = next.toString();
+    router.replace(query.length === 0 ? pathname : `${pathname}?${query}`, {
+      scroll: false,
+    });
+  }
   // The row button that opened the card, which the Dialog returns focus to on close.
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   // Keyed by Profile id rather than held as one Watchlist-wide value, so a Pass that lands
@@ -247,7 +282,14 @@ export function Watchlist() {
     );
   }
 
-  const count = state.profiles.length;
+  // Client-side, since the Watchlist already holds every Kept Profile unpaged: a round trip
+  // for a filter toggle would be slower than the filter itself.
+  const filtered = state.profiles.filter(
+    (profile) =>
+      (!hiringOnly || profile.hiring.open > 0) &&
+      (!internshipsOnly || profile.hiring.internships > 0),
+  );
+  const count = filtered.length;
   const open = state.profiles.find((profile) => profile.id === openId);
 
   async function pass(profile: KeptProfile) {
@@ -300,17 +342,47 @@ export function Watchlist() {
         <p className={styles.count}>
           {count} Kept {count === 1 ? "Profile" : "Profiles"}
         </p>
+        <div className={styles.filters}>
+          <label className={styles.filterToggle}>
+            <input
+              type="checkbox"
+              checked={hiringOnly}
+              onChange={(event) =>
+                setFilter(HIRING_FILTER_PARAM, event.target.checked)
+              }
+            />
+            Hiring now
+          </label>
+          <label className={styles.filterToggle}>
+            <input
+              type="checkbox"
+              checked={internshipsOnly}
+              onChange={(event) =>
+                setFilter(INTERNSHIPS_FILTER_PARAM, event.target.checked)
+              }
+            />
+            Internships
+          </label>
+        </div>
       </div>
-      <ul className={styles.grid}>
-        {state.profiles.map((profile) => (
+      {filtered.length === 0 ? (
+        <StateNotice
+          title={EMPTY_FILTERED_WATCHLIST_MESSAGE}
+          body={EMPTY_FILTERED_WATCHLIST_DETAIL}
+        />
+      ) : (
+        <ul className={styles.grid}>
+          {filtered.map((profile) => (
           <li key={profile.id} className={styles.row}>
             <ProfileCard
+              id={profile.id}
               compact
               headingLevel={2}
               name={profile.name}
               sector={profile.sector}
               stage={profile.stage}
               location={profile.location}
+              hiring={profile.hiring}
             />
             {/* The row's way in: a button stretched over the compact card, so the card keeps
                 showing exactly what it did and the control is a real one. */}
@@ -338,8 +410,9 @@ export function Watchlist() {
               <span className={styles.openLabel}>Open {profile.name}</span>
             </button>
           </li>
-        ))}
-      </ul>
+          ))}
+        </ul>
+      )}
       {open === undefined ? null : (
         <Dialog
           label={open.name}
@@ -425,6 +498,7 @@ function OpenCard({
   return (
     <>
       <ProfileCard
+        id={profile.id}
         headingLevel={2}
         name={profile.name}
         description={profile.description}
@@ -435,6 +509,7 @@ function OpenCard({
         founders={profile.founders}
         links={profile.links}
         sources={profile.sources}
+        hiring={profile.hiring}
         news={newsState}
         events={eventsState}
       />
