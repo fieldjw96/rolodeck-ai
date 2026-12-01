@@ -467,7 +467,7 @@ export async function readDeckPage(
   const dealable = db
     .select({
       // Only what ranking and paging need. The card itself, with its Sibling fill, is read
-      // below for the page alone: `deckColumns` runs eight correlated subqueries a row, and
+      // below for the page alone: `deckColumns` runs nine correlated subqueries a row, and
       // selected here they ran for every undecided Profile in the Catalogue before the page
       // was cut, so dealing grew with the square of the Catalogue. `company_id` is not selected
       // either: the window partitions by it directly, and no caller needs it.

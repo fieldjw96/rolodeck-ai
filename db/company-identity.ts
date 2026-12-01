@@ -112,6 +112,17 @@ export async function assignCompanyIds(
     for (const group of groups) {
       let companyId = incumbentCompanyId(group, heldById);
 
+      // A group that already agrees is left alone without a statement of any kind. That is what
+      // makes a second run free rather than merely harmless: ingest calls this after every
+      // write, and a Catalogue of two thousand companies would otherwise cost two thousand
+      // no-op updates a batch.
+      if (
+        companyId !== null &&
+        group.every((id) => heldById.get(id) === companyId)
+      ) {
+        continue;
+      }
+
       if (companyId === null) {
         const [row] = await tx
           .insert(companies)
