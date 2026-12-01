@@ -150,18 +150,63 @@ to write unless the answer is `rolodeck_ingest`.
 
 Events come from named Sources, each tested offline against a capture in `db/fixtures/`.
 `techmeme-events` reads Techmeme's own iCalendar feed, which lists conferences and so states no
-attendance. The rest are Luma calendars, where the Diary's Attendance comes from: one parser,
+attendance. Four are Luma calendars, where most of the Diary's Attendance comes from: one parser,
 `parseLumaCalendar` in `lib/ingest/luma-calendar.ts`, reads the schema.org JSON-LD every Luma
 calendar publishes, and the calendars read are the entries in `LUMA_CALENDARS`: `luma-bond-ai-sf`,
 `luma-ai-events-sf`, `luma-silicon-valley-ai-hub` and `luma-frontier-tower-sf`. Each is its own
-Source slug, so one calendar going stale cannot hide behind another; that module's header says why
-each is read and states the rule for adding another. An Event's hosting organisations are its
-stated Attendance, and nothing else is: a company named only in an Event's prose is not an
-attendee.
+Source slug, so one calendar going stale cannot hide behind another. **The rule for adding a
+fifth is `docs/adr/0030`**, which is its home: a named Bay Area calendar whose Events state an
+`organizer` that is a company. An Event's hosting organisations are its stated Attendance, and
+nothing else is: a company named only in an Event's prose is not an attendee.
+
+`cerebral-valley-sf` is the one Source that rule does not cover, and `docs/adr/0030` is also the
+amendment that admits it. Cerebral Valley publishes a curated, cross-host list of the next ~30
+hours of Bay Area AI events as the same JSON-LD `ItemList` shape — so
+`lib/ingest/json-ld-events.ts` holds what the two readings share, and
+`parseCerebralValleyEvents` in `lib/ingest/cerebral-valley.ts` holds what is this Source's own.
+Two things are: the list states its times in UTC rather than in the Event's own offset, so they
+are converted to `BAY_AREA_TIME_ZONE` before the day and the clock are read; and only Bay Area
+Events are kept, judged on the `addressLocality` the list states, with an online Event kept as
+`ONLINE_EVENT_LOCATION`.
+
+The list names no organizer, so Attendance for it is read from each Event's own luma.com page —
+`parseLumaEventHosts` in `lib/ingest/luma-event-hosts.ts`, at most `CV_HOST_PAGES_PER_RUN` pages
+a run, one request a second, and **no request to any host but `cerebralvalley.ai` and
+`luma.com`**: Eventbrite's and Meetup's terms prohibit automated access, so those Events are
+written with no Attendance and their URLs are never fetched. A luma.com host becomes an attendee
+only when its website host matches a Company Profile's, or when neither states a website and the
+names agree; a name that matches while the websites disagree is counted as
+`host_website_mismatch`, not linked. The run prints `host_pages_read`, `attendances_stated` and
+`host_website_mismatch` under that Source's own summary.
 
 `persistEvents` in `db/events.ts` is the one write path into `events` and `event_attendances`,
 idempotent on `(source, external_id)`, and it matches each attendee to Company Profiles
 on `name_key`.
+
+The robots positions for the two sites the events Sources read beyond Techmeme, re-checked with
+`curl` on 2026-11-30 and recorded in each module's own header:
+
+- **`cerebralvalley.ai/robots.txt`** — the `User-agent: *` group allows `/` and disallows
+  `/auth/`, `/api/`, `/profile/create`, `/events/~/`, `/showcase/~/`, `/*.json$`, and URLs
+  carrying any of a list of query parameters. `/events/san-francisco` is none of them, and it is
+  the one path this Source requests. **`cerebralvalley.ai/terms` is a 404**: the site publishes
+  no terms of use beyond that file.
+- **`luma.com/robots.txt`** — unchanged from what `lib/ingest/luma-calendar.ts` already records.
+  The only group is `User-agent: Googlebot`, disallowing `/social-share`, `/in/`, `/company/`
+  and `/session-*`. There is no `User-agent: *` group, so nothing is disallowed to this
+  project's client, and both a calendar page and an Event's own `/<slug>` page would be allowed
+  even under Googlebot's rules.
+
+The events fixtures refresh the same way the company ones do:
+
+```
+curl https://cerebralvalley.ai/events/san-francisco -o db/fixtures/cerebral-valley-sf.html
+curl https://luma.com/<slug> -o db/fixtures/luma-event-<slug>.html
+```
+
+with a `.meta.json` beside each recording `sourceUrl` and `capturedAt`. Do not hand-write one: a
+parser tested against invented markup proves nothing about the real page, and this Source in
+particular depends on the real list naming Events on hosts it must never request.
 
 `npm run ingest:events` fetches every Source live and writes through
 `ROLODECK_INGEST_DATABASE_URL`, like the Profile Sources. Run those first: an attendee only links

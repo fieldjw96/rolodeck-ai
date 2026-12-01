@@ -97,17 +97,32 @@ export function normaliseWebsiteHost(
     return null;
   }
 
-  // A bare `akkar.com` is what a person types; `URL` needs a scheme to read it as a host.
-  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(text)
-    ? text
-    : `https://${text}`;
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(text)?.[1]?.toLowerCase();
 
-  let host: string;
+  // A scheme that is not the web is not a website. `mailto:hello@acme.com` names a company's
+  // domain and still is not a statement of where the company lives, and reading one as though
+  // it were would make an Attendance out of an email address.
+  if (scheme !== undefined && scheme !== "http" && scheme !== "https") {
+    return null;
+  }
+
+  // A bare `akkar.com` is what a person types; `URL` needs a scheme to read it as a host.
+  const candidate = scheme === undefined ? `https://${text}` : text;
+
+  let url: URL;
   try {
-    host = new URL(candidate).hostname.toLowerCase();
+    url = new URL(candidate);
   } catch {
     return null;
   }
+
+  // `hello@acme.com` parses as a username and a host once a scheme is bolted on. A website URL
+  // has no userinfo, so anything that does is something else typed into the box.
+  if (url.username.length > 0 || url.password.length > 0) {
+    return null;
+  }
+
+  const host = url.hostname.toLowerCase();
 
   if (host.length === 0) {
     return null;

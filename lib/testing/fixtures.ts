@@ -179,7 +179,10 @@ export async function readTeamPageFixture(
   return { slug, html: text, capture };
 }
 
-/** One captured events Source document: Techmeme's iCalendar feed, a Luma calendar page. */
+/**
+ * One captured events Source document: Techmeme's iCalendar feed, a Luma calendar page,
+ * Cerebral Valley's curated city list, or one luma.com Event page read for its hosts.
+ */
 export async function readEventSourceFixture(
   slug: string,
   extension: "ics" | "html",
