@@ -131,7 +131,16 @@ jobs:
           report_file="$RUNNER_TEMP/runtime-errors-report.md"
           body="$RUNNER_TEMP/runtime-errors-alarm.md"
 
-          printf '%s\n\nRun: %s\n' "$(cat "$report_file")" "$run_url" > "$body"
+          # This step only runs when `aggregate` reported has_errors=true, which it only sets
+          # after writing this file, so it is always present here; checked anyway, the same way
+          # production-smoke.yml's own report step does, rather than letting a missing file
+          # turn into an empty issue body.
+          if [ -s "$report_file" ]; then
+            content=$(cat "$report_file")
+          else
+            content="aggregate reported errors but wrote no report file; see the run log."
+          fi
+          printf '%s\n\nRun: %s\n' "$content" "$run_url" > "$body"
 
           existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
                        --json number,title \
