@@ -16,12 +16,21 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["machine learning", "ai-ml"],
   ["neurotechnology", "ai-ml"],
   ["frontier ai", "ai-ml"],
+  ["generative ai", "ai-ml"], // 437 YC page-visits, Nov 2026
+  ["ai", "ai-ml"], // 216 YC page-visits, Nov 2026
+  ["aiops", "ai-ml"], // 159 YC page-visits, Nov 2026
+  ["reinforcement learning", "ai-ml"], // 135 YC page-visits, Nov 2026
+  ["deep learning", "ai-ml"], // 93 YC page-visits, Nov 2026
+  ["computer vision", "ai-ml"], // 41 YC page-visits, Nov 2026
+  ["swarm ai", "ai-ml"], // 13 YC page-visits, Nov 2026
 
   // developer-tools
   ["developer tools", "developer-tools"],
   ["dev tools", "developer-tools"],
   ["open source", "developer-tools"],
   ["no-code software", "developer-tools"],
+  ["api", "developer-tools"], // 23 YC page-visits, Nov 2026
+  ["devops", "developer-tools"], // 16 YC page-visits, Nov 2026
 
   // data-infrastructure
   ["data infrastructure", "data-infrastructure"],
@@ -29,6 +38,9 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["data & analytics", "data-infrastructure"],
   ["infrastructure", "data-infrastructure"],
   ["data", "data-infrastructure"],
+  ["analytics", "data-infrastructure"], // 110 YC page-visits, Nov 2026
+  ["cloud computing", "data-infrastructure"], // 32 YC page-visits, Nov 2026
+  ["data engineering", "data-infrastructure"], // 12 YC page-visits, Nov 2026
 
   // saas-enterprise
   ["saas", "saas-enterprise"],
@@ -39,20 +51,39 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["marketing", "saas-enterprise"],
   ["enterprise", "saas-enterprise"],
   ["ads", "saas-enterprise"],
+  ["sales", "saas-enterprise"], // 81 YC page-visits, Nov 2026
+  ["customer success", "saas-enterprise"], // 36 YC page-visits, Nov 2026
+  ["robotic process automation", "saas-enterprise"], // 24 YC page-visits, Nov 2026
+  ["advertising", "saas-enterprise"], // 17 YC page-visits, Nov 2026
 
   // fintech
   ["fintech", "fintech"],
   ["banking as a service", "fintech"],
+  ["finance", "fintech"], // 51 YC page-visits, Nov 2026
+  ["payments", "fintech"], // 25 YC page-visits, Nov 2026
+  ["insurance", "fintech"], // 20 YC page-visits, Nov 2026
 
   // health-bio
   ["health tech", "health-bio"],
   ["healthcare", "health-bio"],
   ["healthcare & bio", "health-bio"],
   ["health", "health-bio"],
+  ["consumer health services", "health-bio"], // 149 YC page-visits, Nov 2026
+  ["ai-powered drug discovery", "health-bio"], // 93 YC page-visits, Nov 2026
+  ["biotech", "health-bio"], // 65 YC page-visits, Nov 2026
+  ["mental health tech", "health-bio"], // 59 YC page-visits, Nov 2026
+  ["medical devices", "health-bio"], // 35 YC page-visits, Nov 2026
+  ["synthetic biology", "health-bio"], // 25 YC page-visits, Nov 2026
+  ["digital health", "health-bio"], // 24 YC page-visits, Nov 2026
+  ["gene therapy", "health-bio"], // 19 YC page-visits, Nov 2026
+  ["anti-aging", "health-bio"], // 14 YC page-visits, Nov 2026
 
   // security
   ["security & compliance", "security"],
   ["security", "security"],
+  ["devsecops", "security"], // 32 YC page-visits, Nov 2026
+  ["cybersecurity", "security"], // 20 YC page-visits, Nov 2026
+  ["privacy", "security"], // 13 YC page-visits, Nov 2026
 
   // hardware-robotics
   ["robotics", "hardware-robotics"],
@@ -60,10 +91,24 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["aerospace", "hardware-robotics"],
   ["augmented reality", "hardware-robotics"],
   ["mobility", "hardware-robotics"],
+  ["hardware", "hardware-robotics"], // 219 YC page-visits, Nov 2026
+  ["space exploration", "hardware-robotics"], // 39 YC page-visits, Nov 2026
+  ["autonomous trucking", "hardware-robotics"], // 21 YC page-visits, Nov 2026
+  ["food service robots & machines", "hardware-robotics"], // 18 YC page-visits, Nov 2026
+  ["airplanes", "hardware-robotics"], // 16 YC page-visits, Nov 2026
+  ["autonomous delivery", "hardware-robotics"], // 13 YC page-visits, Nov 2026
+  ["iot", "hardware-robotics"], // 12 YC page-visits, Nov 2026
+  ["drones", "hardware-robotics"], // 11 YC page-visits, Nov 2026
+  ["satellites", "hardware-robotics"], // 10 YC page-visits, Nov 2026
 
   // climate-energy
   ["climate technology", "climate-energy"],
   ["climate", "climate-energy"],
+  ["energy storage", "climate-energy"], // 40 YC page-visits, Nov 2026
+  ["energy", "climate-energy"], // 32 YC page-visits, Nov 2026
+  ["hydrogen energy", "climate-energy"], // 30 YC page-visits, Nov 2026
+  ["solar power", "climate-energy"], // 28 YC page-visits, Nov 2026
+  ["carbon capture and removal", "climate-energy"], // 12 YC page-visits, Nov 2026
 
   // consumer-marketplace
   ["marketplace", "consumer-marketplace"],
@@ -72,6 +117,14 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["e-commerce", "consumer-marketplace"],
   ["retailing", "consumer-marketplace"],
   ["consumer", "consumer-marketplace"],
+  ["gaming", "consumer-marketplace"], // 73 YC page-visits, Nov 2026
+  ["grocery", "consumer-marketplace"], // 33 YC page-visits, Nov 2026
+  ["social", "consumer-marketplace"], // 23 YC page-visits, Nov 2026
+  ["travel", "consumer-marketplace"], // 19 YC page-visits, Nov 2026
+  ["beauty", "consumer-marketplace"], // 14 YC page-visits, Nov 2026
+  ["delivery", "consumer-marketplace"], // 13 YC page-visits, Nov 2026
+  ["entertainment", "consumer-marketplace"], // 13 YC page-visits, Nov 2026
+  ["music", "consumer-marketplace"], // 13 YC page-visits, Nov 2026
 
   // vertical-saas
   ["hr technology", "vertical-saas"],
@@ -80,13 +133,25 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["education", "vertical-saas"],
   ["hr", "vertical-saas"],
   ["legal", "vertical-saas"],
+  ["ai-enhanced learning", "vertical-saas"], // 71 YC page-visits, Nov 2026
+  ["construction", "vertical-saas"], // 61 YC page-visits, Nov 2026
+  ["govtech", "vertical-saas"], // 59 YC page-visits, Nov 2026
+  ["real estate", "vertical-saas"], // 43 YC page-visits, Nov 2026
+  ["recruiting", "vertical-saas"], // 19 YC page-visits, Nov 2026
+  ["elearning", "vertical-saas"], // 15 YC page-visits, Nov 2026
+  ["human resources", "vertical-saas"], // 15 YC page-visits, Nov 2026
+  ["warehouse management tech", "vertical-saas"], // 17 YC page-visits, Nov 2026
+  ["proptech", "vertical-saas"], // 14 YC page-visits, Nov 2026
+  ["restaurant tech", "vertical-saas"], // 11 YC page-visits, Nov 2026
 
   // other, stated explicitly rather than left to the fallback below
   ["nonprofit", "other"],
 
   // deep tech and crypto are deliberately not mapped: none of the twelve Sectors fits them, so
-  // they fall through to other. `mobile` is deliberately not mapped either: it names a
-  // platform, not an industry, so it also falls through to other.
+  // they fall through to other. `mobile`, `b2b` and `hard tech` are deliberately not mapped
+  // either: they name a platform or a business model, not an industry, so they also fall
+  // through — `sectorFromTags` below is what lets a later, real tag win instead. `crypto / web3`
+  // and `defi` are crypto, for the same reason `crypto` itself is left unmapped.
 ]);
 
 /**
@@ -130,12 +195,67 @@ export function sectorFromRawText(raw: string): Sector {
  * tally what fell through without any module-level mutable state. `mapped` covers both a raw
  * label the table maps onto a real Sector and one it maps onto `other` on purpose
  * (`nonprofit`); `fellThrough` is a label the table does not cover at all; `absent` is a Source
- * that stated no sector, which only `sectorForAbsentTag` (`yc-company-page.ts`) produces today.
+ * that stated no sector, which only `sectorFromTags` produces today.
  */
 export type SectorRecordOutcome =
   | { readonly kind: "mapped" }
   | { readonly kind: "fellThrough"; readonly raw: string }
   | { readonly kind: "absent" };
+
+/**
+ * Chooses a Sector from a Source's own ordered tags, rather than trusting the first one: Y
+ * Combinator's own most common first tag is `B2B`, a business model rather than an industry, so
+ * reading `tags[0]` alone misses a later tag such as `Fintech` that the table does map. Walks
+ * every tag, trimmed and in order, in four steps:
+ *
+ * 1. Drop blank tags. Nothing left: `other`, outcome `absent` — the Source stated no sector.
+ * 2. The first tag `mapSector` maps onto a real Sector wins: `other` is never this step's
+ *    answer, because a tag that lands on `other` has not told us an industry.
+ * 3. Otherwise, the first tag the table maps onto `other` on purpose (today only `nonprofit`)
+ *    settles it: `other`, same as step 2, just naming nothing to grow the table from.
+ * 4. Otherwise every tag fell through. `other`, outcome `fellThrough`, naming the first tag —
+ *    the one a reader would expect this company's industry to come from — logged once with
+ *    every tag alongside it, rather than once per tag the way `sectorFromRawText` logs.
+ *
+ * Pure apart from that one log line: unlike `sectorFromRawText`, called once per Source value,
+ * this is called once per company, so it logs for itself rather than delegating to that.
+ */
+export function sectorFromTags(tags: readonly string[]): {
+  sector: Sector;
+  outcome: SectorRecordOutcome;
+} {
+  const trimmedTags = tags
+    .map((tag) => tag.trim())
+    .filter((tag) => tag.length > 0);
+
+  if (trimmedTags.length === 0) {
+    return { sector: "other", outcome: { kind: "absent" } };
+  }
+
+  for (const tag of trimmedTags) {
+    const { sector } = mapSector(tag);
+    if (sector !== "other") {
+      return { sector, outcome: { kind: "mapped" } };
+    }
+  }
+
+  for (const tag of trimmedTags) {
+    const { sector, fellThrough } = mapSector(tag);
+    if (sector === "other" && !fellThrough) {
+      return { sector: "other", outcome: { kind: "mapped" } };
+    }
+  }
+
+  const raw = trimmedTags[0]!;
+  logLine({
+    level: "info",
+    event: "sector_mapped_to_other",
+    raw,
+    tags: trimmedTags,
+  });
+
+  return { sector: "other", outcome: { kind: "fellThrough", raw } };
+}
 
 /**
  * One company Source's run, apart from the mapping itself: the raw labels that fell through to
