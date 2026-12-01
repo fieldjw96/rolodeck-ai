@@ -35,7 +35,8 @@
     "measure:profile-duplicates": "tsx scripts/measure-profile-duplicates.ts",
     "report:coverage": "tsx scripts/report-coverage.ts",
     "report:duplicates": "tsx scripts/report-duplicates.ts",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "runtime-errors:aggregate": "tsx scripts/aggregate-runtime-errors.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.5",
