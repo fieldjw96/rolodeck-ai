@@ -1,0 +1,7 @@
+{
+  "source": "sector_mapped_to_other log lines, Ingest - Y Combinator runs 41289861951..46383903495",
+  "from": "2026-11-01",
+  "to": "2026-11-30",
+  "minCount": 10,
+  "excludes": "labels the table already mapped at a8e6d9a"
+}

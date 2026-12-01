@@ -164,6 +164,27 @@ export async function readNewsSearchFixture(
   return { slug, body: JSON.parse(text) as unknown, capture };
 }
 
+export type JobBoardFixture = {
+  readonly slug: string;
+  /** The response body, parsed as JSON and nothing more: `parseJobBoard` validates it. */
+  readonly body: unknown;
+  readonly capture: Capture;
+};
+
+/**
+ * One captured job board response, as its provider's own API served it:
+ * `db/fixtures/job-board-<provider>-<board>.json`. See docs/adr/0029 and docs/ingest.md's
+ * "Open roles" for each endpoint and how to capture another.
+ */
+export async function readJobBoardFixture(
+  provider: string,
+  board: string,
+): Promise<JobBoardFixture> {
+  const slug = `job-board-${provider}-${board}`;
+  const { text, capture } = await readFixture(slug, "json");
+  return { slug, body: JSON.parse(text) as unknown, capture };
+}
+
 export type TeamPageFixture = {
   readonly slug: string;
   readonly html: string;

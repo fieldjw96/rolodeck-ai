@@ -106,13 +106,17 @@ tables it writes, and nowhere else.
 migration `0008_ingest_role`. See `docs/adr/0013` for why it exists and how it is scoped.
 
 **What it may do:** select, insert and update `profiles`, `news_items`, `news_articles`,
-`news_profile_coverage`, `news_profile_site_recovery`, `events` and `event_attendances`,
-bypassing RLS on those seven tables; and delete from `event_attendances`, which `persistEvents`
-replaces on every run. It may not update `news_profile_coverage` or
-`news_profile_site_recovery` at all, nor an article's `url` or `searched_for_profile_id`, nor
-any row's `id`.
+`news_profile_coverage`, `news_profile_site_recovery`, `events`, `event_attendances`,
+`job_boards` and `job_postings`, bypassing RLS on those nine tables; and delete from
+`event_attendances`, which `persistEvents` replaces on every run. It may not update
+`news_profile_coverage` or `news_profile_site_recovery` at all, nor an article's `url` or
+`searched_for_profile_id`, nor a job board's `profile_id`, nor a posting's `provider`,
+`external_id` or `first_seen_at`, nor any row's `id`. See `docs/adr/0029` for the two Open roles
+tables, which widened the list without widening the rights: an Open role is closed by setting
+`closed_at`, so the role still holds no `DELETE` anywhere but `event_attendances`.
 
-**What it may not:** read or write `swipes`, `user_profiles`, or anything in the `auth` schema;
+**What it may not:** delete or truncate an Open role; read or write `swipes`, `user_profiles`, or
+anything in the `auth` schema;
 execute any function at all — `ingest.kept_profile_ids` was the one, and `docs/adr/0022` dropped
 it with the `ingest` schema; change a row's `id`; delete or truncate a Company
 Profile, an Event or News; create roles or databases; or become any other role.
@@ -225,8 +229,12 @@ weekly, Monday mornings UTC: company Sources change slowly, and those are sites
 and `ingest-news.yml` run daily, since the Diary and News go stale by definition.
 `ingest-ycombinator.yml` runs daily too, though YC changes no faster than the other company
 Sources: each run fetches one bounded window of its sitemap, and the window only advances a day
-at a time. All four are
-GitHub-hosted runners calling one shared workflow, `ingest-run.yml`, which runs the same `npm
+at a time. `ingest-openings.yml` runs daily at 09:50 UTC, last of the Sources, because a posting
+is open until it is not and a student's question is about today; see "Open roles" below. Not
+later than that: the freshness check below runs at 16:10 UTC and has to be at least six hours
+after the day's last Source. Every one
+of them is a
+GitHub-hosted runner calling one shared workflow, `ingest-run.yml`, which runs the same `npm
 run <script>` documented above and authenticates with the `ROLODECK_INGEST_DATABASE_URL` Actions
 secret from "Ingest's credential", never `SUPABASE_SECRET_KEY`. Each workflow's own
 `concurrency` group serialises its runs, so a slow weekly run cannot overlap the next.
@@ -247,14 +255,17 @@ each script's own console output. For each company Source, that output also name
 Sector labels that fell through to `other`, with counts, and how many Profiles stated no sector
 at all — the evidence for growing `lib/ingest/sector.ts`'s own lookup table, read from the
 summary rather than a fixture. A run that writes zero rows is a failure everywhere except
-`ingest-news.yml`: every company-yielding Source and `ingest-events.yml` already exit non-zero
+`ingest-news.yml` and `ingest-openings.yml`: every company-yielding Source and `ingest-events.yml` already exit non-zero
 on an empty run (a rotted selector returns nothing and exits clean, which reads as "nothing new
 today" at every layer above it unless the entry point itself refuses to call that success), but
 News's own `newsRunFailed` (`lib/news/run.ts`) only trips when not one of its feeds could be
 read. Until something is Kept there is nothing to match against, and a two-person startup can go a
 month unreported after that, which is a quiet month and not a stale selector, so
 `ingest-news.yml` does not treat zero articles as a failure. A feed that has changed shape is not
-a quiet month either: it fails to parse, and is named in the job summary. A failed run opens or comments on a GitHub issue titled "Ingest failure: `<source>`", so
+a quiet month either: it fails to parse, and is named in the job summary. `ingest-openings.yml`
+is the same case for the same kind of reason: most companies link no job board at all, and
+`openingsRunFailed` (`lib/ingest/openings-run.ts`) trips only when the run asked for boards and
+every one of those requests failed. A failed run opens or comments on a GitHub issue titled "Ingest failure: `<source>`", so
 a Source down for a week produces one issue to read rather than seven to ignore.
 
 ## The run that never happened
@@ -362,6 +373,83 @@ one of them failed. No key is needed. See `docs/adr/0010`, `docs/adr/0022`, and 
 which records what reading feeds rather than searching costs in coverage. Adding a feed is one entry in `NEWS_FEEDS`, with
 its `robots.txt` position, and a capture. Like every Source's script, this is on demand and not
 part of `npm test` or CI.
+
+## Open roles
+
+An **Open role** is a posting a company's own job board lists as open. `ingest-openings.yml`
+runs daily at 09:50 UTC, after every Source that could add a company to read a board for, and fills
+`job_boards` and `job_postings`. Nothing renders one yet: the UI is a separate Ticket. See
+`docs/adr/0029`.
+
+```
+ROLODECK_INGEST_DATABASE_URL=... npm run ingest:openings
+```
+
+It takes up to `OPENINGS_PER_RUN` (300) Company Profiles with a website a run, never-checked
+first and then oldest check first, Retired Sources left out. A Profile whose board is already
+known costs one request to that board. One whose board is not known has its own site read
+through `createTeamSiteClient` — the same client the team-page enrichment uses, so `robots.txt`
+is fetched per origin and obeyed, only the company's own site is read, and it is one page a
+second per host: its homepage, and failing that at most one same-site page whose path matches
+`/(careers|jobs|join|join-us|work-with-us)\b/i`.
+
+**A board is found from a link on the company's own page or not at all.** No board name is ever
+built from a company's name, slug or domain: a guessed board that belongs to a namesake answers
+200 with somebody else's postings, which is worse than no answer. `jobBoardFromHtml` in
+`lib/ingest/job-board.ts` recognises five link shapes — `jobs.ashbyhq.com/<board>`,
+`boards.greenhouse.io/<board>`, `job-boards.greenhouse.io/<board>`,
+`boards.greenhouse.io/embed/job_board?for=<board>` and `jobs.lever.co/<board>` — and the first
+in document order wins. A company whose site links no board is recorded in
+`profiles.board_sought_at` and looked at again on a later run.
+
+### The three endpoints
+
+Each is documented, unauthenticated and JSON, read by `lib/ingest/job-board-fetch.ts` at one
+request a second per host with the same `User-Agent` the other Sources send. `robots.txt`
+positions were read by hand on 2026-11-30, as for every other hand-chosen host here:
+
+| Provider   | Endpoint                                                      | Documentation                                              | `robots.txt`                                                              |
+| ---------- | ------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Ashby      | `GET https://api.ashbyhq.com/posting-api/job-board/<board>`   | https://developers.ashbyhq.com/docs/public-job-posting-api | none served (401), which RFC 9309 2.3.1.3 reads as allowing everything    |
+| Greenhouse | `GET https://boards-api.greenhouse.io/v1/boards/<board>/jobs` | https://developers.greenhouse.io/job-board.html            | disallows `/embed/` only; the path read here is `/v1/boards/<board>/jobs` |
+| Lever      | `GET https://api.lever.co/v0/postings/<board>?mode=json`      | https://github.com/lever/postings-api                      | `Allow: /` with `Crawl-delay: 1`, which one request a second obeys        |
+
+`lib/ingest/job-postings.ts` parses each through Zod, offline, and maps it onto one shape:
+Ashby keeps jobs with `isListed: true` and maps `employmentType`; Greenhouse states no
+employment type at all, so every posting of its is `unknown`; Lever's `categories.commitment` is
+free text, matched against the type names and `unknown` where it names none. `is_internship` is
+true when the type is `internship` or the title matches `/\b(intern|internship|co-?op)\b/i` —
+Sentry publishes its summer internship as `FullTime`, which is the case that rule exists for —
+and `is_bay_area` is `isBayArea` from `lib/location/bay-area.ts` on the location text, the same
+function the Deck ranks a Company Profile's own location with.
+
+Fixtures are whole board responses, captured with `curl` from the URL in each one's
+`.meta.json` and committed byte-for-byte, from three boards each company's own site links:
+
+```
+curl https://api.ashbyhq.com/posting-api/job-board/sentry -o db/fixtures/job-board-ashby-sentry.json
+curl https://boards-api.greenhouse.io/v1/boards/netlify/jobs -o db/fixtures/job-board-greenhouse-netlify.json
+curl "https://api.lever.co/v0/postings/wealthfront?mode=json" -o db/fixtures/job-board-lever-wealthfront.json
+```
+
+### What one check writes
+
+`recordBoardCheck` in `db/openings.ts` is the one write path, and does three things in one
+transaction: it upserts every listed posting on `(provider, external_id)`, clearing `closed_at`
+so a role pulled and re-posted is the row it already was; it sets `closed_at` on that Company
+Profile's postings the board no longer lists; and it sets `job_boards.checked_at`. A board
+answering 404 sets `status = 'gone'` and closes all of its postings, and the next run reads that
+company's site again, so a company that changed ATS is found rather than asked for a dead board
+forever.
+
+**A posting is never deleted**, which is why `rolodeck_ingest` gains no `DELETE` on either
+table — see "Ingest's credential" above.
+
+The job summary gives the counts by name: `no_link`, `robots_refused`, `board_gone`,
+`boards_read`, `postings_open`, `postings_closed` and `internships_open`, plus every rejection
+naming the field that stopped it. A run that stores nothing is a success: most companies link no
+board, and a five-person company with nothing open is a legitimate answer. The run exits
+non-zero only when it asked for boards and every one of those requests failed.
 
 ## Measuring profile duplicates
 

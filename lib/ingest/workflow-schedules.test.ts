@@ -146,9 +146,10 @@ describe("this repository's own workflows", () => {
       await readFiles([".github/workflows"], [".yml", ".yaml"]),
     );
 
-    // Four Sources exist as this is written, two having been retired by docs/adr/0025.
-    // Asserting "more than one" rather than "four" is deliberate: the list comes from the
-    // directory, and a fifth must not fail a test here.
+    // Five Sources exist as this is written — four company and Diary Sources, two having been
+    // retired by docs/adr/0025, plus `openings` from docs/adr/0029. Asserting "more than one"
+    // rather than "five" is deliberate: the list comes from the directory, and a sixth must not
+    // fail a test here.
     expect(sources.length).toBeGreaterThan(1);
 
     for (const source of sources) {
@@ -171,6 +172,23 @@ describe("this repository's own workflows", () => {
     expect(paths).not.toContain(".github/workflows/deploy.yml");
     expect(paths).not.toContain(".github/workflows/ingest-freshness.yml");
     expect(paths).not.toContain(INGEST_RUN_WORKFLOW);
+  });
+
+  /**
+   * Open roles is a Source by this module's one definition — a caller of `ingest-run.yml` with a
+   * cron of its own — so the freshness check watches it with no list anywhere to add it to. This
+   * asserts the workflow docs/adr/0029 adds is actually read as one, rather than trusting that
+   * it reads like the others.
+   */
+  it("reads the Open roles workflow as a Source with a daily cron", async () => {
+    const openings = ingestSources(
+      await readFiles([".github/workflows"], [".yml", ".yaml"]),
+    ).find((source) => source.name === "openings");
+
+    expect(openings).toMatchObject({
+      workflowPath: ".github/workflows/ingest-openings.yml",
+    });
+    expect(openings?.crons).toHaveLength(1);
   });
 
   /**

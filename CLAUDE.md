@@ -61,12 +61,17 @@ accounts: what still spends it is `npm run account:provision`, which creates and
 password account the deploy smoke test signs in with. See ADR 0021.
 
 **Ingest connects as `rolodeck_ingest`, and that is the one exception.** The role can select,
-insert and update `profiles`, `news_items`, `events` and `event_attendances`, bypassing RLS on
-those four tables only, and can do nothing else. Its connection string,
+insert and update `profiles`, `news_items`, `events`, `event_attendances`, `job_boards` and
+`job_postings`, bypassing RLS on those tables only, and can do nothing else. It holds no
+`DELETE` anywhere but `event_attendances`: an **Open role** — a posting a company's own job
+board lists as open, stated by the board and never inferred, an internship being one the board
+or its title calls one — is closed by setting `closed_at` rather than deleted, which is why
+reading boards widened the role's tables without widening what it may do to them. Its connection
+string,
 `ROLODECK_INGEST_DATABASE_URL`, is the only database credential permitted in GitHub Actions
 secrets; `DATABASE_URL`, the service role key, and anything else that reaches Postgres or
 Supabase stay off GitHub. Widening that role, or adding a second database credential to
-Actions, needs a new ADR. See ADR 0013.
+Actions, needs a new ADR. See ADR 0013, and ADR 0029 for the two tables it added.
 
 **The deploy workflow's `production` environment is the second, and ADR 0014 is that ADR.**
 It holds `MIGRATION_DATABASE_URL` and `SUPABASE_POOLER_URL`, as environment secrets whose
