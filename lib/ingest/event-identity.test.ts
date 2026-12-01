@@ -378,7 +378,7 @@ describe("a URL that names a website rather than an Event", () => {
 
   it("refuses a page one Source states for two of its own Listings, path or no path", () => {
     // An `.ics` feed stating one index URL with a path on every Event: `namesOneEvent` passes it
-    // and `indexPagesOf` refuses it.
+    // and `nonIdentifyingKeysOf` refuses it.
     const rows = [
       row("a", {
         source: "a-feed",
@@ -403,6 +403,66 @@ describe("a URL that names a website rather than an Event", () => {
     ];
 
     expect(resolveEvents(rows).groups).toEqual([["a"], ["b"], ["c"]]);
+  });
+
+  it("refuses an identifier one Source states for two of its own Listings", () => {
+    // A feed whose JSON-LD `@id` is its own listing page rather than the Event's: the `url`s
+    // differ, so a guard reading only `url` would see nothing wrong and join the whole feed.
+    const rows = [
+      row("a", {
+        source: "a-feed",
+        externalId: "https://example.com/calendar/ai-sf",
+        name: "Sprocket Summit",
+        url: "https://example.com/events/sprocket",
+      }),
+      row("b", {
+        source: "a-feed",
+        externalId: "https://example.com/calendar/ai-sf?page=2",
+        name: "Quiet Co Demo Day",
+        url: "https://example.com/events/quiet-co",
+      }),
+      // And a non-URL identifier it repeats, which the unique index permits because it folds
+      // neither case nor the space around it, where this key folds both.
+      row("c", {
+        source: "b-feed",
+        externalId: "Recurring@example.com",
+        name: "Acme Robotics Launch",
+        url: "https://example.com/events/acme",
+      }),
+      row("d", {
+        source: "b-feed",
+        externalId: "  recurring@example.com  ",
+        name: "Inference Night",
+        url: "https://example.com/events/inference-night",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"], ["c"], ["d"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("keeps an identifier a row states twice itself, as url and as externalId", () => {
+    // One row stating one page in both fields has stated it once, so the repeat test does not
+    // fire and the page still joins the Source that lists it alongside.
+    const rows = [
+      row("a", {
+        source: "luma-bond-ai-sf",
+        externalId: "https://luma.com/skwlv4im",
+        url: "https://luma.com/skwlv4im",
+        name: "Sprocket Summit",
+      }),
+      row("b", {
+        source: "cerebral-valley-sf",
+        externalId: "https://luma.com/skwlv4im/",
+        url: "https://luma.com/skwlv4im?utm_source=cerebralvalley",
+        name: "Quiet Co Demo Day",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
+    expect(resolveEvents(rows).joins).toEqual([
+      { rule: "url", ids: ["a", "b"] },
+    ]);
   });
 
   it("still joins a page two Sources each state once", () => {

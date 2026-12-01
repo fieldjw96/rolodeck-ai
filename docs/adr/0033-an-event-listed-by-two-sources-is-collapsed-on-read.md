@@ -81,11 +81,16 @@ union-find, in this order:
 `db/fixtures/techmeme-events.ics` — and identifies each Event by its iCalendar `UID` instead. Read
 naïvely, rule 1 would have made that whole feed one Event, which is a worse bug than the one this
 ADR fixes. So a canonical URL with no path states nothing about which Event this is, and neither
-does a page some Source states for more than one of its own Listings: `(source, external_id)` is
-unique, so two rows of one Source are two Events by that Source's own account, and a Source
-linking one page from both of them is linking an index. Both tests are on the rules rather than
+does **any rule 1 key some Source states for more than one of its own Listings**:
+`(source, external_id)` is unique, so two rows of one Source are two Events by that Source's own
+account, and a Source stating one key on both of them is stating an index, or a label, rather than
+which Event this is. That second test weighs every key rule 1 joins on and not only the one off
+`url`, because the rule treats them alike: a feed whose `@id` is its own listing page states one
+page as `externalId` while its `url`s differ, and a feed whose `UID` is a constant — or two of
+whose `UID`s differ only in case or surrounding space, which the unique index permits and the key
+folds together — states one identifier for two Events. Both tests are on the rules rather than
 on a list of known Sources, because per CLAUDE.md scraped data is hostile — a feed whose shape
-makes a rule meaningless has to be refused by the rule, not trusted not to arrive. A refused page
+makes a rule meaningless has to be refused by the rule, not trusted not to arrive. A refused key
 costs nothing: its Listings go to rule 2, which is where everything a page does not identify
 already goes.
 

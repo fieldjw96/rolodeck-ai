@@ -118,7 +118,7 @@ export function canonicalEventUrl(value: string): string | null {
  * states nothing about which Event this is. A path is the whole test, because no Event's own page
  * is a site root.
  *
- * It is not the whole defence; see `indexPagesOf`.
+ * It is not the whole defence; see `nonIdentifyingKeysOf`.
  */
 function namesOneEvent(canonical: string | null): canonical is string {
   // A canonical key is `scheme://host` plus a path with no trailing slash, so a site's own front
@@ -361,10 +361,39 @@ function bucketsOf(
 }
 
 /**
- * The canonical pages that cannot name one Event, because some Source states the same one for
- * more than one of its own Listings. `(source, external_id)` is unique, so two rows of one
- * Source are two Events as far as that Source is concerned — and a Source that links one page
- * from both of them is linking an index, not an Event.
+ * The join keys one row states under rule 1: the canonical page its `url` names, the canonical
+ * page a URL-shaped `externalId` names, and — only where that identifier is not a URL at all — the
+ * identifier itself, trimmed and case-folded. A set, so a row that states one page as both its
+ * `url` and its `externalId` states that key once and `nonIdentifyingKeysOf` does not read it as a
+ * repeat.
+ *
+ * The two kinds are prefixed apart so a non-URL identifier is never compared against a page: per
+ * docs/adr/0033 a Techmeme `UID` and a Luma page are different sorts of claim, and a Source
+ * stating `https://luma.com/skwlv4im` as text is still stating that page.
+ */
+function rule1KeysOf(row: EventIdentityRow): string[] {
+  const keys = new Set<string>();
+  const url = canonicalEventUrl(row.url);
+  const external = canonicalEventUrl(row.externalId);
+
+  for (const page of [url, external]) {
+    if (namesOneEvent(page)) {
+      keys.add(`page\u0000${page}`);
+    }
+  }
+
+  if (external === null && row.externalId.trim().length > 0) {
+    keys.add(`id\u0000${row.externalId.trim().toLowerCase()}`);
+  }
+
+  return [...keys].sort();
+}
+
+/**
+ * The rule 1 keys that cannot name one Event, because some Source states the same key for more
+ * than one of its own Listings. `(source, external_id)` is unique, so two rows of one Source are
+ * two Events as far as that Source is concerned — and a Source that states one key on both of them
+ * is stating an index, or a label, rather than which Event this is.
  *
  * The backstop to `namesOneEvent`, which only catches a site's front page. Techmeme's feed states
  * exactly that, but an `.ics` feed stating `https://example.com/events` on every `VEVENT` would
@@ -372,30 +401,36 @@ function bucketsOf(
  * hostile: a Source whose shape makes a rule meaningless has to be refused by the rule rather
  * than trusted not to arrive.
  *
+ * Every key rule 1 joins on is weighed, not just the one off `url`, because rule 1 treats them
+ * alike and so a hostile or malformed Source can break any of them the same way. A feed whose
+ * JSON-LD `@id` is its own listing page on every Event states one page as `externalId` while its
+ * `url`s differ; a feed whose `UID` is a constant, or two of whose `UID`s differ only in case or
+ * surrounding space — which the unique index permits and this key folds together — states one
+ * identifier for two Events. None of those says which Event a row is, and the guard that reads
+ * only `url` would miss all of them.
+ *
  * Read off the rows given, so a reader's filtered Diary and the whole-table report can in
- * principle disagree about whether a page is an index. Both answers are safe: refusing a page
+ * principle disagree about whether a key identifies. Both answers are safe: refusing a key
  * leaves its Listings to rule 2, which is where everything a page does not identify already
  * goes.
  */
-function indexPagesOf(rows: readonly EventIdentityRow[]): ReadonlySet<string> {
+function nonIdentifyingKeysOf(
+  rows: readonly EventIdentityRow[],
+): ReadonlySet<string> {
   const statedBy = new Map<string, Map<string, number>>();
 
   for (const row of rows) {
-    const page = canonicalEventUrl(row.url);
-
-    if (!namesOneEvent(page)) {
-      continue;
+    for (const key of rule1KeysOf(row)) {
+      const sources = statedBy.get(key) ?? new Map<string, number>();
+      sources.set(row.source, (sources.get(row.source) ?? 0) + 1);
+      statedBy.set(key, sources);
     }
-
-    const sources = statedBy.get(page) ?? new Map<string, number>();
-    sources.set(row.source, (sources.get(row.source) ?? 0) + 1);
-    statedBy.set(page, sources);
   }
 
   return new Set(
     [...statedBy.entries()]
       .filter(([, sources]) => [...sources.values()].some((seen) => seen > 1))
-      .map(([page]) => page),
+      .map(([key]) => key),
   );
 }
 
@@ -412,8 +447,9 @@ function indexPagesOf(rows: readonly EventIdentityRow[]): ReadonlySet<string> {
  *    joined — which is how a Luma calendar's `@id` of `https://luma.com/skwlv4im` meets Cerebral
  *    Valley's `url` for the same page. A non-URL `externalId` is a key of its own, compared only
  *    against other non-URL `externalId`s. A URL that names a website rather than an Event is no
- *    key at all: see `namesOneEvent` and `indexPagesOf`, which is what keeps Techmeme's feed —
- *    every `VEVENT` of which links `https://www.techmeme.com/` — from reading as one Event.
+ *    key at all, and neither is any key one Source repeats across its own Listings: see
+ *    `namesOneEvent` and `nonIdentifyingKeysOf`, which is what keeps Techmeme's feed — every
+ *    `VEVENT` of which links `https://www.techmeme.com/` — from reading as one Event.
  * 2. **Otherwise the same start, with a compatible title and the same venue, is the same Event.**
  *    `startKey`, `venueKey` and `titlesAreCompatible` are the whole of it.
  * 3. **Never the start and the venue alone.** Cerebral Valley states "San Francisco, CA" for
@@ -443,27 +479,13 @@ export function resolveEvents(
     }
   };
 
-  const indexPages = indexPagesOf(rows);
+  const nonIdentifying = nonIdentifyingKeysOf(rows);
 
   // Rule 1: the page, because a URL is a Source saying which Event this is, where a title is
   // only a Source saying what it is called.
-  for (const [key, bucket] of bucketsOf(rows, (row) => {
-    const keys = new Set<string>();
-    const url = canonicalEventUrl(row.url);
-    const external = canonicalEventUrl(row.externalId);
-
-    for (const page of [url, external]) {
-      if (namesOneEvent(page) && !indexPages.has(page)) {
-        keys.add(`page\u0000${page}`);
-      }
-    }
-
-    if (external === null && row.externalId.trim().length > 0) {
-      keys.add(`id\u0000${row.externalId.trim().toLowerCase()}`);
-    }
-
-    return [...keys].sort();
-  })) {
+  for (const [key, bucket] of bucketsOf(rows, (row) =>
+    rule1KeysOf(row).filter((candidate) => !nonIdentifying.has(candidate)),
+  )) {
     const rule: EventJoinRule = key.startsWith("page\u0000")
       ? "url"
       : "external-id";
