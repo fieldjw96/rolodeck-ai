@@ -43,6 +43,7 @@ import {
   eventCitiesOf,
 } from "../lib/location/bay-area";
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
+import { ARCHIVED_REASONS, notArchived } from "./archived";
 import type { Database } from "./connection";
 import { companyPartition, deckScore, locationCity } from "./deck";
 import {
@@ -182,6 +183,11 @@ export async function readPersonaDeck(
         // Retired Source and a live one both found is counted under the live Source's row
         // rather than dropping out of the report. See docs/adr/0025.
         fromLiveSource,
+        // And the same for an Archived row, at the same point and for the same reason. The
+        // parity test in `db/coverage.test.ts` is what holds this Deck and `readDeckPage`'s to
+        // the same answer, so an Archived lone company is absent from every cohort here exactly
+        // as it is absent from the Deck. See docs/adr/0031.
+        notArchived,
       ),
     )
     .as("dealable");
@@ -461,10 +467,11 @@ export async function readEventsPerWeek(
  * and the two kinds of likely duplicate — the Siblings the Deck collapses on read, and the
  * companies sharing a website host under different `company_id`s, which nothing collapses.
  *
- * Every count here is of the whole Catalogue, Retired Sources included, and `perSource` still
- * names them. That is the point of the section: retiring a Source stops the Deck dealing its
- * rows and leaves them in the Catalogue, so a report that hid them would stop saying how much of
- * the Catalogue is not dealt. See docs/adr/0025.
+ * Every count here is of the whole Catalogue, Retired Sources and Archived rows included, and
+ * `perSource` still names them. That is the point of the section: retiring a Source or archiving
+ * a company stops the app showing those rows and leaves them in the Catalogue, so a report that
+ * hid them would stop saying how much of the Catalogue is not shown. See docs/adr/0025 and
+ * docs/adr/0031.
  *
  * `siblingGroups` reuses `measureProfileDuplicates`: its `worstOffenders` are the Companies
  * held under more than one Source, which is what a Sibling group is since docs/adr/0028. Only
@@ -497,6 +504,74 @@ export async function readCatalogueHealth(
     .select({ profiles: count() })
     .from(profiles)
     .where(eq(profiles.stage, GROWTH_STAGE));
+
+  /**
+   * Catalogue health's own half of docs/adr/0031: how much of the Catalogue is hidden, and why.
+   * Aggregates and nothing else — a count and a reason slug, which names a decision rather than
+   * a company, exactly as a Source slug does in `perSource`.
+   *
+   * `archived` counts Company Profiles, and `archivedCompanies` counts Companies every one of
+   * whose Profiles is archived, by `companyPartition`. The two differ by design: a company a
+   * live Source also found keeps its record and loses only its retired Source's row, so it
+   * raises the first count and not the second. That difference is the number worth reading, and
+   * it is why these are not one measure.
+   */
+  const perCompanyArchived = db
+    .select({
+      companyKey: companyPartition.as("archived_company_key"),
+      // The reasons the group's rows carry, as an array, so a Company that is archived for both
+      // is counted under each below. Null entries cannot occur: every row in a wholly archived
+      // group states a reason, by the check constraint.
+      reasons: sql<string[]>`array_agg(distinct ${profiles.archivedReason})`.as(
+        "reasons",
+      ),
+    })
+    .from(profiles)
+    .groupBy(companyPartition)
+    .having(sql`bool_and(${profiles.archivedAt} is not null)`)
+    .as("per_company_archived");
+
+  const [archived] = await db
+    .select({ profiles: count() })
+    .from(profiles)
+    .where(isNotNull(profiles.archivedAt));
+
+  const [archivedCompanies] = await db
+    .select({ companies: count() })
+    .from(perCompanyArchived);
+
+  const archivedProfilesPerReason = await db
+    .select({ reason: profiles.archivedReason, profiles: count() })
+    .from(profiles)
+    .where(isNotNull(profiles.archivedAt))
+    .groupBy(profiles.archivedReason);
+
+  const archivedCompaniesPerReason = await db
+    .select({
+      reason: sql<string>`unnest(${perCompanyArchived.reasons})`.as("reason"),
+      companies: count(),
+    })
+    .from(perCompanyArchived)
+    .groupBy(sql`1`);
+
+  /**
+   * Both breakdowns, one row per reason, in `ARCHIVED_REASONS` order and with a zero for a
+   * reason nothing holds: a reason missing from the table reads as a bug in the report, the same
+   * argument `readEventsPerWeek` makes for reporting an empty week.
+   *
+   * A Company archived for both reasons — a retired Sibling and a live one its Source now states
+   * has exited — is counted under each, so `companies` here can sum to more than
+   * `archivedCompanies`. `docs/coverage.md` says so. `profiles` cannot: a row holds one reason.
+   */
+  const archivedPerReason = ARCHIVED_REASONS.map((reason) => ({
+    reason,
+    profiles:
+      archivedProfilesPerReason.find((row) => row.reason === reason)
+        ?.profiles ?? 0,
+    companies:
+      archivedCompaniesPerReason.find((row) => row.reason === reason)
+        ?.companies ?? 0,
+  }));
 
   /**
    * A `website`'s host, read off `profiles.website_host` rather than reduced here: the column is
@@ -563,6 +638,9 @@ export async function readCatalogueHealth(
     duplicateEventGroups: duplicateEvents.groups,
     duplicateEventRows: duplicateEvents.rows,
     growthStage: growth?.profiles ?? 0,
+    archived: archived?.profiles ?? 0,
+    archivedCompanies: archivedCompanies?.companies ?? 0,
+    archivedPerReason,
   };
 }
 

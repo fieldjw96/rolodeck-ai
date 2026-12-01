@@ -16,6 +16,7 @@ import { INGEST_ROLE } from "../lib/ingest/env";
 import { readOnly } from "../lib/ingest/measure-profile-duplicates";
 import { BAY_AREA } from "../lib/location/bay-area";
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
+import type { ArchivedReason } from "./archived";
 import {
   addDays,
   coverageClock,
@@ -89,6 +90,8 @@ type CompanySpec = {
   readonly founders?: Founder[] | null;
   /** Minutes after the fixed epoch below, which is what decides which Sibling is dealt. */
   readonly minute?: number;
+  /** Archived, and why. Null — the default — is a Company Profile the app still shows. */
+  readonly archived?: ArchivedReason | null;
 };
 
 const EPOCH = Date.UTC(2026, 0, 1, 9, 0, 0);
@@ -125,6 +128,8 @@ async function company(spec: CompanySpec): Promise<string> {
       founders: spec.founders ?? null,
       provenance: provenanceFor(spec),
       createdAt: new Date(EPOCH + (spec.minute ?? 0) * 60_000),
+      archivedAt: spec.archived == null ? null : new Date(EPOCH),
+      archivedReason: spec.archived ?? null,
     })
     .returning({ id: profiles.id });
 
@@ -316,12 +321,14 @@ describe("the Deck the report measures", () => {
       await writeUserProfile(scratch.db, JACK, persona.userProfile);
 
       /**
-       * The three shapes docs/adr/0025 turns on, seeded here rather than in the `beforeEach`
-       * above so the two counted assertions below it keep their own numbers: two lone Retired
-       * Source rows, which neither Deck deals, and a Sibling pair whose `show-hn` row would win
-       * the window, which both Decks have to deal under `ycombinator`. Parity is the assertion
-       * that matters — a predicate applied at a different point in one of the two queries shows
-       * up here as a set that does not match.
+       * The shapes docs/adr/0025 and docs/adr/0031 turn on, seeded here rather than in the
+       * `beforeEach` above so the two counted assertions below it keep their own numbers: two
+       * lone Retired Source rows, which neither Deck deals; a Sibling pair whose `show-hn` row
+       * would win the window, which both Decks have to deal under `ycombinator`; an Archived
+       * lone company, which neither Deck deals; and a Sibling pair whose Archived row would have
+       * won the window, which both Decks have to deal under the Sibling that is not archived.
+       * Parity is the assertion that matters — a predicate applied at a different point in one
+       * of the two queries shows up here as a set that does not match.
        */
       const loneShowHn = await company({
         name: "Lone Show HN",
@@ -349,15 +356,46 @@ describe("the Deck the report measures", () => {
         minute: 303,
       });
 
+      const loneArchived = await company({
+        name: "Lone Archived",
+        source: "ycombinator",
+        minute: 304,
+        archived: "source-stated-exit",
+      });
+      const archivedPairLive = await company({
+        name: "Archived Pair",
+        source: "ycombinator",
+        minute: 305,
+      });
+      // Newer than its Sibling and in every persona's Sectors and Stages, so it would win the
+      // window: the Archived clause has to sit before the window in both queries, or this
+      // company drops out of one of the two Decks altogether.
+      const archivedPairHidden = await company({
+        name: "Archived Pair",
+        source: "pear",
+        sector: "ai-ml",
+        stage: "seed",
+        location: "San Francisco, CA",
+        minute: 306,
+        archived: "source-stated-exit",
+      });
+
       const dealt = await wholeDeck(scratch.db, JACK);
       const measured = await readPersonaDeck(scratch.db, persona, CLOCK);
       const measuredIds = measured.map((row) => row.id);
 
       for (const ids of [dealt, measuredIds]) {
         expect(ids).toContain(pairYc);
+        expect(ids).toContain(archivedPairLive);
 
-        for (const retired of [loneShowHn, loneFormD, pairShowHn]) {
-          expect(ids).not.toContain(retired);
+        for (const hidden of [
+          loneShowHn,
+          loneFormD,
+          pairShowHn,
+          loneArchived,
+          archivedPairHidden,
+        ]) {
+          expect(ids).not.toContain(hidden);
         }
       }
 
@@ -865,6 +903,22 @@ describe("Catalogue health", () => {
       website: "https://seven.example",
       minute: 8,
     });
+    // An Archived lone row: the company itself is hidden. See docs/adr/0031.
+    await company({
+      name: "Eight",
+      source: "show-hn",
+      minute: 9,
+      archived: "retired-source",
+    });
+    // And an Archived row of a company a live Source also found, which keeps its record: this
+    // raises `archived` and not `archivedCompanies`.
+    await company({
+      name: "Nine",
+      source: "yc",
+      minute: 10,
+      archived: "source-stated-exit",
+    });
+    await company({ name: "Nine", source: "pear", minute: 11 });
 
     // One Event, three Listings: two Sources stating the same page under different tracking
     // parameters, and a third stating another page for the same title, minute and venue. The
@@ -903,14 +957,17 @@ describe("Catalogue health", () => {
 
   it("counts the Catalogue, its Sources, and every kind of likely duplicate", async () => {
     expect(await readCatalogueHealth(scratch.db)).toEqual({
-      profiles: 8,
-      nameKeys: 6,
+      profiles: 11,
+      nameKeys: 8,
       perSource: [
+        { source: "pear", profiles: 1 },
         { source: "sec-form-d", profiles: 3 },
-        { source: "yc", profiles: 5 },
+        { source: "show-hn", profiles: 1 },
+        { source: "yc", profiles: 6 },
       ],
-      // "Four" and "Seven".
-      siblingGroups: 2,
+      // "Four", "Seven" and "Nine". An Archived row is still counted here: the section says how
+      // much of the Catalogue there is, not how much of it the app shows. See docs/adr/0031.
+      siblingGroups: 3,
       // `shared.example`, under the `name_key`s "two" and "three". `seven.example` is one
       // `name_key` under two Sources, which is a Sibling group and not this.
       sharedWebsiteGroups: 1,
@@ -920,7 +977,43 @@ describe("Catalogue health", () => {
       duplicateEventRows: 2,
       // "Five".
       growthStage: 1,
+      // "Eight" and "Nine", and "Nine"'s live Sibling is not archived.
+      archived: 2,
+      // "Eight" alone: "Nine" keeps its record under the Sibling that is not archived.
+      archivedCompanies: 1,
+      archivedPerReason: [
+        { reason: "retired-source", profiles: 1, companies: 1 },
+        { reason: "source-stated-exit", profiles: 1, companies: 0 },
+      ],
     });
+  });
+
+  it("counts a Company archived for both reasons under each of them", async () => {
+    // One company, two Sources, both rows archived and for different reasons: the Retired
+    // Source's row by the migration, the live Source's row by ingest the next time that Source
+    // stated an exit. One Company, counted under each reason, which is why the per-reason
+    // `companies` can sum to more than `archivedCompanies`. See docs/coverage.md.
+    await company({
+      name: "Both",
+      source: "show-hn",
+      minute: 20,
+      archived: "retired-source",
+    });
+    await company({
+      name: "Both",
+      source: "yc",
+      minute: 21,
+      archived: "source-stated-exit",
+    });
+
+    const health = await readCatalogueHealth(scratch.db);
+
+    expect(health.archived).toBe(4);
+    expect(health.archivedCompanies).toBe(2);
+    expect(health.archivedPerReason).toEqual([
+      { reason: "retired-source", profiles: 2, companies: 2 },
+      { reason: "source-stated-exit", profiles: 2, companies: 1 },
+    ]);
   });
 
   it("counts an empty Catalogue as empty rather than failing", async () => {
@@ -937,6 +1030,12 @@ describe("Catalogue health", () => {
       duplicateEventGroups: 0,
       duplicateEventRows: 0,
       growthStage: 0,
+      archived: 0,
+      archivedCompanies: 0,
+      archivedPerReason: [
+        { reason: "retired-source", profiles: 0, companies: 0 },
+        { reason: "source-stated-exit", profiles: 0, companies: 0 },
+      ],
     });
   });
 });

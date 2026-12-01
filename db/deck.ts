@@ -15,6 +15,7 @@ import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import { citiesInArea } from "../lib/location/bay-area";
+import { notArchived } from "./archived";
 import type { Database } from "./connection";
 import {
   EMPTY_HIRING_SUMMARY,
@@ -301,6 +302,11 @@ export type DeckProfile = Omit<
   | "companyId"
   | "foundersSoughtAt"
   | "boardSoughtAt"
+  // A card never carries its archived marker, because a card is never an Archived row: every
+  // read path that produces one applies `notArchived` first. There is nothing for the browser
+  // to be told and nothing for it to decide. See docs/adr/0031.
+  | "archivedAt"
+  | "archivedReason"
 > & {
   /** Every Source that found this company, sorted. See `siblingSources`. */
   readonly sources: string[];
@@ -514,6 +520,11 @@ export async function readDeckPage(
         // retired row ranked first. The same rule docs/adr/0024 gives for a Sibling a Sector
         // exclusion removes. See docs/adr/0025.
         fromLiveSource,
+        // Here for exactly that reason, and so in exactly that place: a company whose Archived
+        // Sibling would have won the window is dealt under the Sibling that is not archived,
+        // rather than vanishing with it. A company whose every Sibling is archived has no row
+        // left here at all, which is what hiding it means. See docs/adr/0031.
+        notArchived,
         undecidedBy(db, userId),
       ),
     )
@@ -599,13 +610,36 @@ export const isNewestDecisionForCompany = (db: Database, userId: string) =>
   );
 
 /**
+ * Which Company Profile stands for a Kept company, among the Siblings that are not Archived:
+ * the row the Keep was recorded against where that row is one of them, and otherwise the newest
+ * Sibling that is, the higher `id` breaking a tie. 1 for the winner, counting up through the
+ * rest, so a caller filters on `= 1` outside the window the way `readDeckPage` does.
+ *
+ * Shared by the Watchlist and the News page because it is the one rule that could go wrong in
+ * two ways. It is the whole of how docs/adr/0031 keeps a reader's judgement: a Keep recorded
+ * against a row that has since been Archived is not lost, it is shown under the live Sibling of
+ * the same company — "the company keeps its record and loses only the retired attribution". A
+ * company whose every Sibling is archived has no row to rank, so it leaves both pages, and the
+ * swipe stays in the table against the row the reader actually swiped.
+ *
+ * Preferring the swiped row is what makes this change nothing for a company with no Archived
+ * Sibling at all, which is almost all of them: that row always wins its own partition.
+ */
+export const keptSiblingRank = (keptProfileId: AnyPgColumn | SQL) =>
+  sql<number>`row_number() over (partition by ${companyPartition} order by (${profiles.id} = ${keptProfileId}) desc, ${profiles.createdAt} desc, ${profiles.id} desc)`;
+
+/**
  * Every company the reader currently Keeps, newest decision first, and one entry each however
- * many Sources found it: the Company Profile the Keep that counts was recorded against. There is
- * no Source clause here on purpose — a company Kept from a Retired Source stays on the Watchlist,
- * because retiring a Source takes it out of the Deck and not out of the Catalogue
- * (docs/adr/0025). Unlike
+ * many Sources found it. There is no Source clause here on purpose — a company Kept from a
+ * Retired Source stays on the Watchlist, because retiring a Source takes it out of the Deck and
+ * not out of the Catalogue (docs/adr/0025). Unlike
  * `readDeckPage` this is not paginated: the Watchlist is meant to show everything in one place,
  * and per the Ticket paging it is out of scope.
+ *
+ * What it shows is an Archived row's one difference from a Retired Source's: `keptSiblingRank`
+ * above re-points the Keep at a Sibling that is not archived, so a Kept company that still has
+ * a live Sibling stays on the Watchlist under that row, and a Kept lone Archived row leaves it.
+ * Nothing is deleted either way. See docs/adr/0031, which amends docs/adr/0025 on this point.
  *
  * The Company Profiles are Catalogue and shared; the Keeps are not. So the reader is written
  * into the join on `swipes.user_id` and into the clause above, and nowhere else, which is the
@@ -615,8 +649,13 @@ export async function readKeptProfiles(
   db: Database,
   userId: string,
 ): Promise<DeckProfile[]> {
-  const rows = await db
-    .select(deckColumns(db))
+  /** The Keep that counts for each company the reader Keeps, and the row it was recorded on. */
+  const keep = db
+    .select({
+      profileId: swipes.profileId,
+      decidedAt: swipes.decidedAt,
+      companyKey: companyPartition.as("company_key"),
+    })
     .from(profiles)
     .innerJoin(
       swipes,
@@ -625,7 +664,26 @@ export async function readKeptProfiles(
     .where(
       and(eq(swipes.decision, "keep"), isNewestDecisionForCompany(db, userId)),
     )
-    .orderBy(desc(swipes.decidedAt), desc(profiles.id));
+    .as("current_keep");
+
+  /** Which of that company's un-Archived Siblings the Watchlist shows it under. */
+  const shown = db
+    .select({
+      id: profiles.id,
+      decidedAt: keep.decidedAt,
+      rank: keptSiblingRank(keep.profileId).as("shown_rank"),
+    })
+    .from(profiles)
+    .innerJoin(keep, eq(keep.companyKey, companyPartition))
+    .where(notArchived)
+    .as("shown");
+
+  const rows = await db
+    .select(deckColumns(db))
+    .from(shown)
+    .innerJoin(profiles, eq(profiles.id, shown.id))
+    .where(sql`${shown.rank} = 1`)
+    .orderBy(desc(shown.decidedAt), desc(profiles.id));
 
   // One query for every Kept company's `hiring`, for the same reason `readDeckPage` takes it
   // after cutting to `limit`: the Watchlist is unpaged, so this is the whole list, once.
