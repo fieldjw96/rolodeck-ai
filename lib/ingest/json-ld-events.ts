@@ -46,6 +46,7 @@ export const placeSchema = z.looseObject({
     .nullish(),
 });
 
+/** A `Place` as the two parsers read it, for the helpers below to take. */
 export type Place = z.infer<typeof placeSchema>;
 
 /** One Source's whole read of a page: the Events that parsed, and why the rest did not. */
@@ -62,8 +63,12 @@ export function trimmedText(
   return text === undefined || text.length === 0 ? undefined : text;
 }
 
-/** A batch that read no Events at all, carrying the one rejection that says why. */
-export function rejectedBatch(
+/**
+ * A batch that read no Events at all, carrying the one rejection that says why. Not exported:
+ * every way of failing to find a list is in this module, and a Source's own rejections name
+ * that Source's own fields.
+ */
+function rejectedBatch(
   field: string,
   reason: string,
   raw: unknown,
