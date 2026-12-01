@@ -16,6 +16,8 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["machine learning", "ai-ml"],
   ["neurotechnology", "ai-ml"],
   ["frontier ai", "ai-ml"],
+  ["ai applications", "ai-ml"],
+  ["ai infrastructure", "ai-ml"],
 
   // developer-tools
   ["developer tools", "developer-tools"],
@@ -39,6 +41,7 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["marketing", "saas-enterprise"],
   ["enterprise", "saas-enterprise"],
   ["ads", "saas-enterprise"],
+  ["b2b", "saas-enterprise"],
 
   // fintech
   ["fintech", "fintech"],
@@ -49,6 +52,7 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["healthcare", "health-bio"],
   ["healthcare & bio", "health-bio"],
   ["health", "health-bio"],
+  ["biotech", "health-bio"],
 
   // security
   ["security & compliance", "security"],
@@ -83,10 +87,15 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
 
   // other, stated explicitly rather than left to the fallback below
   ["nonprofit", "other"],
+  // Pear VC states this as a real tag (Ticket #401), and none of the other eleven Sectors fits
+  // it, so it joins `nonprofit` as a deliberate `other` rather than an unmapped gap. South Park
+  // Commons's own "Deep Tech" companies land on `other` the same way they always have — this
+  // only stops them from showing up as unmapped evidence in its weekly summary.
+  ["deep tech", "other"],
 
-  // deep tech and crypto are deliberately not mapped: none of the twelve Sectors fits them, so
-  // they fall through to other. `mobile` is deliberately not mapped either: it names a
-  // platform, not an industry, so it also falls through to other.
+  // crypto is deliberately not mapped: none of the twelve Sectors fits it, so it falls through
+  // to other. `mobile` is deliberately not mapped either: it names a platform, not an
+  // industry, so it also falls through to other.
 ]);
 
 /**
