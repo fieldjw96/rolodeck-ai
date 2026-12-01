@@ -265,8 +265,8 @@ describe("sector, read from every tag rather than tags[0] alone", () => {
     return result;
   };
 
-  it("walks past a first tag that is a business model to a later tag the table maps", () => {
-    const result = sectorOf(["B2B", "Fintech"]);
+  it("walks past a first tag that is a stage descriptor to a later tag the table maps", () => {
+    const result = sectorOf(["Hard Tech", "Fintech"]);
 
     expect(result.profile.input.sector).toBe("fintech");
     expect(result.sectorOutcome).toEqual({ kind: "mapped" });
@@ -278,12 +278,12 @@ describe("sector, read from every tag rather than tags[0] alone", () => {
   it("falls through on the first tag, naming it, when no tag maps", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-    const result = sectorOf(["B2B", "Hard Tech"]);
+    const result = sectorOf(["Crypto", "Hard Tech"]);
 
     expect(result.profile.input.sector).toBe("other");
     expect(result.sectorOutcome).toEqual({
       kind: "fellThrough",
-      raw: "B2B",
+      raw: "Crypto",
     });
 
     expect(logSpy).toHaveBeenCalledTimes(1);
@@ -293,8 +293,8 @@ describe("sector, read from every tag rather than tags[0] alone", () => {
       tags: string[];
     };
     expect(line.event).toBe("sector_mapped_to_other");
-    expect(line.raw).toBe("B2B");
-    expect(line.tags).toEqual(["B2B", "Hard Tech"]);
+    expect(line.raw).toBe("Crypto");
+    expect(line.tags).toEqual(["Crypto", "Hard Tech"]);
   });
 
   it("reads past a tag the table maps to other on purpose, to a later real tag", () => {
@@ -305,7 +305,7 @@ describe("sector, read from every tag rather than tags[0] alone", () => {
   });
 
   it("lands on other, outcome mapped, when every tag is the table's deliberate other", () => {
-    const result = sectorOf(["Nonprofit", "B2B"]);
+    const result = sectorOf(["Nonprofit", "Deep Tech"]);
 
     expect(result.profile.input.sector).toBe("other");
     expect(result.sectorOutcome).toEqual({ kind: "mapped" });

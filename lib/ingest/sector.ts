@@ -16,6 +16,8 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["machine learning", "ai-ml"],
   ["neurotechnology", "ai-ml"],
   ["frontier ai", "ai-ml"],
+  ["ai applications", "ai-ml"],
+  ["ai infrastructure", "ai-ml"],
   ["generative ai", "ai-ml"], // 437 YC page-visits, Nov 2026
   ["ai", "ai-ml"], // 216 YC page-visits, Nov 2026
   ["aiops", "ai-ml"], // 159 YC page-visits, Nov 2026
@@ -51,6 +53,7 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["marketing", "saas-enterprise"],
   ["enterprise", "saas-enterprise"],
   ["ads", "saas-enterprise"],
+  ["b2b", "saas-enterprise"],
   ["sales", "saas-enterprise"], // 81 YC page-visits, Nov 2026
   ["customer success", "saas-enterprise"], // 36 YC page-visits, Nov 2026
   ["robotic process automation", "saas-enterprise"], // 24 YC page-visits, Nov 2026
@@ -146,6 +149,11 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
 
   // other, stated explicitly rather than left to the fallback below
   ["nonprofit", "other"],
+  // Pear VC states this as a real tag (Ticket #401), and none of the other eleven Sectors fits
+  // it, so it joins `nonprofit` as a deliberate `other` rather than an unmapped gap. South Park
+  // Commons's own "Deep Tech" companies land on `other` the same way they always have — this
+  // only stops them from showing up as unmapped evidence in its weekly summary.
+  ["deep tech", "other"],
 
   // a16z speedrun's own industries (lib/ingest/speedrun.ts), every one of the 42 the list
   // fixture's own `options.industries` states that is not already covered above. Several read
@@ -183,12 +191,15 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["travel / hospitality", "consumer-marketplace"],
 
   // deep tech and crypto are deliberately not mapped: none of the twelve Sectors fits them, so
-  // they fall through to other. `mobile`, `b2b` and `hard tech` are deliberately not mapped
-  // either: they name a platform or a business model, not an industry, so they also fall
-  // through — `sectorFromTags` below is what lets a later, real tag win instead. `crypto / web3`
-  // and `defi` are crypto, for the same reason `crypto` itself is left unmapped. speedrun's own
+  // they fall through to other. `mobile` and `hard tech` are deliberately not mapped either:
+  // they name a platform or a stage descriptor, not an industry, so they also fall through —
+  // `sectorFromTags` below is what lets a later, real tag win instead. `crypto / web3` and
+  // `defi` are crypto, for the same reason `crypto` itself is left unmapped. speedrun's own
   // "B2B", "B2C" and "Blockchain / Crypto" are the same three judgements again, under speedrun's
-  // own spelling, and are left unmapped for the same reasons.
+  // own spelling, and are left unmapped for the same reasons. `b2b` above (not speedrun's own
+  // "B2B") is mapped to a real Sector rather than left unmapped the way `mobile` and `hard tech`
+  // are, because Pear VC states it as a company's only tag (Ticket #401), where falling through
+  // would lose the one sector signal Pear gives.
 ]);
 
 /**
@@ -240,16 +251,17 @@ export type SectorRecordOutcome =
   | { readonly kind: "absent" };
 
 /**
- * Chooses a Sector from a Source's own ordered tags, rather than trusting the first one: Y
- * Combinator's own most common first tag is `B2B`, a business model rather than an industry, so
- * reading `tags[0]` alone misses a later tag such as `Fintech` that the table does map. Walks
- * every tag, trimmed and in order, in four steps:
+ * Chooses a Sector from a Source's own ordered tags, rather than trusting the first one: a
+ * Source's own first tag can be a stage descriptor rather than an industry, such as `Hard
+ * Tech`, so reading `tags[0]` alone misses a later tag such as `Fintech` that the table does
+ * map. Walks every tag, trimmed and in order, in four steps:
  *
  * 1. Drop blank tags. Nothing left: `other`, outcome `absent` — the Source stated no sector.
  * 2. The first tag `mapSector` maps onto a real Sector wins: `other` is never this step's
  *    answer, because a tag that lands on `other` has not told us an industry.
- * 3. Otherwise, the first tag the table maps onto `other` on purpose (today only `nonprofit`)
- *    settles it: `other`, same as step 2, just naming nothing to grow the table from.
+ * 3. Otherwise, the first tag the table maps onto `other` on purpose (today `nonprofit` and
+ *    `deep tech`) settles it: `other`, same as step 2, just naming nothing to grow the table
+ *    from.
  * 4. Otherwise every tag fell through. `other`, outcome `fellThrough`, naming the first tag —
  *    the one a reader would expect this company's industry to come from — logged once with
  *    every tag alongside it, rather than once per tag the way `sectorFromRawText` logs.

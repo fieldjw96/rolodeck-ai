@@ -40,6 +40,10 @@ describe("sectorFromRawText", () => {
     ["Health", "health-bio"],
     ["Ads", "saas-enterprise"],
     ["Mobility", "hardware-robotics"],
+    ["AI Applications", "ai-ml"],
+    ["AI Infrastructure", "ai-ml"],
+    ["B2B", "saas-enterprise"],
+    ["Biotech", "health-bio"],
   ] as const)("maps %s onto %s", (raw, sector) => {
     expect(sectorFromRawText(raw)).toBe(sector);
   });
@@ -101,14 +105,18 @@ describe("sectorFromRawText", () => {
     expect(logSpy).not.toHaveBeenCalled();
   });
 
-  it("maps Deep Tech to other deliberately", () => {
+  it("maps Deep Tech to other deliberately, same as Nonprofit (Ticket #401)", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
     expect(sectorFromRawText("Deep Tech")).toBe("other");
 
+    // `sectorFromRawText` logs whenever a value lands on other, deliberate mapping or not —
+    // `mapSector`'s `fellThrough` is what tells the two apart for a caller that needs to.
     expect(logSpy).toHaveBeenCalledTimes(1);
-    const line = loggedLine(logSpy);
-    expect(line.raw).toBe("Deep Tech");
+  });
+
+  it("does not report Deep Tech as an unmapped fallthrough (Ticket #401)", () => {
+    expect(mapSector("Deep Tech").fellThrough).toBe(false);
   });
 
   it("maps Crypto to other deliberately", () => {
@@ -161,17 +169,17 @@ describe("tallySectorFallthrough and describeSectorFallthrough", () => {
 
   it("orders unmapped labels by count, highest first, then alphabetically", () => {
     const tally = tallySectorFallthrough(
-      ["Logistics", " logistics ", "B2B", "LOGISTICS"].map(outcomeFor),
+      ["Logistics", " logistics ", "Crypto", "LOGISTICS"].map(outcomeFor),
     );
 
     expect(tally.unmapped).toEqual(
       new Map([
         ["logistics", 3],
-        ["b2b", 1],
+        ["crypto", 1],
       ]),
     );
     expect(describeSectorFallthrough(tally)).toEqual([
-      "  sector fell through to other: logistics (3), b2b (1)",
+      "  sector fell through to other: logistics (3), crypto (1)",
     ]);
   });
 
@@ -216,10 +224,10 @@ describe("tallySectorFallthrough and describeSectorFallthrough", () => {
 
   it("never shares a tally across two calls", () => {
     const first = tallySectorFallthrough([outcomeFor("Logistics")]);
-    const second = tallySectorFallthrough([outcomeFor("B2B")]);
+    const second = tallySectorFallthrough([outcomeFor("Crypto")]);
 
     expect(first.unmapped).toEqual(new Map([["logistics", 1]]));
-    expect(second.unmapped).toEqual(new Map([["b2b", 1]]));
+    expect(second.unmapped).toEqual(new Map([["crypto", 1]]));
   });
 });
 
@@ -236,14 +244,14 @@ describe("sectorFromTags", () => {
   });
 
   it("rule 2: returns the Sector of the first tag mapSector maps onto a real Sector", () => {
-    expect(sectorFromTags(["B2B", "Fintech"])).toEqual({
+    expect(sectorFromTags(["Hard Tech", "Fintech"])).toEqual({
       sector: "fintech",
       outcome: { kind: "mapped" },
     });
   });
 
   it("rule 3: otherwise returns other, outcome mapped, for a tag the table maps to other on purpose", () => {
-    expect(sectorFromTags(["Nonprofit", "B2B"])).toEqual({
+    expect(sectorFromTags(["Nonprofit", "Hard Tech"])).toEqual({
       sector: "other",
       outcome: { kind: "mapped" },
     });
@@ -256,22 +264,22 @@ describe("sectorFromTags", () => {
   it("rule 4: otherwise falls through on the first tag, logging it with every tag", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-    expect(sectorFromTags(["B2B", "Hard Tech"])).toEqual({
+    expect(sectorFromTags(["Crypto", "Hard Tech"])).toEqual({
       sector: "other",
-      outcome: { kind: "fellThrough", raw: "B2B" },
+      outcome: { kind: "fellThrough", raw: "Crypto" },
     });
 
     expect(logSpy).toHaveBeenCalledTimes(1);
     const line = loggedLine(logSpy);
     expect(line.event).toBe("sector_mapped_to_other");
-    expect(line.raw).toBe("B2B");
-    expect(line.tags).toEqual(["B2B", "Hard Tech"]);
+    expect(line.raw).toBe("Crypto");
+    expect(line.tags).toEqual(["Crypto", "Hard Tech"]);
   });
 
   it("does not log when a tag maps, even when an earlier one did not", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-    sectorFromTags(["B2B", "Fintech"]);
+    sectorFromTags(["Hard Tech", "Fintech"]);
 
     expect(logSpy).not.toHaveBeenCalled();
   });
