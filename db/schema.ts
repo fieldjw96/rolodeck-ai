@@ -42,16 +42,19 @@ import {
   type ProvenancedField,
 } from "./provenance";
 
-const provenanceLiterals = PROVENANCE_VALUES.map((value) => `'${value}'`).join(
-  ", ",
-);
-
-const sectorLiterals = SECTOR_VALUES.map((value) => `'${value}'`).join(", ");
-
-const areaLiterals = AREA_VALUES.map((value) => `'${value}'`).join(", ");
-
+/**
+ * A closed list of values as the SQL literals a `check` constraint compares against, so a
+ * vocabulary is declared in TypeScript once and the constraint is built from it rather than
+ * restated. Every `*_is_controlled` and `*_is_known` check below reads this.
+ */
 const literals = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
+
+const provenanceLiterals = literals(PROVENANCE_VALUES);
+
+const sectorLiterals = literals(SECTOR_VALUES);
+
+const areaLiterals = literals(AREA_VALUES);
 
 /**
  * A company name reduced to what identity actually depends on: case-folded, with runs of
@@ -879,6 +882,14 @@ export const jobPostings = pgTable(
      * many runs read it. Globally rather than per Company Profile, because the board's id is
      * already unique to the board, and two Siblings sharing a board must not each store the
      * same posting.
+     *
+     * The consequence, deliberately taken: where Siblings do share a board — one company two
+     * Sources found, each Company Profile naming the same website — a posting belongs to
+     * whichever of them checked it most recently, and `profile_id` moves rather than the row
+     * being duplicated. Nothing is closed by that move, because `recordBoardCheck` closes only
+     * the postings of the Company Profile it is checking. Which Sibling holds it is the same
+     * question the Watchlist and the News page already answer by collapsing Siblings on read,
+     * per docs/adr/0024, and the Open roles UI Ticket answers it the same way.
      */
     uniqueIndex("job_postings_provider_external_id_idx").on(
       table.provider,

@@ -32,19 +32,6 @@ import type { TeamSiteClient } from "./team-page-fetch";
  */
 export const OPENINGS_PER_RUN = 300;
 
-/** What one candidate's check came to. Counted in the report below, and nothing else. */
-export type OpeningsOutcome =
-  /** The company's pages linked no board. */
-  | "no_link"
-  /** `robots.txt` refused the page the board link would have been on. */
-  | "robots_refused"
-  /** The board answered 404; its postings are all closed. */
-  | "board_gone"
-  /** The board answered, and was read. */
-  | "boards_read"
-  /** The board, or the company's own site, could not be read at all. */
-  | "failed";
-
 export type OpeningsRejection = JobPostingRejection & {
   /** Which company's board stated it, so a rejection can be acted on. */
   readonly company: string;

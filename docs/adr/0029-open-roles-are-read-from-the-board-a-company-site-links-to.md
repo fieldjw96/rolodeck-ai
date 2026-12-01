@@ -83,6 +83,14 @@ A board answering 404 does the same thing to all of that company's postings at o
 the dead board a second time, because a board that has stopped answering is as likely to be a
 company that changed ATS as one that stopped hiring.
 
+A posting is keyed on `(provider, external_id)` globally rather than per Company Profile, which
+is the board's own identifier and already unique to the board. Where Siblings share a board —
+one company two Sources found, each Profile naming the same website — a posting belongs to
+whichever of them checked it last, and `profile_id` moves rather than the row being duplicated.
+Nothing is closed by that move, because a check closes only the postings of the Company Profile
+it is checking. Which Sibling holds it is the question the Watchlist and the News page already
+answer by collapsing Siblings on read (ADR 0024), and the UI Ticket answers it the same way.
+
 ## The grants, amending ADR 0013
 
 ADR 0013 scoped `rolodeck_ingest` to four tables and ADR 0022 and ADR 0024 widened it to seven.
