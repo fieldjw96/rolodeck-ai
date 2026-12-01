@@ -13,9 +13,16 @@
  * Covers the incorporated cities and well-known towns of the Bay Area's nine counties —
  * Alameda, Contra Costa, Marin, Napa, San Francisco, San Mateo, Santa Clara, Solano and
  * Sonoma — rather than every unincorporated place; a real Source naming somewhere this list
- * is missing is a reason to add a line here, not to fall back to fuzzy matching.
+ * is missing is a reason to add a line here, not to fall back to fuzzy matching. The region's
+ * own name is a member too, for the one Source (Afore) that states that rather than a city.
  */
 const BAY_AREA_CITIES: ReadonlySet<string> = new Set([
+  // A Source's own name for the region, rather than a city within it — Afore's portfolio page
+  // states "Bay Area" itself, not a city, for a little over half its companies. Ticket #403.
+  "bay area",
+  "sf bay area",
+  "san francisco bay area",
+
   // San Francisco County
   "san francisco",
 

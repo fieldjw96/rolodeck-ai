@@ -176,9 +176,10 @@ a calendar naming companies nobody has Kept reads differently from one naming no
 ## Scheduled runs
 
 The five live Sources above are on a schedule in `.github/workflows/`, not run by hand.
-`ingest-accelerator-batches.yml` (South Park Commons and AngelPad — AngelPad's own `data-filter`
-carries the token `exited` for a company it says has left the portfolio, rejected naming
-`status` the same as a YC page stating one) runs
+`ingest-accelerator-batches.yml` (South Park Commons, AngelPad and Afore Capital — AngelPad's
+own `data-filter` carries the token `exited` for a company it says has left the portfolio,
+rejected naming `status` the same as a YC page stating one; Afore's own `.aquire_tag` carries
+the acquirer's name for the same reason, rejected naming `aquire_tag`) runs
 weekly, Monday mornings UTC: company Sources change slowly, and those are sites
 `lib/ingest/throttle.ts` already asks this project to be polite to. `ingest-events.yml`
 and `ingest-news.yml` run daily, since the Diary and News go stale by definition.

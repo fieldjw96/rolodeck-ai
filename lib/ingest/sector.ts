@@ -62,6 +62,7 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["finance", "fintech"], // 51 YC page-visits, Nov 2026
   ["payments", "fintech"], // 25 YC page-visits, Nov 2026
   ["insurance", "fintech"], // 20 YC page-visits, Nov 2026
+  ["insurtech", "fintech"], // Afore's own tag, Nov 2026
 
   // health-bio
   ["health tech", "health-bio"],
@@ -151,7 +152,10 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   // they fall through to other. `mobile`, `b2b` and `hard tech` are deliberately not mapped
   // either: they name a platform or a business model, not an industry, so they also fall
   // through — `sectorFromTags` below is what lets a later, real tag win instead. `crypto / web3`
-  // and `defi` are crypto, for the same reason `crypto` itself is left unmapped.
+  // and `defi` are crypto, for the same reason `crypto` itself is left unmapped. Afore's own
+  // `B2B` and `Web3` tags fall through for these same two reasons — `afore.ts` has no second tag
+  // for either to fall back to, so both land on `other`, which `afore.test.ts` names as
+  // deliberate rather than a gap in this table.
 ]);
 
 /**
