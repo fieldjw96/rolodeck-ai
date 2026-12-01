@@ -49,6 +49,42 @@ sitemap as captured, and refreshes the same way:
 curl https://www.ycombinator.com/companies/sitemap.xml -o db/fixtures/yc-sitemap.xml
 ```
 
+`lib/ingest/speedrun.ts` turns a16z speedrun's own public company list and company pages into
+validated `ProfileInput` records, writing under the Source `a16z-speedrun`. Both the list at
+`https://speedrun.a16z.com/companies` and a company page at `/companies/<slug>` embed their
+record as a plain JSON `__NEXT_DATA__` script tag, server-rendered on first load — unlike YC's
+directory, nothing here needs a sitemap or a second discovery step. `parseSpeedrunList` reads
+`props.pageProps.list.companies[].slug` for every company the current cohort states (SR007 as
+of November 2026; earlier cohorts load client-side from an API this Source never calls, so they
+are out of scope); `parseSpeedrunCompany` reads `props.pageProps.company` for one company's
+record. Only facts are kept: `name`, the one-liner (never the page's own longer `description`),
+`website`, `location` verbatim, a `sector` mapped from the first of the page's own `industries`
+`mapSector` maps without falling through, `stage: "not-stated"` (the page states no round, per
+`docs/adr/0015`), every stated Founder's name, role, LinkedIn and introduction — truncated to 280
+characters and stored as `bio` — and the company's own LinkedIn, X and GitHub. No photograph, no
+logo, and no cover image are ever read. Every speedrun Profile's `links.sourcePage` is its own
+speedrun page, so `lib/ui/profile-card.tsx`'s Company tab can always link back to it; this is the
+one field this Source never leaves absent. Fixtures are `db/fixtures/speedrun-companies.html`
+(the list) and two company pages, captured with `curl` and committed byte-for-byte:
+
+```
+curl https://speedrun.a16z.com/companies -o db/fixtures/speedrun-companies.html
+curl https://speedrun.a16z.com/companies/<slug> -o db/fixtures/speedrun-<slug>.html
+```
+
+with a `.meta.json` beside each recording `sourceUrl` and `capturedAt`. `npm run ingest:speedrun`
+runs it live: the list once, then every company page it names, through
+`lib/ingest/accelerator-fetch.ts` at one request a second to `speedrun.a16z.com` alone — the same
+client South Park Commons and AngelPad use, since speedrun needs nothing of its own. It exits
+non-zero when the list parses to zero slugs or when every company page fetched fails, and prints
+every rejection by name. `speedrun.a16z.com/robots.txt` answered 404 when checked on 30 November
+2026, which RFC 9309 2.3.1.3 reads as allowing everything. speedrun's own Terms of Use state
+only that the site's content "should not be used, modified, or reproduced without prior written
+consent"; Jack decided, the same day, to run this Source on the basis that it stores facts rather
+than reproducing the site, and links every Company Profile back to its own speedrun page. No ADR
+records that decision; if a16z objects, this Source is frozen the way `docs/adr/0027` describes
+for YC's own Terms.
+
 `show-hn` is a **Retired Source** (`docs/adr/0025`): its scheduled workflow is deleted, the
 script below still runs by hand, and the Company Profiles a hand run writes are not dealt by the
 Deck, gathered for by News or read for a team by the enrichment. The same holds for `sec-form-d`,
@@ -220,10 +256,12 @@ a calendar naming companies nobody has Kept reads differently from one naming no
 
 ## Scheduled runs
 
-The five live Sources above are on a schedule in `.github/workflows/`, not run by hand.
+The six live Sources above are on a schedule in `.github/workflows/`, not run by hand.
 `ingest-accelerator-batches.yml` (South Park Commons and AngelPad — AngelPad's own `data-filter`
 carries the token `exited` for a company it says has left the portfolio, rejected naming
-`status` the same as a YC page stating one) runs
+`status` the same as a YC page stating one) and `ingest-speedrun.yml` (a16z speedrun, thirty
+minutes after the other two so the three accelerator-shaped Sources do not all start at once)
+run
 weekly, Monday mornings UTC: company Sources change slowly, and those are sites
 `lib/ingest/throttle.ts` already asks this project to be polite to. `ingest-events.yml`
 and `ingest-news.yml` run daily, since the Diary and News go stale by definition.

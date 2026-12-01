@@ -147,11 +147,48 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   // other, stated explicitly rather than left to the fallback below
   ["nonprofit", "other"],
 
+  // a16z speedrun's own industries (lib/ingest/speedrun.ts), every one of the 42 the list
+  // fixture's own `options.industries` states that is not already covered above. Several read
+  // like a YC tag joined to a second word by a slash; those are kept as speedrun states them,
+  // as one key, rather than split. "ai" and "cybersecurity" are already mapped above.
+  ["adtech / marketing tech", "saas-enterprise"],
+  ["ai agents", "ai-ml"],
+  ["ai generative media", "ai-ml"],
+  ["ai infra", "ai-ml"], // AI's own infrastructure, not infrastructure generally.
+  ["ai models / research", "ai-ml"],
+  ["ai voice", "ai-ml"],
+  ["biotech / pharma", "health-bio"],
+  ["climate / energy", "climate-energy"],
+  ["commerce / marketplaces", "consumer-marketplace"],
+  ["construction tech", "vertical-saas"],
+  ["dev tools & devops", "developer-tools"],
+  ["edtech", "vertical-saas"],
+  ["enterprise/infra", "data-infrastructure"],
+  ["enterprise saas", "saas-enterprise"],
+  ["food / agtech", "vertical-saas"],
+  ["future of work", "saas-enterprise"],
+  ["gov tech / defense", "vertical-saas"],
+  ["hr tech / talent", "vertical-saas"],
+  ["infra", "data-infrastructure"],
+  ["insurtech", "fintech"],
+  ["legal tech", "vertical-saas"],
+  ["manufacturing / industrials", "hardware-robotics"],
+  ["media / entertainment / creator economy", "consumer-marketplace"],
+  ["real estate / prop tech", "vertical-saas"],
+  ["sales / gtm", "saas-enterprise"],
+  ["space tech", "hardware-robotics"],
+  ["sports tech", "consumer-marketplace"],
+  ["supply chain / logistics", "vertical-saas"],
+  ["transportation / mobility", "hardware-robotics"],
+  ["travel / hospitality", "consumer-marketplace"],
+
   // deep tech and crypto are deliberately not mapped: none of the twelve Sectors fits them, so
   // they fall through to other. `mobile`, `b2b` and `hard tech` are deliberately not mapped
   // either: they name a platform or a business model, not an industry, so they also fall
   // through — `sectorFromTags` below is what lets a later, real tag win instead. `crypto / web3`
-  // and `defi` are crypto, for the same reason `crypto` itself is left unmapped.
+  // and `defi` are crypto, for the same reason `crypto` itself is left unmapped. speedrun's own
+  // "B2B", "B2C" and "Blockchain / Crypto" are the same three judgements again, under speedrun's
+  // own spelling, and are left unmapped for the same reasons.
 ]);
 
 /**

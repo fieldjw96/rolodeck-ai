@@ -1,0 +1,26 @@
+# Weekly: a16z speedrun posts a new cohort every few months, far slower than News or Events go
+# stale. See docs/ingest.md's "Scheduled runs" for the full list.
+
+name: Ingest - a16z speedrun
+
+on:
+  schedule:
+    - cron: "30 9 * * 1" # Monday 09:30 UTC, after the accelerator batches run
+  workflow_dispatch: {}
+
+concurrency:
+  group: ingest-speedrun
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  ingest:
+    uses: ./.github/workflows/ingest-run.yml
+    with:
+      source-name: a16z-speedrun
+      npm-script: ingest:speedrun
+    secrets:
+      ROLODECK_INGEST_DATABASE_URL: ${{ secrets.ROLODECK_INGEST_DATABASE_URL }}
