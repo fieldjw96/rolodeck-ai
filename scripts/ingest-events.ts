@@ -1,7 +1,19 @@
-import { persistEvents } from "../db/events";
+import { persistEvents, readHostMatchProfiles } from "../db/events";
 import { closeIngestDb, getIngestDb } from "../db/ingest-connection";
 import type { IngestRejection } from "../db/profile-input";
-import { createAcceleratorClient } from "../lib/ingest/accelerator-fetch";
+import {
+  createAcceleratorClient,
+  type AcceleratorClient,
+} from "../lib/ingest/accelerator-fetch";
+import {
+  CEREBRAL_VALLEY_SF_URL,
+  CEREBRAL_VALLEY_SOURCE,
+  parseCerebralValleyEvents,
+} from "../lib/ingest/cerebral-valley";
+import {
+  describeCerebralValleyRun,
+  gatherCerebralValleyAttendance,
+} from "../lib/ingest/cerebral-valley-run";
 import { describeFailure } from "../lib/ingest/driver-error";
 import {
   describeFailedSources,
@@ -9,11 +21,8 @@ import {
   noEventsRejection,
   summariseEventSource,
 } from "../lib/ingest/events-run";
-import {
-  LUMA_CALENDARS,
-  parseLumaCalendar,
-  type EventBatch,
-} from "../lib/ingest/luma-calendar";
+import type { EventBatch } from "../lib/ingest/json-ld-events";
+import { LUMA_CALENDARS, parseLumaCalendar } from "../lib/ingest/luma-calendar";
 import {
   describeEmptySources,
   emptySources,
@@ -22,13 +31,15 @@ import {
 import {
   parseTechmemeEvents,
   TECHMEME_EVENTS_SOURCE,
+  TECHMEME_EVENTS_URL,
 } from "../lib/ingest/techmeme-events";
 
 /**
- * The operator entry point for the Diary's events Sources: Techmeme's conference feed and the
- * named Luma calendars in `LUMA_CALENDARS`. Everything worth testing lives in `lib/ingest/` and
- * `db/events.ts`; this file is fetch, parse, persist, and an exit code — the same split
- * `scripts/ingest-accelerator-batches.ts` makes.
+ * The operator entry point for the Diary's events Sources: Techmeme's conference feed, the
+ * named Luma calendars in `LUMA_CALENDARS`, and Cerebral Valley's curated San Francisco list.
+ * Everything worth testing lives in `lib/ingest/` and `db/events.ts`; this file is fetch,
+ * parse, persist, and an exit code — the same split `scripts/ingest-accelerator-batches.ts`
+ * makes.
  *
  * On demand only. It is not in `npm test` and not in CI: it makes real requests to live sites
  * and writes real rows as the ingest role.
@@ -52,7 +63,15 @@ import {
  *   `/social-share`, `/in/`, `/company/` and `/session-*`. There is no `User-agent: *` group,
  *   so nothing is disallowed to this client, and `/genai-sf` would be allowed even under
  *   Googlebot's rules. Re-checked unchanged on 2026-09-17 for the three calendars added then;
- *   `lib/ingest/luma-calendar.ts` records that check beside the calendars it covers.
+ *   `lib/ingest/luma-calendar.ts` records that check beside the calendars it covers. Re-checked
+ *   again on 2026-11-30, still unchanged, for the luma.com Event pages Cerebral Valley's Source
+ *   reads; `lib/ingest/luma-event-hosts.ts` records that one.
+ * - Cerebral Valley (`cerebralvalley.ai/robots.txt`), checked with `curl` on 2026-11-30: the
+ *   `User-agent: *` group allows `/` and disallows `/auth/`, `/api/`, `/profile/create`,
+ *   `/events/~/`, `/showcase/~/`, `/*.json$` and a list of URLs carrying particular query
+ *   parameters. `/events/san-francisco` is none of them. `cerebralvalley.ai/terms` is a 404, so
+ *   there are no terms of use beyond that file. `lib/ingest/cerebral-valley.ts` records this
+ *   beside the parser.
  *
  * Considered and dropped: Berkeley SkyDeck's Demo Day pages, which state exactly which
  * companies present — real attendance — but never state the date of the Demo Day itself, so
@@ -70,24 +89,71 @@ import {
  * let a healthy Techmeme hide four dead calendars. See `lib/ingest/multi-source-run.ts`.
  */
 
+/**
+ * What one Source does to produce its Events, and the lines only it can say about having done
+ * so. Every Source so far is one request and a parse; Cerebral Valley is that plus a bounded
+ * read of each luma.com Event's own page, which is why `gather` takes the client rather than
+ * the script fetching `url` on its behalf. `url` is still named here because the "parsed
+ * cleanly but listed nothing" rejection quotes it.
+ */
 type Source = {
   readonly source: string;
   readonly url: string;
-  readonly parse: (text: string) => EventBatch;
+  readonly gather: (
+    client: AcceleratorClient,
+  ) => Promise<EventBatch & { readonly notes?: readonly string[] }>;
 };
+
+/** One request, one parse: every Source but Cerebral Valley. */
+function onePage(
+  url: string,
+  parse: (text: string) => EventBatch,
+): Source["gather"] {
+  return async (client) => parse((await client.get(url)).html);
+}
 
 const SOURCES: readonly Source[] = [
   {
     source: TECHMEME_EVENTS_SOURCE,
-    url: "https://www.techmeme.com/events.ics",
-    parse: parseTechmemeEvents,
+    url: TECHMEME_EVENTS_URL,
+    gather: onePage(TECHMEME_EVENTS_URL, parseTechmemeEvents),
   },
   ...LUMA_CALENDARS.map(({ source, url }) => ({
     source,
     url,
-    parse: parseLumaCalendar,
+    gather: onePage(url, parseLumaCalendar),
   })),
+  {
+    source: CEREBRAL_VALLEY_SOURCE,
+    url: CEREBRAL_VALLEY_SF_URL,
+    gather: cerebralValley,
+  },
 ];
+
+/**
+ * Cerebral Valley: one request to the list page, then at most `CV_HOST_PAGES_PER_RUN` requests
+ * to the luma.com Event pages the list named, and no request to any other host. See
+ * docs/adr/0030 for the conditions and `lib/ingest/cerebral-valley-run.ts` for the choosing of
+ * those URLs, which is where a test can read it.
+ *
+ * The Catalogue's Company Profiles are read once, here, rather than per host: matching twenty
+ * pages' hosts against a few hundred rows in memory is one query instead of fifty.
+ */
+async function cerebralValley(
+  client: AcceleratorClient,
+): Promise<EventBatch & { readonly notes: readonly string[] }> {
+  const db = await getIngestDb();
+  const page = await client.get(CEREBRAL_VALLEY_SF_URL);
+  const batch = parseCerebralValleyEvents(page.html);
+
+  const run = await gatherCerebralValleyAttendance({
+    batch,
+    client,
+    profiles: await readHostMatchProfiles(db),
+  });
+
+  return { ...run, notes: describeCerebralValleyRun(run) };
+}
 
 async function main(): Promise<void> {
   const client = createAcceleratorClient();
@@ -96,10 +162,9 @@ async function main(): Promise<void> {
   const runs: SourceRun[] = [];
   const failures: IngestRejection[] = [];
 
-  for (const { source, url, parse } of SOURCES) {
+  for (const { source, url, gather } of SOURCES) {
     try {
-      const page = await client.get(url);
-      const parsed = parse(page.html);
+      const parsed = await gather(client);
 
       const rejections =
         parsed.events.length === 0
@@ -114,6 +179,7 @@ async function main(): Promise<void> {
           events: parsed.events,
           rejections,
           report,
+          notes: parsed.notes,
         }),
       );
       runs.push({ source, report });
