@@ -426,8 +426,11 @@ export async function readDiary(
     location: events.location,
     url: events.url,
     important: sql<boolean>`exists (${keptAttendees(sql`1`)})`,
-    // `distinct` because a company two Sources both found is two Company Profiles with one
-    // name (docs/adr/0008), and the Diary should name it once.
+    // `distinct` because a company two Sources both found is two Company Profiles sharing one
+    // `company_id` (docs/adr/0008 and docs/adr/0028), and the Diary should name it once. They
+    // can carry two spellings of the name, so this names the company as each Source stated it
+    // rather than picking one; `keptAttendees` is collapsed by `isNewestDecisionForCompany`,
+    // which reads `company_id`.
     keptCompanies: sql<
       string[]
     >`array(${keptAttendees(sql`distinct ${profiles.name}`)} order by 1)`,

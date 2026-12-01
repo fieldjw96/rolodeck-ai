@@ -4,7 +4,7 @@ import { z } from "zod";
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
 import { issueField } from "../lib/zod/issues";
 import type { Database } from "./connection";
-import { isNewestDecisionForCompany } from "./deck";
+import { companyPartition, isNewestDecisionForCompany } from "./deck";
 import type { IngestRejection } from "./profile-input";
 import { fromLiveSource } from "./retired-sources";
 import {
@@ -453,15 +453,13 @@ type NewsRow = NewsEntry & {
   readonly profileName: string;
   readonly profileSector: string;
   /**
-   * The `name_key` of the company this row is grouped under, which is how `readNewsForProfile`
-   * matches a requested sibling to its group. No part of a group, and like `urls` below it does
-   * not travel: `readNews` hands these rows to `groupNewsByCompany`, which reads the three
-   * `profile` fields and nothing else.
-   *
-   * Nullable because `name_key` is generated and Drizzle types it so; it is generated from
-   * `name`, which is `not null`, so no row actually carries a null here.
+   * The key of the company this row is grouped under, which is how `readNewsForProfile` matches
+   * a requested sibling to its group: its `company_id`, or its own id where the identity
+   * assignment has not reached it, exactly as `companyPartition` in `db/deck.ts` keys a company.
+   * No part of a group, and like `urls` below it does not travel: `readNews` hands these rows to
+   * `groupNewsByCompany`, which reads the three `profile` fields and nothing else.
    */
-  readonly nameKey: string | null;
+  readonly companyKey: string;
 };
 
 /**
@@ -528,10 +526,10 @@ export function groupNewsByCompany(rows: readonly NewsRow[]): NewsGroup[] {
  * Watchlist.
  *
  * One group per company, not per Source: a company two Sources both found is two Company
- * Profiles sharing a `name_key` (docs/adr/0008), each with its own Attributions, and the page
+ * Profiles sharing a `company_id` (docs/adr/0028), each with its own Attributions, and the page
  * names it once. The company is named by the Company Profile the Keep that counts was recorded
  * against — the same row the Watchlist shows, by the same rule, `isNewestDecisionForCompany` —
- * and each Attribution joins to it by `name_key`, so the group holds every sibling's articles
+ * and each Attribution joins to it by `company_id`, so the group holds every sibling's articles
  * under one heading, whichever sibling they were attributed to.
  *
  * Otherwise unchanged by docs/adr/0022, which is the point of it: gathering for the whole
@@ -552,7 +550,7 @@ export async function readNews(
 async function readNewsRows(db: Database, userId: string): Promise<NewsRow[]> {
   /**
    * The Company Profile that names each company the reader currently Keeps, one row per
-   * `name_key`. Built here rather than shared with `readKeptProfiles` because what the two
+   * `company_id`. Built here rather than shared with `readKeptProfiles` because what the two
    * need from it differs — the Watchlist deals out a whole Company Profile, the page needs a
    * heading — while the rule that picks the row is shared, and is the only part that could go
    * wrong in two ways.
@@ -562,7 +560,7 @@ async function readNewsRows(db: Database, userId: string): Promise<NewsRow[]> {
       id: profiles.id,
       name: profiles.name,
       sector: profiles.sector,
-      nameKey: profiles.nameKey,
+      companyKey: companyPartition.as("company_key"),
     })
     .from(profiles)
     .innerJoin(
@@ -586,19 +584,19 @@ async function readNewsRows(db: Database, userId: string): Promise<NewsRow[]> {
         profileId: kept.id,
         profileName: kept.name,
         profileSector: kept.sector,
-        nameKey: kept.nameKey,
+        companyKey: kept.companyKey,
       })
       .from(newsItems)
       .innerJoin(profiles, eq(profiles.id, newsItems.profileId))
       // The reader's newest decision about the company is the whole of the Keep rule, and `kept`
-      // above applies it: joining an Attribution to that company by `name_key` is all this join
+      // above applies it: joining an Attribution to that company by `company_id` is all this join
       // does. So the sibling an article is attributed to need never have been swiped — News
       // gathers for every Company Profile, and the sibling the Deck never dealt collects
       // Attributions of its own, often the own-site announcements, which nobody could ever
       // reach while a Keep on the article's own row was required as well. A newer Pass on any
       // sibling still takes the whole company off the page, because it unseats the Keep in
       // `kept`. See docs/adr/0024 and Ticket #341.
-      .innerJoin(kept, eq(kept.nameKey, profiles.nameKey))
+      .innerJoin(kept, eq(kept.companyKey, companyPartition))
       .where(gte(newsItems.confidence, NEWS_DISPLAY_THRESHOLD))
       .orderBy(desc(newsItems.publishedAt), desc(newsItems.id))
   );
@@ -613,7 +611,7 @@ async function readNewsRows(db: Database, userId: string): Promise<NewsRow[]> {
  * Answered by company rather than by row, so every sibling's id gives the same group. The
  * Watchlist passes the Company Profile the Keep that counts was recorded against, which is
  * `readNews`'s own group id, so matching on the id alone would do for it today; matching on
- * the requested Profile's `name_key` is what makes that an implementation detail of the
+ * the requested Profile's `company_id` is what makes that an implementation detail of the
  * Watchlist rather than a rule a second caller has to know. The News is the company's, not one
  * Source's row's. See docs/adr/0024.
  */
@@ -622,20 +620,19 @@ export async function readNewsForProfile(
   { userId, profileId }: { userId: string; profileId: string },
 ): Promise<readonly NewsEntry[]> {
   const [requested] = await db
-    .select({ nameKey: profiles.nameKey })
+    .select({ companyKey: companyPartition.as("company_key") })
     .from(profiles)
     .where(eq(profiles.id, profileId))
     .limit(1);
 
-  // No such Company Profile, or — a case the generated column cannot really produce, per
-  // `NewsRow` — no `name_key` to match on. Either way nothing is this company's News, and a
-  // null matching a null would hand back some other company's.
-  if (requested?.nameKey == null) {
+  // No such Company Profile. `companyPartition` always answers — a row with no `company_id`
+  // keys on its own id — so there is no second "no key to match on" case to guard against.
+  if (requested === undefined) {
     return [];
   }
 
   const rows = (await readNewsRows(db, userId)).filter(
-    (row) => row.nameKey === requested.nameKey,
+    (row) => row.companyKey === requested.companyKey,
   );
 
   return groupNewsByCompany(rows)[0]?.items ?? [];

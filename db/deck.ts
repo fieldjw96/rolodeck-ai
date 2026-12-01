@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   desc,
   eq,
   inArray,
@@ -7,6 +8,7 @@ import {
   ne,
   notExists,
   notInArray,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -151,6 +153,26 @@ export const pagingQuerySchema = z.object({
 const filler = alias(profiles, "filler");
 
 /**
+ * Whether `other` is a Sibling of the current `profiles` row: the two share one `company_id`,
+ * which is what identity is since docs/adr/0028 — a `name_key` both missed companies two Sources
+ * spelled differently and merged namesakes that were never one company.
+ *
+ * A null `company_id` matches nothing, not even another null, because `=` on nulls is NULL and a
+ * `where` keeps only what is true. That is the answer this needs: a row the assignment has not
+ * reached yet is its own company rather than a Sibling of every other unassigned row.
+ */
+export const sameCompany = (other: { companyId: AnyPgColumn }) =>
+  eq(other.companyId, profiles.companyId);
+
+/**
+ * The same rule as a value to partition or group by, where a null cannot be left to match
+ * nothing: `group by company_id` would put every unassigned row in one bucket and deal one card
+ * for all of them. An unassigned row keys on its own id instead, prefixed so that a `company_id`
+ * and an `id` can never be read as the same key.
+ */
+export const companyPartition = sql<string>`coalesce('company:' || ${profiles.companyId}::text, 'profile:' || ${profiles.id}::text)`;
+
+/**
  * The newest Sibling by `created_at`, the higher `id` breaking a tie, whose own `fillerColumn`
  * states a value — read as `selected`, filtered and ordered on `fillerColumn` regardless, so a
  * value subquery and a provenance subquery for the same field always agree on which Sibling
@@ -167,7 +189,7 @@ function newestSiblingStating<T>(
     .from(filler)
     .where(
       and(
-        eq(filler.nameKey, profiles.nameKey),
+        sameCompany(filler),
         ne(filler.id, profiles.id),
         isNotNull(fillerColumn),
       ),
@@ -210,12 +232,14 @@ function filledProvenance(
 }
 
 /**
- * The Profile as the Deck deals it. `source` and `name_key` are left out because they are
- * ingest's bookkeeping — which pipeline wrote the row and what it deduplicates on — and say
- * nothing about the company on the card.
+ * The Profile as the Deck deals it. `name_key` is left out because it is ingest's bookkeeping —
+ * what the write key deduplicates on — and says nothing about the company on the card. `source`
+ * is left out too, and answered instead by `sources` below: which one Source's row happened to
+ * win the Deck's order is bookkeeping, while every Source that found the company is a fact about
+ * it. See docs/adr/0028.
  *
  * `website`, `location`, `founders` and `links` are each dealt as the row's own value when it
- * is non-null, and otherwise as the value a Sibling (same `name_key`, a different `id`) states
+ * is non-null, and otherwise as the value a Sibling (same `company_id`, a different `id`) states
  * for that field, the newest Sibling winning and the higher `id` breaking a tie. That fill is
  * decided per field, so `website` may come from one Sibling while `founders` comes from
  * another, and `provenance` is dealt to match — the provenance the filling Sibling records for
@@ -252,6 +276,7 @@ const deckColumns = (db: Database) => ({
     'founders', ${filledProvenance(db, "founders", filler.founders)},
     'links', ${filledProvenance(db, "links", filler.links)}
   )`.as("provenance"),
+  sources: siblingSources(db).as("sources"),
   createdAt: profiles.createdAt,
 });
 
@@ -259,8 +284,16 @@ const deckColumns = (db: Database) => ({
 // so the Deck neither reads nor shows either. See docs/adr/0016 and docs/adr/0029.
 export type DeckProfile = Omit<
   Profile,
-  "source" | "nameKey" | "foundersSoughtAt" | "boardSoughtAt"
->;
+  | "source"
+  | "nameKey"
+  | "websiteHost"
+  | "companyId"
+  | "foundersSoughtAt"
+  | "boardSoughtAt"
+> & {
+  /** Every Source that found this company, sorted. See `siblingSources`. */
+  readonly sources: string[];
+};
 
 export type DeckPage = {
   profiles: DeckProfile[];
@@ -325,15 +358,39 @@ export function deckScore(userProfile: UserProfile): SQL<number> {
 }
 
 /**
- * A Company Profile's siblings: the rows sharing its `name_key`, which is one company found by
- * more than one Source. `(source, name_key)` is the Catalogue's key, so two Sources that both
- * found a company are two rows and stay two rows — docs/adr/0008 defers merging them, and
- * nothing here merges them. What the surfaces below do is deal, Keep and group a company once,
+ * A Company Profile's siblings: the rows sharing its `company_id`, which is one company found by
+ * more than one Source. `(source, name_key)` is still the Catalogue's write key, so two Sources
+ * that both found a company are two rows and stay two rows — docs/adr/0008 defers merging them,
+ * docs/adr/0028 declined it again, and nothing here merges them. What the surfaces below do is deal, Keep and group a company once,
  * by reading its siblings as one. Aliases, because every such clause is `profiles` joined to
  * itself.
  */
 const sibling = alias(profiles, "sibling");
 const siblingSwipe = alias(swipes, "sibling_swipe");
+
+/**
+ * A third alias, for the Source attributions below, distinct from `sibling` and `filler` for the
+ * reason `filler`'s comment gives: the subquery sits inside the same statement as both of them.
+ */
+const sourceSibling = alias(profiles, "source_sibling");
+
+/**
+ * Every Source that found the company on this card, sorted, as the Deck and the Watchlist deal
+ * it. The row's own Source is in it by name rather than by being a Sibling of itself, so a
+ * Company Profile the assignment has not reached yet still names the Source that wrote it
+ * instead of nothing at all.
+ *
+ * This is what the collapse was hiding: a company Pear, YC and Afore all list reads as better
+ * founded than one a single list carries, and until docs/adr/0028 the dealt card said only which
+ * row happened to win the Deck's order.
+ */
+function siblingSources(db: Database): SQL<string[]> {
+  return sql<string[]>`array(${db
+    .selectDistinct({ source: sourceSibling.source })
+    .from(sourceSibling)
+    .where(or(eq(sourceSibling.id, profiles.id), sameCompany(sourceSibling)))
+    .orderBy(asc(sourceSibling.source))})`;
+}
 
 /**
  * Has this reader decided nothing yet about the company on the current row, under any of its
@@ -353,12 +410,7 @@ const undecidedBy = (db: Database, userId: string) =>
       .select({ decided: sql`1` })
       .from(siblingSwipe)
       .innerJoin(sibling, eq(sibling.id, siblingSwipe.profileId))
-      .where(
-        and(
-          eq(siblingSwipe.userId, userId),
-          eq(sibling.nameKey, profiles.nameKey),
-        ),
-      ),
+      .where(and(eq(siblingSwipe.userId, userId), sameCompany(sibling))),
   );
 
 /**
@@ -411,13 +463,13 @@ export async function readDeckPage(
       // Only what ranking and paging need. The card itself, with its Sibling fill, is read
       // below for the page alone: `deckColumns` runs eight correlated subqueries a row, and
       // selected here they ran for every undecided Profile in the Catalogue before the page
-      // was cut, so dealing grew with the square of the Catalogue. `name_key` is not selected
-      // either: the window partitions by it directly, and no caller may see it.
+      // was cut, so dealing grew with the square of the Catalogue. `company_id` is not selected
+      // either: the window partitions by it directly, and no caller needs it.
       id: profiles.id,
       createdAt: profiles.createdAt,
       score: score.as("score"),
       siblingRank:
-        sql<number>`row_number() over (partition by ${profiles.nameKey} order by ${score} desc, ${profiles.createdAt} desc, ${profiles.id} desc)`.as(
+        sql<number>`row_number() over (partition by ${companyPartition} order by ${score} desc, ${profiles.createdAt} desc, ${profiles.id} desc)`.as(
           "sibling_rank",
         ),
     })
@@ -501,7 +553,7 @@ export const isNewestDecisionForCompany = (db: Database, userId: string) =>
       .where(
         and(
           eq(siblingSwipe.userId, userId),
-          eq(sibling.nameKey, profiles.nameKey),
+          sameCompany(sibling),
           sql`(${siblingSwipe.decidedAt}, ${sibling.id}) > (${swipes.decidedAt}, ${profiles.id})`,
         ),
       ),
@@ -572,7 +624,7 @@ export async function recordSwipe(
 
   // Swiping the same Profile again is a correction rather than a second decision, so the
   // primary key is the conflict target and the newer decision wins. One row, about the one
-  // Company Profile swiped: the siblings it also speaks for are joined to it on `name_key` by
+  // Company Profile swiped: the siblings it also speaks for are joined to it on `company_id` by
   // the reads above, so a decision covers a company it was never written against — including
   // one whose other Source's row was swiped before any of this existed.
   const [recorded] = await db

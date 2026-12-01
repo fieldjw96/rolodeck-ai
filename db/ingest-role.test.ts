@@ -148,6 +148,10 @@ describe("the ingest role itself", () => {
     );
 
     expect(rows).toEqual([
+      // A Company: select and insert, and nothing else — not even UPDATE, because a
+      // `companies` row holds nothing but its own id. See docs/adr/0028.
+      { table: "public.companies", privilege: "INSERT" },
+      { table: "public.companies", privilege: "SELECT" },
       { table: "public.event_attendances", privilege: "DELETE" },
       { table: "public.event_attendances", privilege: "INSERT" },
       { table: "public.event_attendances", privilege: "SELECT" },
@@ -264,6 +268,9 @@ describe("the ingest role itself", () => {
           // needed naming in 0020: a column added after 0009 revoked the table-wide grant gets
           // no `UPDATE` until a migration grants it. See docs/adr/0029.
           "board_sought_at",
+          // `company_id` is 0022's, and needed naming for the same reason: the identity
+          // assignment writes it after every ingest run. See docs/adr/0028.
+          "company_id",
           "created_at",
           "description",
           "founders",
@@ -461,6 +468,7 @@ describe("logged in as the ingest role", () => {
     "events",
     "job_boards",
     "job_postings",
+    "companies",
   ])("cannot delete from %s", async (table) => {
     expect(await refusal(`delete from ${table}`)).toMatch(
       new RegExp(`permission denied for table ${table}`),
@@ -484,6 +492,14 @@ describe("logged in as the ingest role", () => {
     expect(
       await refusal("update job_boards set profile_id = $1", [JACK]),
     ).toMatch(/permission denied for table job_boards/);
+  });
+
+  // A Company has no field to correct: the only thing a group's membership changing produces
+  // is a different `company_id` on its Company Profiles. See docs/adr/0028.
+  it("cannot update a Company at all", async () => {
+    expect(await refusal("update companies set created_at = now()")).toMatch(
+      /permission denied for table companies/,
+    );
   });
 
   it("cannot update news_profile_coverage", async () => {
@@ -521,6 +537,7 @@ describe("logged in as the ingest role", () => {
     "event_attendances",
     "job_boards",
     "job_postings",
+    "companies",
   ])("cannot truncate %s", async (table) => {
     expect(await refusal(`truncate ${table} cascade`)).toMatch(
       /permission denied/,

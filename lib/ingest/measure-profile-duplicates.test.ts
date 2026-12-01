@@ -5,6 +5,7 @@ import {
   measureProfileDuplicates,
   readOnly,
 } from "./measure-profile-duplicates";
+import { assignCompanyIds } from "../../db/company-identity";
 import { profiles } from "../../db/schema";
 import { createScratchDb, type ScratchDb } from "../../db/testing/scratch-db";
 
@@ -27,7 +28,7 @@ beforeEach(async () => {
 });
 
 describe("measureProfileDuplicates", () => {
-  it("finds companies that appear under multiple sources with the same name_key", async () => {
+  it("finds companies that appear under multiple sources", async () => {
     // Insert the same company from two different sources
     await scratch.db.insert(profiles).values([
       {
@@ -70,6 +71,10 @@ describe("measureProfileDuplicates", () => {
       },
     ]);
 
+    // The Siblings are the rows sharing a `company_id`, so the rows have to be given one
+    // before they are a group at all. See docs/adr/0028.
+    await assignCompanyIds(scratch.db);
+
     const stats = await measureProfileDuplicates(scratch.db);
 
     expect(stats.totalProfiles).toBe(2);
@@ -77,7 +82,8 @@ describe("measureProfileDuplicates", () => {
     expect(stats.percentageInMultipleSources).toBe(100);
     expect(stats.worstOffenders).toHaveLength(1);
     expect(stats.worstOffenders[0]).toEqual({
-      nameKey: "acme corp",
+      companyKey: expect.stringMatching(/^company:/),
+      names: ["Acme Corp"],
       sources: expect.arrayContaining(["yc", "sec-form-d"]),
       count: 2,
     });
@@ -124,6 +130,10 @@ describe("measureProfileDuplicates", () => {
         },
       },
     ]);
+
+    // The Siblings are the rows sharing a `company_id`, so the rows have to be given one
+    // before they are a group at all. See docs/adr/0028.
+    await assignCompanyIds(scratch.db);
 
     const stats = await measureProfileDuplicates(scratch.db);
 
@@ -195,13 +205,22 @@ describe("measureProfileDuplicates", () => {
       },
     ]);
 
+    // The Siblings are the rows sharing a `company_id`, so the rows have to be given one
+    // before they are a group at all. See docs/adr/0028.
+    await assignCompanyIds(scratch.db);
+
     const stats = await measureProfileDuplicates(scratch.db);
 
     expect(stats.totalProfiles).toBe(3);
     expect(stats.profilesInMultipleSources).toBe(3);
     expect(stats.percentageInMultipleSources).toBe(100);
     expect(stats.worstOffenders).toHaveLength(1);
-    expect(stats.worstOffenders[0]?.nameKey).toBe("acme corp");
+    // Every spelling the three Sources used, which is what makes the group legible: the
+    // Company has no name of its own.
+    expect(stats.worstOffenders[0]?.names).toEqual(
+      expect.arrayContaining(["ACME CORP", "Acme   Corp", "Acme Corp"]),
+    );
+    expect(stats.worstOffenders[0]?.names).toHaveLength(3);
     expect(stats.worstOffenders[0]?.count).toBe(3);
   });
 
@@ -247,6 +266,10 @@ describe("measureProfileDuplicates", () => {
       },
     ]);
 
+    // The Siblings are the rows sharing a `company_id`, so the rows have to be given one
+    // before they are a group at all. See docs/adr/0028.
+    await assignCompanyIds(scratch.db);
+
     const stats = await measureProfileDuplicates(scratch.db);
 
     expect(stats.totalProfiles).toBe(2);
@@ -256,6 +279,10 @@ describe("measureProfileDuplicates", () => {
   });
 
   it("handles empty database", async () => {
+    // The Siblings are the rows sharing a `company_id`, so the rows have to be given one
+    // before they are a group at all. See docs/adr/0028.
+    await assignCompanyIds(scratch.db);
+
     const stats = await measureProfileDuplicates(scratch.db);
 
     expect(stats.totalProfiles).toBe(0);
@@ -307,6 +334,10 @@ describe("measureProfileDuplicates", () => {
         },
       },
     ]);
+
+    // The Siblings are the rows sharing a `company_id`, so the rows have to be given one
+    // before they are a group at all. See docs/adr/0028.
+    await assignCompanyIds(scratch.db);
 
     const stats = await measureProfileDuplicates(scratch.db);
 
@@ -397,6 +428,10 @@ describe("measureProfileDuplicates", () => {
     // The ingest role can SELECT, INSERT and UPDATE profiles (ADR 0013). The report must still
     // read correctly through it, which is what this half proves.
     await scratch.as("rolodeck_ingest");
+
+    // The Siblings are the rows sharing a `company_id`, so the rows have to be given one
+    // before they are a group at all. See docs/adr/0028.
+    await assignCompanyIds(scratch.db);
 
     const stats = await measureProfileDuplicates(scratch.db);
     expect(stats.totalProfiles).toBe(2);

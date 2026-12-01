@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { issueField } from "../lib/zod/issues";
+import { assignCompanyIds } from "./company-identity";
 import type { Database } from "./connection";
 import {
   profileInputSchema,
@@ -259,6 +260,13 @@ export async function persistProfiles(
 
     return { inserted, updated };
   });
+
+  // Every write, not only the ones that inserted: a re-ingest can state a website a Source did
+  // not state last week, which is the fact the identity rules turn on. Outside the transaction
+  // above on purpose — the batch's own counts describe the rows it wrote, and the assignment is
+  // a second question about the whole Catalogue — and before this function answers, so a new
+  // Company Profile never reaches a reader without a `company_id`. See docs/adr/0028.
+  await assignCompanyIds(db);
 
   return {
     inserted,

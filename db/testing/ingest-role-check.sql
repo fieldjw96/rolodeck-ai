@@ -52,14 +52,14 @@ BEGIN
   WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
     AND n.nspname <> 'information_schema'
     AND n.nspname NOT LIKE 'pg\_%'
-    AND NOT (n.nspname = 'public' AND c.relname IN ('profiles', 'news_items', 'news_articles', 'news_profile_coverage', 'news_profile_site_recovery', 'events', 'event_attendances', 'job_boards', 'job_postings'))
+    AND NOT (n.nspname = 'public' AND c.relname IN ('profiles', 'news_items', 'news_articles', 'news_profile_coverage', 'news_profile_site_recovery', 'events', 'event_attendances', 'job_boards', 'job_postings', 'companies'))
     AND (
       has_table_privilege(ingest_role, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
       OR has_any_column_privilege(ingest_role, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
     );
 
   IF broader IS NOT NULL THEN
-    RAISE EXCEPTION 'rolodeck_ingest may hold no privilege beyond its nine tables, but can reach %', broader;
+    RAISE EXCEPTION 'rolodeck_ingest may hold no privilege beyond its ten tables, but can reach %', broader;
   END IF;
 
   -- None of its nine tables takes its key from a sequence, so it needs none at all. The `case`
@@ -84,7 +84,7 @@ BEGIN
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public'
-    AND c.relname IN ('profiles', 'news_items', 'news_articles', 'news_profile_coverage', 'news_profile_site_recovery', 'events', 'event_attendances', 'job_boards', 'job_postings')
+    AND c.relname IN ('profiles', 'news_items', 'news_articles', 'news_profile_coverage', 'news_profile_site_recovery', 'events', 'event_attendances', 'job_boards', 'job_postings', 'companies')
     AND (
       has_table_privilege(ingest_role, c.oid, 'TRUNCATE, REFERENCES, TRIGGER')
       OR (c.relname <> 'event_attendances' AND has_table_privilege(ingest_role, c.oid, 'DELETE'))
@@ -110,7 +110,7 @@ BEGIN
   JOIN pg_namespace n ON n.oid = c.relnamespace
   JOIN pg_attribute a ON a.attrelid = c.oid AND NOT a.attisdropped
   WHERE n.nspname = 'public'
-    AND c.relname IN ('profiles', 'news_items', 'news_articles', 'news_profile_coverage', 'news_profile_site_recovery', 'events', 'event_attendances', 'job_boards', 'job_postings')
+    AND c.relname IN ('profiles', 'news_items', 'news_articles', 'news_profile_coverage', 'news_profile_site_recovery', 'events', 'event_attendances', 'job_boards', 'job_postings', 'companies')
     AND (
       a.attname IN ('id', 'owner_id')
       OR (c.relname = 'news_articles' AND a.attname IN ('url', 'searched_for_profile_id'))
@@ -123,6 +123,14 @@ BEGIN
 
   IF broader IS NOT NULL THEN
     RAISE EXCEPTION 'rolodeck_ingest may not update a row''s id, but can update %', broader;
+  END IF;
+
+  -- `companies` is narrower than the nine tables above: select and insert, and no UPDATE on any
+  -- column of it. A Company holds nothing but its own id, so there is nothing to correct, and a
+  -- group whose membership changes gets a different `company_id` written onto its Company
+  -- Profiles instead. See docs/adr/0028.
+  IF has_any_column_privilege(ingest_role, 'public.companies'::regclass, 'UPDATE, REFERENCES') THEN
+    RAISE EXCEPTION 'rolodeck_ingest may only select and insert a Company, but can update public.companies';
   END IF;
 
   -- Postgres makes every new function executable by PUBLIC, so this counts all of those. A
