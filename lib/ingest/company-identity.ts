@@ -481,8 +481,10 @@ export function resolveCompanies(
       // Only a join that would place an undecidable row at one of its hosts is refused here. Two
       // rows that both state no website are as joinable as any other namesakes, whatever either
       // of them is also a namesake of.
-      const placesFirst = ambiguous(first.id) && groups.hostOf(second.id) !== null;
-      const placesSecond = ambiguous(second.id) && groups.hostOf(first.id) !== null;
+      const placesFirst =
+        ambiguous(first.id) && groups.hostOf(second.id) !== null;
+      const placesSecond =
+        ambiguous(second.id) && groups.hostOf(first.id) !== null;
 
       // `join` refuses the rest: a chain of name joins that would carry one group's host into
       // another's, which no single pair in it states.
