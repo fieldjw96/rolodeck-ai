@@ -150,6 +150,20 @@ Every pair is scored and every score is counted in the run log; a pair above zer
 only those at or above the display threshold are shown. See `docs/adr/0010` and `docs/adr/0022`.
 _Avoid_: relevance, score, match quality
 
+**Open role**:
+A posting a company's own job board lists as open. Stated by the board, never inferred. An
+internship is an Open role the board or its title calls one. Part of the Catalogue: the same
+rows for every User, and read from the board a company's own site links — never from a board
+name guessed at its own. A posting the board stops listing is closed rather than deleted. See
+`docs/adr/0029`.
+_Avoid_: job, vacancy, opening, listing
+
+**Job board**:
+The Ashby, Greenhouse or Lever board one Company Profile's own site links to, and which its Open
+roles are read from. One per Company Profile, and only ever one a page of theirs stated. See
+`docs/adr/0029`.
+_Avoid_: ATS, careers page, jobs page
+
 **Diary**:
 The calendar of startup Events in the reader's area. It leaves out earnings calls and
 public-company media events, and always shows an Event a Kept company attends.

@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import {
+  boolean,
   check,
   date,
   doublePrecision,
@@ -19,6 +20,14 @@ import { authUid, authUsers, authenticatedRole } from "drizzle-orm/supabase";
 
 import { AREA_VALUES, type Area } from "../lib/location/bay-area";
 import {
+  EMPLOYMENT_TYPES,
+  JOB_BOARD_PROVIDERS,
+  JOB_BOARD_STATUSES,
+  type EmploymentType,
+  type JobBoardProvider,
+  type JobBoardStatus,
+} from "./opening-input";
+import {
   SECTOR_VALUES,
   type CompanyLinks,
   type Founder,
@@ -33,13 +42,19 @@ import {
   type ProvenancedField,
 } from "./provenance";
 
-const provenanceLiterals = PROVENANCE_VALUES.map((value) => `'${value}'`).join(
-  ", ",
-);
+/**
+ * A closed list of values as the SQL literals a `check` constraint compares against, so a
+ * vocabulary is declared in TypeScript once and the constraint is built from it rather than
+ * restated. Every `*_is_controlled` and `*_is_known` check below reads this.
+ */
+const literals = (values: readonly string[]): string =>
+  values.map((value) => `'${value}'`).join(", ");
 
-const sectorLiterals = SECTOR_VALUES.map((value) => `'${value}'`).join(", ");
+const provenanceLiterals = literals(PROVENANCE_VALUES);
 
-const areaLiterals = AREA_VALUES.map((value) => `'${value}'`).join(", ");
+const sectorLiterals = literals(SECTOR_VALUES);
+
+const areaLiterals = literals(AREA_VALUES);
 
 /**
  * A company name reduced to what identity actually depends on: case-folded, with runs of
@@ -159,6 +174,20 @@ export const profiles = pgTable(
      * because null there already means the Source stated none. See docs/adr/0016.
      */
     foundersSoughtAt: timestamp("founders_sought_at", { withTimezone: true }),
+    /**
+     * When the Open roles run last read this company's own site looking for a link to its job
+     * board, or null if it never has. Not a Profile field and so not provenanced, exactly like
+     * `founders_sought_at` above, and there for the same reason: a company whose site links no
+     * board writes no `job_boards` row, so without this there would be nothing to tell "never
+     * looked" from "looked, and the site linked no board", and the never-checked-first queue in
+     * `selectOpeningsCandidates` would hand every run the same companies forever.
+     *
+     * Only ever written when the site was read. A Profile whose board is already known is
+     * checked through the board's own API and its site is not read again, which is why ordering
+     * the queue coalesces this with `job_boards.checked_at` rather than reading either alone.
+     * See docs/adr/0029.
+     */
+    boardSoughtAt: timestamp("board_sought_at", { withTimezone: true }),
     provenance: jsonb("provenance").$type<ProfileProvenance>().notNull(),
     /**
      * The name reduced to what identity actually depends on: case-folded, with runs of
@@ -744,3 +773,141 @@ export const eventAttendances = pgTable(
     }),
   ],
 );
+
+/**
+ * The job board one company's own site links to: which provider, which board on it, and what
+ * the last check of it found.
+ *
+ * One row per Company Profile, keyed by it, because a company has one careers page and the
+ * board it links from it. A row exists only once a board has been found: a site that links
+ * none leaves no row at all, and `profiles.board_sought_at` is what records that it was read.
+ *
+ * Catalogue, per docs/adr/0019: no `owner_id`, the same row for every User. See docs/adr/0029.
+ */
+export const jobBoards = pgTable(
+  "job_boards",
+  {
+    profileId: uuid("profile_id")
+      .primaryKey()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<JobBoardProvider>().notNull(),
+    /** The board's own name on that provider — the `<board>` in `jobs.lever.co/<board>`. */
+    board: text("board").notNull(),
+    /** The link as the company's own page stated it, so a stored board can be traced back. */
+    boardUrl: text("board_url").notNull(),
+    /** When this board was last asked for its postings, whatever the answer was. */
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+    status: text("status").$type<JobBoardStatus>().notNull(),
+  },
+  () => [
+    /**
+     * Text plus a check rather than an enum, the way `sector` and `decision` are constrained:
+     * the set is closed in Postgres as well as in TypeScript, including for the ingest role,
+     * which bypasses RLS on this table but not a check constraint. A fourth ATS is one more
+     * literal in `JOB_BOARD_PROVIDERS` and a migration, not a type change.
+     */
+    check(
+      "job_boards_provider_is_known",
+      sql.raw(`provider in (${literals(JOB_BOARD_PROVIDERS)})`),
+    ),
+    check(
+      "job_boards_status_is_known",
+      sql.raw(`status in (${literals(JOB_BOARD_STATUSES)})`),
+    ),
+    /** Catalogue: readable by any signed-in User, written by ingest alone. */
+    pgPolicy("job_boards_select_catalogue", {
+      for: "select",
+      to: authenticatedRole,
+      using: sql`true`,
+    }),
+    ...ingestPolicies("job_boards"),
+  ],
+);
+
+export type JobBoardRow = typeof jobBoards.$inferSelect;
+export type NewJobBoardRow = typeof jobBoards.$inferInsert;
+
+/**
+ * An Open role: one posting a company's board listed as open, with what the board said about it.
+ *
+ * A posting that stops being listed is closed by setting `closed_at`, never deleted — so the
+ * Catalogue can still say a company was hiring last month, and so ingest needs no `DELETE` on
+ * this table at all. That is half of why `rolodeck_ingest` gains nothing but select, insert and
+ * update here; see docs/adr/0029 and docs/adr/0013.
+ */
+export const jobPostings = pgTable(
+  "job_postings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    profileId: uuid("profile_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<JobBoardProvider>().notNull(),
+    /** The board's own identifier for the posting. Half the natural key below. */
+    externalId: text("external_id").notNull(),
+    title: text("title").notNull(),
+    /** As the board wrote it. Null where it stated none. */
+    location: text("location"),
+    employmentType: text("employment_type").$type<EmploymentType>().notNull(),
+    /** What the board or the title says, per `jobPostingInputSchema`. Never inferred further. */
+    isInternship: boolean("is_internship").notNull(),
+    /** `isBayArea` in `lib/location/bay-area.ts`, on `location`. */
+    isBayArea: boolean("is_bay_area").notNull(),
+    url: text("url").notNull(),
+    /** When the board says the posting was published, or null where it says nothing. */
+    postedAt: timestamp("posted_at", { withTimezone: true }),
+    /** When this run first saw the posting. Not touched when a later run sees it again. */
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    /**
+     * When the posting stopped being listed, or null while it is open. Cleared again if the
+     * board lists it once more, which boards do: a role is pulled and re-posted.
+     */
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "job_postings_provider_is_known",
+      sql.raw(`provider in (${literals(JOB_BOARD_PROVIDERS)})`),
+    ),
+    check(
+      "job_postings_employment_type_is_known",
+      sql.raw(`employment_type in (${literals(EMPLOYMENT_TYPES)})`),
+    ),
+    /** The UI Ticket renders `url` as a link, as `news_items_url_is_http` guards for News. */
+    check("job_postings_url_is_http", sql.raw("url ~ '^https?://'")),
+    /**
+     * The natural key the write path is idempotent on: one row per posting on a board, however
+     * many runs read it. Globally rather than per Company Profile, because the board's id is
+     * already unique to the board, and two Siblings sharing a board must not each store the
+     * same posting.
+     *
+     * The consequence, deliberately taken: where Siblings do share a board — one company two
+     * Sources found, each Company Profile naming the same website — a posting belongs to
+     * whichever of them checked it most recently, and `profile_id` moves rather than the row
+     * being duplicated. Nothing is closed by that move, because `recordBoardCheck` closes only
+     * the postings of the Company Profile it is checking. Which Sibling holds it is the same
+     * question the Watchlist and the News page already answer by collapsing Siblings on read,
+     * per docs/adr/0024, and the Open roles UI Ticket answers it the same way.
+     */
+    uniqueIndex("job_postings_provider_external_id_idx").on(
+      table.provider,
+      table.externalId,
+    ),
+    /** The UI Ticket reads one company's open roles. */
+    index("job_postings_profile_id_closed_at_idx").on(
+      table.profileId,
+      table.closedAt,
+    ),
+    pgPolicy("job_postings_select_catalogue", {
+      for: "select",
+      to: authenticatedRole,
+      using: sql`true`,
+    }),
+    ...ingestPolicies("job_postings"),
+  ],
+);
+
+export type JobPostingRow = typeof jobPostings.$inferSelect;
+export type NewJobPostingRow = typeof jobPostings.$inferInsert;
