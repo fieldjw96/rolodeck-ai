@@ -8,6 +8,7 @@ import {
   type SpeedrunListFixture,
 } from "../testing/fixtures";
 import { toProfileProvenance, type ScrapedProfile } from "./scraped-profile";
+import { mapSector } from "./sector";
 import {
   FOUNDER_BIO_MAX_LENGTH,
   parseSpeedrunCompanies,
@@ -280,6 +281,48 @@ describe("the sector a company's industries map to", () => {
     expect(toProfileProvenance(result.profile.attribution).sector).toBe(
       "enriched",
     );
+  });
+});
+
+describe("sector coverage, against every company in the real list fixture", () => {
+  // No company in the captured list states a first industry this maps to `other` on purpose —
+  // if one ever does, name its slug here rather than letting this test fail silently.
+  const DELIBERATELY_OTHER: ReadonlySet<string> = new Set();
+
+  it("maps every company's first industry to something other than other", () => {
+    const match =
+      /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/.exec(
+        list.html,
+      );
+    if (match?.[1] === undefined) {
+      throw new Error("no __NEXT_DATA__ payload found in the list fixture");
+    }
+
+    const payload = JSON.parse(match[1]) as {
+      props: {
+        pageProps: {
+          list: {
+            companies: readonly { slug: string; industries: string[] }[];
+          };
+        };
+      };
+    };
+    const companies = payload.props.pageProps.list.companies;
+
+    expect(companies.length).toBeGreaterThan(0);
+
+    for (const company of companies) {
+      const first = company.industries[0];
+      if (first === undefined) continue;
+
+      const { sector } = mapSector(first);
+
+      if (DELIBERATELY_OTHER.has(company.slug)) {
+        expect(sector).toBe("other");
+      } else {
+        expect(sector).not.toBe("other");
+      }
+    }
   });
 });
 
