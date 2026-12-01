@@ -120,7 +120,7 @@ export function canonicalEventUrl(value: string): string | null {
  *
  * It is not the whole defence; see `indexPagesOf`.
  */
-function namesOneEvent(canonical: string | null): boolean {
+function namesOneEvent(canonical: string | null): canonical is string {
   // A canonical key is `scheme://host` plus a path with no trailing slash, so a site's own front
   // page is exactly the one with nothing after the host.
   return canonical !== null && /^https?:\/\/[^/]+\/./.test(canonical);
@@ -196,22 +196,25 @@ const LONGEST_DROPPED_PHRASE = Math.max(
 export function reducedEventTitle(name: string): string {
   const tokens = normalisedEventTitle(name).split(" ").filter(Boolean);
 
-  for (let dropped = true; dropped && tokens.length > 1;) {
-    dropped = false;
-
+  /** Drops one trailing phrase, longest first. False where the title does not end in one. */
+  const dropOnePhrase = (): boolean => {
     for (
       let words = Math.min(LONGEST_DROPPED_PHRASE, tokens.length - 1);
       words >= 1;
       words -= 1
     ) {
-      const tail = tokens.slice(tokens.length - words).join(" ");
-
-      if (DROPPED_TRAILING_PHRASES.has(tail)) {
+      if (DROPPED_TRAILING_PHRASES.has(tokens.slice(-words).join(" "))) {
         tokens.length -= words;
-        dropped = true;
-        break;
+        return true;
       }
     }
+
+    return false;
+  };
+
+  // Repeatedly: "founders mixer san francisco" drops the place, then the gathering.
+  while (tokens.length > 1 && dropOnePhrase()) {
+    /* empty */
   }
 
   return tokens.join(" ");
@@ -384,9 +387,9 @@ function indexPagesOf(rows: readonly EventIdentityRow[]): ReadonlySet<string> {
       continue;
     }
 
-    const sources = statedBy.get(page!) ?? new Map<string, number>();
+    const sources = statedBy.get(page) ?? new Map<string, number>();
     sources.set(row.source, (sources.get(row.source) ?? 0) + 1);
-    statedBy.set(page!, sources);
+    statedBy.set(page, sources);
   }
 
   return new Set(
@@ -450,8 +453,8 @@ export function resolveEvents(
     const external = canonicalEventUrl(row.externalId);
 
     for (const page of [url, external]) {
-      if (namesOneEvent(page) && !indexPages.has(page!)) {
-        keys.add(`page\u0000${page!}`);
+      if (namesOneEvent(page) && !indexPages.has(page)) {
+        keys.add(`page\u0000${page}`);
       }
     }
 
