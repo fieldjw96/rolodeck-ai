@@ -71,6 +71,33 @@
   font-size: var(--text-sm);
 }
 
+/* The Area choices, stacked rather than gridded: each one carries a line of prose under it
+   saying what it changes, which a two-column grid would cramp. */
+.radioGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.radioOption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* The same row a checkbox's label is — an input, a gap, its text — under its own name, since
+   the control in it is a radio. */
+.radioLabel {
+  composes: checkboxLabel;
+}
+
+/* Indented to the label's text, so the description reads as belonging to that radio. */
+.radioDescription {
+  padding-inline-start: var(--space-5);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
 .error {
   padding: var(--space-3);
   background: var(--color-danger-soft);
