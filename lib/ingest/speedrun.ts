@@ -301,8 +301,7 @@ export function parseSpeedrunCompany(
   }
 
   // `sourcePage` is always stated, whatever else the page does or does not carry, which is what
-  // lets every speedrun Company Profile link back to its own speedrun page. See CLAUDE.md's
-  // CODEOWNERS note aside, and the Ticket's own Acceptance Criterion for why.
+  // lets every speedrun Company Profile link back to its own speedrun page.
   candidate.links = stated({
     linkedin: trimmed(company.linkedinUrl),
     twitter: trimmed(company.xUrl),
