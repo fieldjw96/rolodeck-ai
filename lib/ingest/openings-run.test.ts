@@ -3,10 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { ProfileProvenance } from "../../db/provenance";
 import { jobBoards, jobPostings, profiles } from "../../db/schema";
-import {
-  createScratchDb,
-  type ScratchDb,
-} from "../../db/testing/scratch-db";
+import { createScratchDb, type ScratchDb } from "../../db/testing/scratch-db";
 import { boardApiUrl, type JobBoardClient } from "./job-board-fetch";
 import {
   openingsRunFailed,
@@ -250,22 +247,30 @@ describe("readOpenRoles", () => {
     expect(await scratch.db.select().from(jobPostings)).toEqual([]);
     // It is recorded as looked at, so the next run moves on to somebody else.
     expect(
-      (await scratch.db.select({ at: profiles.boardSoughtAt }).from(profiles))[0]
-        ?.at,
+      (
+        await scratch.db.select({ at: profiles.boardSoughtAt }).from(profiles)
+      )[0]?.at,
     ).toEqual(NOW);
   });
 
   it("counts a page robots.txt refused, and asks for no board", async () => {
     await profile("Acme", "https://acme.example/");
     const site = siteOf({
-      "https://acme.example/": { kind: "disallowed", url: "https://acme.example/" },
+      "https://acme.example/": {
+        kind: "disallowed",
+        url: "https://acme.example/",
+      },
     });
     const boards = boardsOf({ "lever/acme": [] });
 
     await scratch.as("rolodeck_ingest");
     const report = await readOpenRoles(scratch.db, { site, boards, now: NOW });
 
-    expect(report).toMatchObject({ robotsRefused: 1, noLink: 0, boardsRead: 0 });
+    expect(report).toMatchObject({
+      robotsRefused: 1,
+      noLink: 0,
+      boardsRead: 0,
+    });
     expect(boards.asked).toEqual([]);
   });
 
@@ -293,9 +298,9 @@ describe("readOpenRoles", () => {
     expect(report).toMatchObject({ boardsRead: 1, postingsOpen: 1 });
     // The link it was found from survives the check that reused it.
     await scratch.reset();
-    expect(
-      (await scratch.db.select().from(jobBoards))[0]?.boardUrl,
-    ).toBe("https://acme.example/careers");
+    expect((await scratch.db.select().from(jobBoards))[0]?.boardUrl).toBe(
+      "https://acme.example/careers",
+    );
   });
 
   it("reads the site afresh for a board that was gone, so a company that moved ATS is found", async () => {
@@ -367,9 +372,9 @@ describe("readOpenRoles", () => {
     expect(await scratch.db.select().from(jobBoards)).toMatchObject([
       { status: "gone", checkedAt: later },
     ]);
-    expect(
-      (await scratch.db.select().from(jobPostings))[0]?.closedAt,
-    ).toEqual(later);
+    expect((await scratch.db.select().from(jobPostings))[0]?.closedAt).toEqual(
+      later,
+    );
   });
 
   it("writes nothing for a board whose shape has changed, and says which field", async () => {
@@ -420,7 +425,9 @@ describe("readOpenRoles", () => {
     });
 
     expect(report).toMatchObject({ boardsRead: 1, postingsOpen: 1 });
-    expect(report.rejections).toMatchObject([{ company: "Acme", field: "url" }]);
+    expect(report.rejections).toMatchObject([
+      { company: "Acme", field: "url" },
+    ]);
   });
 
   it("takes at most the limit it is given, and one company's failure costs only itself", async () => {

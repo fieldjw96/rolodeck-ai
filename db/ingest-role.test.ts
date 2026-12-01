@@ -474,16 +474,16 @@ describe("logged in as the ingest role", () => {
   it.each(["provider", "external_id", "first_seen_at"])(
     "cannot update job_postings.%s",
     async (column) => {
-      expect(
-        await refusal(`update job_postings set ${column} = null`),
-      ).toMatch(/permission denied for table job_postings/);
+      expect(await refusal(`update job_postings set ${column} = null`)).toMatch(
+        /permission denied for table job_postings/,
+      );
     },
   );
 
   it("cannot move a job board to another Company Profile", async () => {
-    expect(await refusal("update job_boards set profile_id = $1", [JACK])).toMatch(
-      /permission denied for table job_boards/,
-    );
+    expect(
+      await refusal("update job_boards set profile_id = $1", [JACK]),
+    ).toMatch(/permission denied for table job_boards/);
   });
 
   it("cannot update news_profile_coverage", async () => {

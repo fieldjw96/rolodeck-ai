@@ -169,7 +169,9 @@ describe("selectOpeningsCandidates", () => {
     ]);
 
     await scratch.as("rolodeck_ingest");
-    const candidates = await selectOpeningsCandidates(scratch.db, { limit: 10 });
+    const candidates = await selectOpeningsCandidates(scratch.db, {
+      limit: 10,
+    });
 
     expect(candidates.map((candidate) => candidate.profileId)).toEqual([
       never,
@@ -206,9 +208,9 @@ describe("selectOpeningsCandidates", () => {
 
     await scratch.as("rolodeck_ingest");
 
-    expect(await selectOpeningsCandidates(scratch.db, { limit: 1 })).toHaveLength(
-      1,
-    );
+    expect(
+      await selectOpeningsCandidates(scratch.db, { limit: 1 }),
+    ).toHaveLength(1);
   });
 });
 
@@ -225,12 +227,12 @@ describe("recordBoardCheck", () => {
     expect(written).toEqual({ open: 2, closed: 0, internships: 1 });
 
     const stored = await postingsOf(acme);
-    expect(stored.map((one) => [one.title, one.isInternship, one.closedAt])).toEqual(
-      [
-        ["Backend Engineer", false, null],
-        ["Summer Intern", true, null],
-      ],
-    );
+    expect(
+      stored.map((one) => [one.title, one.isInternship, one.closedAt]),
+    ).toEqual([
+      ["Backend Engineer", false, null],
+      ["Summer Intern", true, null],
+    ]);
     expect(stored[0]?.firstSeenAt).toEqual(NOW);
 
     expect(await boardOf(acme)).toMatchObject({
@@ -338,9 +340,9 @@ describe("recordBoardCheck", () => {
       status: "gone",
       checkedAt: LATER,
     });
-    expect(
-      (await postingsOf(acme)).every((one) => one.closedAt !== null),
-    ).toBe(true);
+    expect((await postingsOf(acme)).every((one) => one.closedAt !== null)).toBe(
+      true,
+    );
   });
 
   it("closes a posting from the provider a company has moved away from", async () => {
@@ -368,7 +370,8 @@ describe("recordBoardCheck", () => {
 
     expect(moved).toEqual({ open: 1, closed: 1, internships: 0 });
     expect(
-      (await postingsOf(acme)).map((one) => [one.provider, one.closedAt])
+      (await postingsOf(acme))
+        .map((one) => [one.provider, one.closedAt])
         // Ordered by external id: the Ashby URL sorts before the Lever slug.
         .sort(),
     ).toEqual([

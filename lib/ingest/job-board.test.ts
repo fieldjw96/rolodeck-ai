@@ -171,10 +171,16 @@ describe("careersPageLink", () => {
     "/company/careers/",
   ])("follows a same-site link whose path is %s", (path) => {
     expect(
-      jobBoardFromHtml(page(`<a href="${path}">Careers</a>`), "https://acme.com/"),
+      jobBoardFromHtml(
+        page(`<a href="${path}">Careers</a>`),
+        "https://acme.com/",
+      ),
     ).toBeNull();
     expect(
-      careersPageLink(page(`<a href="${path}">Careers</a>`), "https://acme.com/"),
+      careersPageLink(
+        page(`<a href="${path}">Careers</a>`),
+        "https://acme.com/",
+      ),
     ).toBe(`https://acme.com${path}`);
   });
 

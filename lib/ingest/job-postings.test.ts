@@ -27,7 +27,10 @@ const posting = (provider: JobBoardProvider, externalId: string) => {
     .get(provider)
     ?.postings.find((candidate) => candidate.externalId === externalId);
 
-  expect(found, `${provider} fixture must still state ${externalId}`).toBeDefined();
+  expect(
+    found,
+    `${provider} fixture must still state ${externalId}`,
+  ).toBeDefined();
   return found!;
 };
 
@@ -113,9 +116,9 @@ describe("Ashby's public job posting API", () => {
     expect(parsed.success && parsed.postings.map((one) => one.title)).toEqual([
       "Listed role",
     ]);
-    expect(
-      parsed.success && parsed.postings[0]?.employmentType,
-    ).toBe("internship");
+    expect(parsed.success && parsed.postings[0]?.employmentType).toBe(
+      "internship",
+    );
   });
 
   it.each([
@@ -147,9 +150,9 @@ describe("Greenhouse's job board API", () => {
     const postings = boards.get("greenhouse")!.postings;
 
     expect(postings.length).toBe(5);
-    expect(
-      postings.every((one) => one.employmentType === "unknown"),
-    ).toBe(true);
+    expect(postings.every((one) => one.employmentType === "unknown")).toBe(
+      true,
+    );
   });
 
   it("takes the numeric id as the external id, absolute_url as the link, updated_at as the date", () => {
@@ -194,12 +197,12 @@ describe("Lever's postings API", () => {
   it("reads a Bay Area city stated with something after it", () => {
     // "Palo Alto, CA (Open to US-based Remote)" — `cityOf` reads the city before the first comma,
     // the same way it reads a Company Profile's own location.
-    expect(posting("lever", "35cbe2ef-d92b-40cf-84c2-c51d8647782c")).toMatchObject(
-      {
-        location: "Palo Alto, CA (Open to US-based Remote)",
-        isBayArea: true,
-      },
-    );
+    expect(
+      posting("lever", "35cbe2ef-d92b-40cf-84c2-c51d8647782c"),
+    ).toMatchObject({
+      location: "Palo Alto, CA (Open to US-based Remote)",
+      isBayArea: true,
+    });
   });
 
   it.each([
@@ -256,12 +259,15 @@ describe("a board that has changed shape", () => {
     ["ashby", { jobs: {} }, "jobs"],
     ["greenhouse", { postings: [] }, "jobs"],
     ["lever", { postings: [] }, "(root)"],
-  ] as const)("rejects %s's response, naming the field", (provider, body, field) => {
-    const parsed = parseJobBoard(provider, body);
+  ] as const)(
+    "rejects %s's response, naming the field",
+    (provider, body, field) => {
+      const parsed = parseJobBoard(provider, body);
 
-    expect(parsed.success).toBe(false);
-    expect(!parsed.success && parsed.rejection.field).toBe(field);
-  });
+      expect(parsed.success).toBe(false);
+      expect(!parsed.success && parsed.rejection.field).toBe(field);
+    },
+  );
 
   it("costs one posting rather than the board when one posting is wrong", () => {
     const parsed = parseJobBoard("lever", [
@@ -282,10 +288,12 @@ describe("a board that has changed shape", () => {
       },
     ]);
 
-    expect(parsed.success && parsed.postings.map((one) => one.externalId)).toEqual(
-      ["good"],
-    );
-    expect(parsed.success && parsed.rejections).toMatchObject([{ field: "url" }]);
+    expect(
+      parsed.success && parsed.postings.map((one) => one.externalId),
+    ).toEqual(["good"]);
+    expect(parsed.success && parsed.rejections).toMatchObject([
+      { field: "url" },
+    ]);
   });
 
   it("rejects a posting whose date cannot be read, naming postedAt", () => {

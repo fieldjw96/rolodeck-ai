@@ -161,7 +161,9 @@ const LEVER_COMMITMENTS: Readonly<Record<string, EmploymentType>> = {
   temp: "temporary",
 };
 
-function leverEmploymentType(commitment: string | null | undefined): EmploymentType {
+function leverEmploymentType(
+  commitment: string | null | undefined,
+): EmploymentType {
   const key = (commitment ?? "")
     .trim()
     .toLowerCase()

@@ -66,7 +66,8 @@ const PATTERNS: readonly {
   {
     // jobs.lever.co/<board>
     provider: "lever",
-    boardIn: (url) => (host(url) === "jobs.lever.co" ? firstSegment(url) : null),
+    boardIn: (url) =>
+      host(url) === "jobs.lever.co" ? firstSegment(url) : null,
   },
 ];
 
@@ -75,7 +76,9 @@ function host(url: URL): string {
 }
 
 function firstSegment(url: URL): string | null {
-  return url.pathname.split("/").filter((segment) => segment.length > 0)[0] ?? null;
+  return (
+    url.pathname.split("/").filter((segment) => segment.length > 0)[0] ?? null
+  );
 }
 
 /**

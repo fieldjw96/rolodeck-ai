@@ -159,7 +159,12 @@ export type OpenRolesOptions = {
  */
 export async function readOpenRoles(
   db: Database,
-  { site, boards, limit = OPENINGS_PER_RUN, now = new Date() }: OpenRolesOptions,
+  {
+    site,
+    boards,
+    limit = OPENINGS_PER_RUN,
+    now = new Date(),
+  }: OpenRolesOptions,
 ): Promise<OpeningsReport> {
   const candidates = await selectOpeningsCandidates(db, { limit });
 
@@ -216,7 +221,12 @@ export async function readOpenRoles(
 
     if (response.kind === "gone") {
       const written = await recordBoardCheck(db, {
-        check: { ...toCheck, profileId: candidate.profileId, status: "gone", postings: [] },
+        check: {
+          ...toCheck,
+          profileId: candidate.profileId,
+          status: "gone",
+          postings: [],
+        },
         at: now,
       });
 

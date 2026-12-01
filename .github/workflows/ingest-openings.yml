@@ -12,7 +12,11 @@ name: Ingest - Open roles
 
 on:
   schedule:
-    - cron: "0 11 * * *" # 11:00 UTC daily, after every Source and the team-page enrichment
+    # 09:50 UTC daily, after every Source that could add a Company Profile to read a board for.
+    # Not later: `ingest-freshness.yml` runs at 16:10 UTC and `scripts/freshness-workflow.test.ts`
+    # holds it to being at least `SCHEDULE_GRACE_MS` — six hours — after the last Source of the
+    # day, so a Source past 10:10 would be judged a day late for no reason anybody chose.
+    - cron: "50 9 * * *"
   workflow_dispatch: {}
 
 concurrency:

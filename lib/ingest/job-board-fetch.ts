@@ -40,10 +40,7 @@ const MAX_BODY_LENGTH = 20_000_000;
  * encoded rather than interpolated raw: it comes from a link on somebody else's page, so it is
  * hostile input even after `jobBoardFromHtml` has held it to a slug.
  */
-export function boardApiUrl(
-  provider: JobBoardProvider,
-  board: string,
-): string {
+export function boardApiUrl(provider: JobBoardProvider, board: string): string {
   const name = encodeURIComponent(board);
 
   switch (provider) {
