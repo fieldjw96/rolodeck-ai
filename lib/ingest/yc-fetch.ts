@@ -12,6 +12,11 @@ import { YC_ORIGIN } from "./yc-sitemap";
  * convention is this project's, not a site's — and the same limit of one request a second per
  * host. Unlike those pages, a YC run makes hundreds of requests to one host, so here the limit is
  * what actually paces the run.
+ *
+ * Y Combinator's Terms of Service prohibit scraping. The risk is accepted for Rolodeck in
+ * ADR 0027; see that ADR for the mitigations, the student context, and the decision to freeze
+ * rather than delete if YC objects. `robots.txt` is checked here and in comments below.
+ * The Terms are the binding constraint, and ADR 0027 is where they are quoted.
  */
 
 export const YC_SITEMAP_URL = `${YC_ORIGIN}/companies/sitemap.xml`;
@@ -66,6 +71,14 @@ export function createYcClient({
       if (parsed.search !== "") {
         throw new Error(
           `${url} carries a query string, which this Source never requests: YC's robots.txt disallows /companies?*`,
+        );
+      }
+
+      // ADR 0027 names the scope: only public `/companies/<slug>` pages and the sitemap.
+      // Never Bookface, Work at a Startup pages, or any YC API.
+      if (!parsed.pathname.startsWith("/companies/")) {
+        throw new Error(
+          `${url} is not a /companies/ page. ADR 0027 names the scope: only /companies/<slug> and /companies/sitemap.xml.`,
         );
       }
 

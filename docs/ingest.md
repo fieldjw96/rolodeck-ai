@@ -36,7 +36,9 @@ page, which is the whole reason these are committed rather than generated.
 `https://www.ycombinator.com/companies/sitemap.xml` (`lib/ingest/yc-sitemap.ts`) for every
 `/companies/<slug>` page and its `lastmod`, skipping the `/companies/industry/` listings, then
 fetches at most 450 pages a run at one request a second through `lib/ingest/yc-fetch.ts`, the
-only YC module that touches the network. Which 450 is deterministic: up to 200 pages YC changed
+only YC module that touches the network. Y Combinator's Terms of Service prohibit scraping; ADR
+0027 records the decision to accept that risk and the mitigations that hold. The same module
+checks `robots.txt`. Which 450 is deterministic: up to 200 pages YC changed
 since yesterday, yesterday's before today's so a day's changes are all fetched by the next run
 unless YC re-dated more than 200 at once, then a window of 250 of the whole sitemap in slug order
 that advances each day, so daily runs walk all ~6200 companies in about 25 days rather than

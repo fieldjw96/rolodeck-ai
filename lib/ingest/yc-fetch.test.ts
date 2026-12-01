@@ -79,6 +79,16 @@ describe("the Y Combinator fetch client", () => {
     expect(calls).toEqual([]);
   });
 
+  it("refuses a URL outside /companies/ without sending it, per ADR 0027's scope", async () => {
+    const { fetch, calls } = fakeFetch();
+    const client = createYcClient({ fetch });
+
+    await expect(
+      client.get("https://www.ycombinator.com/work-at-startup/stripe"),
+    ).rejects.toThrow("not a /companies/ page");
+    expect(calls).toEqual([]);
+  });
+
   it("rate-limits requests to one a second per host, and lets a different host through unaffected", async () => {
     const clock = fakeClock();
     const { fetch } = fakeFetch();
