@@ -2,8 +2,14 @@ import { z } from "zod";
 
 import { parseEventInput, type EventInput } from "../../db/event-input";
 import type { IngestRejection } from "../../db/profile-input";
-import { ONLINE_EVENT_LOCATION } from "../location/bay-area";
 import { issueField } from "../zod/issues";
+import {
+  findJsonLdItemList,
+  locationOf,
+  placeSchema,
+  trimmedText,
+  type EventBatch,
+} from "./json-ld-events";
 
 /**
  * Parses a named Luma calendar page into validated Events.
@@ -17,6 +23,12 @@ import { issueField } from "../zod/issues";
  * because it is the one Luma publishes for machines to read and so the one least likely to
  * change shape for a redesign. One parser therefore serves every calendar in `LUMA_CALENDARS`;
  * nothing below is specific to any of them.
+ *
+ * Finding that list, and reading a `Place` out of one of its Events, is
+ * `lib/ingest/json-ld-events.ts`: Cerebral Valley's curated city list publishes the same
+ * document, so the two Sources share that reading rather than each keeping their own. What
+ * stays here is Luma's own two statements — the local offset its timestamps carry, and
+ * `organizer` as its statement of Attendance.
  *
  * Per CLAUDE.md, scraped data is hostile: the payload crosses a Zod schema on the way in, and
  * one that has changed shape is rejected naming the field.
@@ -43,12 +55,10 @@ export type LumaCalendar = {
  * calendars — those are a general crawl by another name and were rejected on that ground when
  * this Source was one calendar.
  *
- * **The rule for adding a fifth**: a *named* Bay Area calendar whose Events state an `organizer`
- * that is a company. All three clauses do work. Named, because a discovery page is a crawl.
- * Bay Area, because the Deck is Bay Area startups and a calendar of Nairobi meetups states
- * attendance for companies nobody here has Kept. And a company organizer, because Attendance is
- * a Source's own statement (CONTEXT.md), so a calendar whose Events state only people, or only
- * a community that is not a company, states no attendance however many Events it lists.
+ * **The rule for adding a fifth is docs/adr/0030**, which is its home: a *named* Bay Area
+ * calendar whose Events state an `organizer` that is a company. That ADR says why each clause
+ * does work, and records the one amendment to it — Cerebral Valley's curated cross-host list,
+ * `lib/ingest/cerebral-valley.ts`, which is not a Luma calendar and is not in the list below.
  *
  * Two calendars cross-listing one Event is two Events in the Diary, because `persistEvents` is
  * idempotent on `(source, external_id)` and the Source differs. That is the same cost
@@ -111,27 +121,6 @@ export const LUMA_CALENDARS: readonly LumaCalendar[] = [
   },
 ];
 
-const LD_JSON_PATTERN =
-  /<script\b[^>]*\btype="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g;
-
-/**
- * Loose about everything this parser does not read — geo, images, offers, attendance mode.
- *
- * `address` is either a `PostalAddress` or, as schema.org also allows and Luma also sends, the
- * whole address as one string. A string carries no locality to read, and rejecting an Event over
- * it would lose a real Event for a field this only ever appends to a venue name.
- */
-const placeSchema = z.looseObject({
-  "@type": z.string(),
-  name: z.string().nullish(),
-  address: z
-    .union([
-      z.string(),
-      z.looseObject({ addressLocality: z.string().nullish() }),
-    ])
-    .nullish(),
-});
-
 const organizerSchema = z.looseObject({
   "@type": z.string(),
   name: z.string(),
@@ -151,22 +140,6 @@ const lumaEventSchema = z.looseObject({
 });
 
 const listItemSchema = z.looseObject({ item: lumaEventSchema });
-
-const itemListSchema = z.looseObject({
-  "@type": z.literal("ItemList"),
-  itemListElement: z.array(z.unknown()),
-});
-
-export type EventBatch = {
-  readonly events: readonly EventInput[];
-  readonly rejections: readonly IngestRejection[];
-};
-
-/** A trimmed value, or undefined when the page held nothing worth carrying. */
-function trimmed(value: string | null | undefined): string | undefined {
-  const text = value?.trim();
-  return text === undefined || text.length === 0 ? undefined : text;
-}
 
 /**
  * The calendar date an ISO timestamp names in its own offset. Luma states every time with the
@@ -189,37 +162,6 @@ const localDate = (timestamp: string): string => timestamp.slice(0, 10);
 const localTime = (timestamp: string): string => timestamp.slice(11, 16);
 
 /**
- * Where, in words. A `Place` names either a venue ("Exploratorium") or an obfuscated area
- * ("San Francisco, CA") — Luma hides the address of an Event until someone registers — and the
- * locality is added only where the name does not already carry it.
- */
-function locationOf(
-  place: z.infer<typeof placeSchema> | null | undefined,
-): string | undefined {
-  if (place === null || place === undefined) {
-    return undefined;
-  }
-
-  if (place["@type"] === "VirtualLocation") {
-    return ONLINE_EVENT_LOCATION;
-  }
-
-  const name = trimmed(place.name);
-  const locality =
-    typeof place.address === "string"
-      ? undefined
-      : trimmed(place.address?.addressLocality);
-
-  if (name === undefined) {
-    return locality;
-  }
-
-  return locality === undefined || name.includes(locality)
-    ? name
-    : `${name}, ${locality}`;
-}
-
-/**
  * The companies the page states are hosting. Only `Organization` organizers count: a `Person`
  * hosting is not a company attending, and naming their employer would be exactly the inference
  * the Ticket rules out. A hosting organisation that is not a Company Profile in the Deck —
@@ -233,7 +175,7 @@ function attendeesOf(event: z.infer<typeof lumaEventSchema>): string[] {
 
   const names = organizers
     .filter((organizer) => organizer["@type"] === "Organization")
-    .map((organizer) => trimmed(organizer.name))
+    .map((organizer) => trimmedText(organizer.name))
     .filter((name) => name !== undefined);
 
   return [...new Set(names)];
@@ -286,67 +228,23 @@ export function reduceLumaOrganizerName(name: string): string | null {
   return reduced.length > 0 ? reduced : null;
 }
 
-function rejectedBatch(
-  field: string,
-  reason: string,
-  raw: unknown,
-): EventBatch {
-  return { events: [], rejections: [{ field, reason, raw }] };
-}
-
 /**
  * Parses a whole calendar page: finds the JSON-LD `ItemList`, and turns every listed Event into
  * a validated `EventInput` or a rejection naming its field. The same function for every calendar
  * in `LUMA_CALENDARS`, because Luma publishes them all in one shape.
  *
  * Never throws: a page with no list at all, or with JSON-LD that stopped being JSON, is one
- * rejection rather than an error that aborts the run before it can say why.
+ * rejection rather than an error that aborts the run before it can say why — see
+ * `findJsonLdItemList`.
  */
 export function parseLumaCalendar(html: string): EventBatch {
-  let list: z.infer<typeof itemListSchema> | undefined;
+  const found = findJsonLdItemList(html);
 
-  for (const match of html.matchAll(LD_JSON_PATTERN)) {
-    let payload: unknown;
-    try {
-      payload = JSON.parse(match[1]!);
-    } catch {
-      return rejectedBatch(
-        "ld+json",
-        "an embedded JSON-LD block was not valid JSON",
-        match[1],
-      );
-    }
-
-    // The page carries other JSON-LD too — the calendar's own `Organization` — which is not
-    // what this reads and not a reason to stop.
-    if (
-      typeof payload !== "object" ||
-      payload === null ||
-      (payload as Record<string, unknown>)["@type"] !== "ItemList"
-    ) {
-      continue;
-    }
-
-    const parsed = itemListSchema.safeParse(payload);
-
-    if (!parsed.success) {
-      // A failed safeParse always carries at least one issue.
-      const issue = parsed.error.issues[0]!;
-      return rejectedBatch(issueField(issue), issue.message, payload);
-    }
-
-    list = parsed.data;
-    break;
+  if (!found.success) {
+    return found.batch;
   }
 
-  if (list === undefined) {
-    return rejectedBatch(
-      "ItemList",
-      "no JSON-LD ItemList of Events found in the page",
-      html,
-    );
-  }
-
+  const list = found.list;
   const events: EventInput[] = [];
   const rejections: IngestRejection[] = [];
 
@@ -365,8 +263,8 @@ export function parseLumaCalendar(html: string): EventBatch {
 
     const event = parsed.data.item;
     const input = parseEventInput({
-      externalId: trimmed(event["@id"]),
-      name: trimmed(event.name),
+      externalId: trimmedText(event["@id"]),
+      name: trimmedText(event.name),
       startDate: localDate(event.startDate),
       startTime: localTime(event.startDate),
       endDate:
@@ -374,7 +272,7 @@ export function parseLumaCalendar(html: string): EventBatch {
           ? undefined
           : localDate(event.endDate),
       location: locationOf(event.location),
-      url: trimmed(event.url),
+      url: trimmedText(event.url),
       attendees: attendeesOf(event),
     });
 
