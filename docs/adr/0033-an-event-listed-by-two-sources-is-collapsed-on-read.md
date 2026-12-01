@@ -75,6 +75,20 @@ union-find, in this order:
    bucket of Listings sharing a start and a venue is not a group; only the pairs in it whose
    titles agree are joined.
 
+**A URL that names a website is not an identity**, which is rule 1's version of docs/adr/0028's
+"a platform host is not an identity". Techmeme's conference feed states
+`URL:https://www.techmeme.com/` on every one of its `VEVENT`s — 148 of them in
+`db/fixtures/techmeme-events.ics` — and identifies each Event by its iCalendar `UID` instead. Read
+naïvely, rule 1 would have made that whole feed one Event, which is a worse bug than the one this
+ADR fixes. So a canonical URL with no path states nothing about which Event this is, and neither
+does a page some Source states for more than one of its own Listings: `(source, external_id)` is
+unique, so two rows of one Source are two Events by that Source's own account, and a Source
+linking one page from both of them is linking an index. Both tests are on the rules rather than
+on a list of known Sources, because per CLAUDE.md scraped data is hostile — a feed whose shape
+makes a rule meaningless has to be refused by the rule, not trusted not to arrive. A refused page
+costs nothing: its Listings go to rule 2, which is where everything a page does not identify
+already goes.
+
 Fuzzy matching stays out, as docs/adr/0008 and docs/adr/0028 left it: no edit distance, no
 embeddings, nothing beyond the prefix rule above. The prefix half has the cost it has for a
 company name — "Agentics Meetup" reduces to `agentics`, which is a prefix of

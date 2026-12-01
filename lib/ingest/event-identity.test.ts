@@ -340,6 +340,91 @@ describe("two Sources listing one Event", () => {
   });
 });
 
+describe("a URL that names a website rather than an Event", () => {
+  /**
+   * Techmeme's conference feed states `URL:https://www.techmeme.com/` on every one of its
+   * `VEVENT`s — 148 of them in `db/fixtures/techmeme-events.ics` — and identifies each Event by
+   * its iCalendar `UID`. Reading that link as a claim about which Event this is would make the
+   * whole feed one Event, which is the opposite of this file's job.
+   */
+  const techmeme = (index: number, name: string, startDate: string) =>
+    row(`tm-${index}`, {
+      source: "techmeme-events",
+      externalId: `2026120${index}T170000Z-${index}@techmeme.com`,
+      name,
+      startDate,
+      url: "https://www.techmeme.com/",
+    });
+
+  it("leaves a Source's Events apart when all of them link its front page", () => {
+    const rows = [
+      techmeme(1, "Sprocket Summit", "2026-12-01"),
+      techmeme(2, "Quiet Co Demo Day", "2026-12-02"),
+      techmeme(3, "Acme Robotics Launch", "2026-12-03"),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["tm-1"], ["tm-2"], ["tm-3"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("leaves them apart even on one day, where only the title could join them", () => {
+    const rows = [
+      techmeme(1, "Sprocket Summit", "2026-12-01"),
+      techmeme(2, "Quiet Co Demo Day", "2026-12-01"),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["tm-1"], ["tm-2"]]);
+  });
+
+  it("refuses a page one Source states for two of its own Listings, path or no path", () => {
+    // An `.ics` feed stating one index URL with a path on every Event: `namesOneEvent` passes it
+    // and `indexPagesOf` refuses it.
+    const rows = [
+      row("a", {
+        source: "a-feed",
+        externalId: "uid-a@example.com",
+        name: "Sprocket Summit",
+        url: "https://example.com/events",
+      }),
+      row("b", {
+        source: "a-feed",
+        externalId: "uid-b@example.com",
+        name: "Quiet Co Demo Day",
+        url: "https://example.com/events/",
+      }),
+      // Another Source's Listing of that same index page is refused with them: the page names
+      // no Event for anybody.
+      row("c", {
+        source: "another-feed",
+        externalId: "uid-c@example.com",
+        name: "Acme Robotics Launch",
+        url: "https://example.com/events?from=feed",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"], ["c"]]);
+  });
+
+  it("still joins a page two Sources each state once", () => {
+    const rows = [
+      row("a", {
+        source: "luma-bond-ai-sf",
+        externalId: "https://luma.com/skwlv4im",
+        url: "https://luma.com/skwlv4im",
+        name: "Sprocket Summit",
+      }),
+      row("b", {
+        source: "cerebral-valley-sf",
+        externalId: "https://luma.com/skwlv4im",
+        url: "https://luma.com/skwlv4im?utm_source=cerebralvalley",
+        name: "Sprocket Summit, SF",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
+  });
+});
+
 describe("what the rules refuse to join", () => {
   it("leaves two Events at one minute in one city apart when their titles disagree", () => {
     const rows = [

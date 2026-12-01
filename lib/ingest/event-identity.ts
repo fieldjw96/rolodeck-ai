@@ -107,6 +107,25 @@ export function canonicalEventUrl(value: string): string | null {
   return `${parsed.protocol}//${host}${path}`;
 }
 
+/**
+ * Whether a canonical URL names an Event rather than a website: it has a path. Techmeme's
+ * conference feed states `URL:https://www.techmeme.com/` on every one of its `VEVENT`s — 148 of
+ * them in `db/fixtures/techmeme-events.ics` — so without this, rule 1 would read a link to a news
+ * site's front page as a claim that its whole feed is one Event.
+ *
+ * The same reasoning `identifyingHost` in `lib/ingest/company-identity.ts` applies to a Source
+ * that links its own directory page instead of a company's site: a URL that names a website
+ * states nothing about which Event this is. A path is the whole test, because no Event's own page
+ * is a site root.
+ *
+ * It is not the whole defence; see `indexPagesOf`.
+ */
+function namesOneEvent(canonical: string | null): boolean {
+  // A canonical key is `scheme://host` plus a path with no trailing slash, so a site's own front
+  // page is exactly the one with nothing after the host.
+  return canonical !== null && /^https?:\/\/[^/]+\/./.test(canonical);
+}
+
 /** Whether a canonical key names a page on Luma, which is the URL a group prefers to show. */
 function isLumaPage(canonical: string | null): boolean {
   return (
@@ -339,6 +358,45 @@ function bucketsOf(
 }
 
 /**
+ * The canonical pages that cannot name one Event, because some Source states the same one for
+ * more than one of its own Listings. `(source, external_id)` is unique, so two rows of one
+ * Source are two Events as far as that Source is concerned — and a Source that links one page
+ * from both of them is linking an index, not an Event.
+ *
+ * The backstop to `namesOneEvent`, which only catches a site's front page. Techmeme's feed states
+ * exactly that, but an `.ics` feed stating `https://example.com/events` on every `VEVENT` would
+ * pass the path test and merge a whole Source into one Event, and per CLAUDE.md scraped data is
+ * hostile: a Source whose shape makes a rule meaningless has to be refused by the rule rather
+ * than trusted not to arrive.
+ *
+ * Read off the rows given, so a reader's filtered Diary and the whole-table report can in
+ * principle disagree about whether a page is an index. Both answers are safe: refusing a page
+ * leaves its Listings to rule 2, which is where everything a page does not identify already
+ * goes.
+ */
+function indexPagesOf(rows: readonly EventIdentityRow[]): ReadonlySet<string> {
+  const statedBy = new Map<string, Map<string, number>>();
+
+  for (const row of rows) {
+    const page = canonicalEventUrl(row.url);
+
+    if (!namesOneEvent(page)) {
+      continue;
+    }
+
+    const sources = statedBy.get(page!) ?? new Map<string, number>();
+    sources.set(row.source, (sources.get(row.source) ?? 0) + 1);
+    statedBy.set(page!, sources);
+  }
+
+  return new Set(
+    [...statedBy.entries()]
+      .filter(([, sources]) => [...sources.values()].some((seen) => seen > 1))
+      .map(([page]) => page),
+  );
+}
+
+/**
  * Which of `rows` are the same Event. Deterministic: the same rows in any order give the same
  * groups and the same joins, because every bucket is enumerated in key order, every pair within
  * one in id order, and a group's root is always its lowest id.
@@ -350,7 +408,9 @@ function bucketsOf(
  *    are canonicalised by `canonicalEventUrl`, and two rows sharing any one of those keys are
  *    joined — which is how a Luma calendar's `@id` of `https://luma.com/skwlv4im` meets Cerebral
  *    Valley's `url` for the same page. A non-URL `externalId` is a key of its own, compared only
- *    against other non-URL `externalId`s.
+ *    against other non-URL `externalId`s. A URL that names a website rather than an Event is no
+ *    key at all: see `namesOneEvent` and `indexPagesOf`, which is what keeps Techmeme's feed —
+ *    every `VEVENT` of which links `https://www.techmeme.com/` — from reading as one Event.
  * 2. **Otherwise the same start, with a compatible title and the same venue, is the same Event.**
  *    `startKey`, `venueKey` and `titlesAreCompatible` are the whole of it.
  * 3. **Never the start and the venue alone.** Cerebral Valley states "San Francisco, CA" for
@@ -380,6 +440,8 @@ export function resolveEvents(
     }
   };
 
+  const indexPages = indexPagesOf(rows);
+
   // Rule 1: the page, because a URL is a Source saying which Event this is, where a title is
   // only a Source saying what it is called.
   for (const [key, bucket] of bucketsOf(rows, (row) => {
@@ -387,13 +449,13 @@ export function resolveEvents(
     const url = canonicalEventUrl(row.url);
     const external = canonicalEventUrl(row.externalId);
 
-    if (url !== null) {
-      keys.add(`page\u0000${url}`);
+    for (const page of [url, external]) {
+      if (namesOneEvent(page) && !indexPages.has(page!)) {
+        keys.add(`page\u0000${page!}`);
+      }
     }
 
-    if (external !== null) {
-      keys.add(`page\u0000${external}`);
-    } else if (row.externalId.trim().length > 0) {
+    if (external === null && row.externalId.trim().length > 0) {
       keys.add(`id\u0000${row.externalId.trim().toLowerCase()}`);
     }
 

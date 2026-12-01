@@ -1051,6 +1051,37 @@ describe("collapsing the Listings of one Event in the Diary", () => {
     });
   });
 
+  /**
+   * Techmeme states `URL:https://www.techmeme.com/` on every `VEVENT` and identifies an Event by
+   * its iCalendar `UID`, so its whole feed shares one URL. That is a link to a news site, not a
+   * claim that 148 conferences are one Event — see `namesOneEvent` in
+   * `lib/ingest/event-identity.ts`.
+   */
+  it("keeps a Source's Events apart when every one of them links its front page", async () => {
+    await persistEvents(scratch.db, {
+      source: "techmeme-events",
+      events: [
+        {
+          externalId: "20261201T170000Z-1@techmeme.com",
+          name: "Sprocket Summit",
+          startDate: "2026-12-01",
+          url: "https://www.techmeme.com/",
+          attendees: [],
+        },
+        {
+          externalId: "20261201T170000Z-2@techmeme.com",
+          name: "Quiet Co Demo Day",
+          // The same day as well, so nothing but the title is left to tell them apart.
+          startDate: "2026-12-01",
+          url: "https://www.techmeme.com/",
+          attendees: [],
+        },
+      ],
+    });
+
+    expect(await diary()).toHaveLength(2);
+  });
+
   it("collapses the past group the same way", async () => {
     await persistEvents(scratch.db, {
       source: "cerebral-valley-sf",
