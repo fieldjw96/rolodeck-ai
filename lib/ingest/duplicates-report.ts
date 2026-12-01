@@ -141,6 +141,7 @@ const RULE_WORDS: Readonly<Record<JoinRule, string>> = {
 const REASON_WORDS: Readonly<Record<ProbableReason, string>> = {
   "same-host-different-name": "one host, two names",
   "same-name-different-city": "one name, two cities",
+  "same-name-ambiguous-host": "one name, two hosts",
 };
 
 const host = (value: string | null) => value ?? "no website";

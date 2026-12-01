@@ -109,6 +109,62 @@ describe("the duplicates report", () => {
     expect(report.probable).toHaveLength(3);
   });
 
+  /**
+   * The three-Source "Camber": two companies under one name, and a third row with no website of
+   * its own that the rules refuse to place at either. The report is where an operator sees that,
+   * so the pairs have to reach it with the hosts that disagree.
+   */
+  it("names the pairs a row with no website of its own left undecided", () => {
+    const rows = [
+      {
+        id: "a",
+        name: "Camber",
+        nameKey: "camber",
+        websiteHost: "camber.health",
+        location: "New York, NY",
+        founderNames: [],
+        source: "ycombinator",
+      },
+      {
+        id: "b",
+        name: "Camber",
+        nameKey: "camber",
+        websiteHost: "cambercloud.com",
+        location: null,
+        founderNames: [],
+        source: "pear",
+      },
+      {
+        id: "c",
+        name: "Camber",
+        nameKey: "camber",
+        websiteHost: null,
+        location: null,
+        founderNames: [],
+        source: "afore",
+      },
+    ];
+    const undecided = buildDuplicatesReport(rows, resolveCompanies(rows));
+
+    expect(undecided.companies).toBe(3);
+    expect(undecided.companiesWithSiblings).toBe(0);
+    expect(undecided.probable).toEqual([
+      {
+        reason: "same-name-ambiguous-host",
+        names: ["Camber", "Camber"],
+        hosts: ["camber.health", null],
+        sources: ["ycombinator", "afore"],
+      },
+      {
+        reason: "same-name-ambiguous-host",
+        names: ["Camber", "Camber"],
+        hosts: ["cambercloud.com", null],
+        sources: ["pear", "afore"],
+      },
+    ]);
+    expect(formatDuplicatesReport(undecided)).toContain("one name, two hosts");
+  });
+
   it("reads as a report rather than as a dump", () => {
     const text = formatDuplicatesReport(report);
 

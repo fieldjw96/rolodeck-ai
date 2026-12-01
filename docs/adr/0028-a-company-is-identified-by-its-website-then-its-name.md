@@ -46,7 +46,14 @@ union-find, in this order:
    with the reason `same-host-different-name`, because a human should look rather than a rule
    guess.
 4. **Two different hosts are never the same company**, whatever the names say. This is the rule
-   that un-merges "Camber", and it outranks the name entirely.
+   that un-merges "Camber", and it outranks the name entirely. It holds of a whole group and not
+   merely of a pair: a row stating no website that a third Source lists as "Camber" too would
+   otherwise be joined to `camber.health` and to `cambercloud.com` in turn, each pair passing rule
+   5 on its own, and the two companies would be one again through it. So the union refuses any
+   join that would put two hosts in one group, a row the name matches at two different hosts is
+   joined to neither, and the pair is reported as `probable` with the reason
+   `same-name-ambiguous-host`. Two rows that both state no website are unaffected: they are
+   namesakes with nothing to contradict, and rule 5 still joins them.
 5. **The same `name_key` with at most one host stated** is joined when the first comma-separated
    field of both locations is the same city, or the two share a Founder name by `nameKeyOf`
    equality, or either location is null. Where both locations are stated and differ and no

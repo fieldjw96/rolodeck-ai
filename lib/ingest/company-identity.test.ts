@@ -32,7 +32,11 @@ const caseSchema = z.object({
   outcome: z.enum(["joined", "not-joined", "probable"]),
   rule: z.enum(["host", "name+city", "name+founder", "name-only"]).optional(),
   reason: z
-    .enum(["same-host-different-name", "same-name-different-city"])
+    .enum([
+      "same-host-different-name",
+      "same-name-different-city",
+      "same-name-ambiguous-host",
+    ])
     .optional(),
   note: z.string().optional(),
   rows: z.array(
@@ -307,6 +311,108 @@ describe("two namesakes with at most one host", () => {
 
     expect(groups).toEqual([["a"], ["b"]]);
     expect(probable).toEqual([]);
+  });
+
+  /**
+   * The Ticket's headline guarantee is about groups and not about pairs: "Camber" is two
+   * companies, and a third Source listing a "Camber" without a website must not be the bridge
+   * that makes them one. Every pair below passes the rules on its own, which is exactly why the
+   * rules are held to the group.
+   */
+  it("never lets a row stating no website join two hosts through itself", () => {
+    const { groups, joins, probable } = resolveCompanies([
+      row("a", {
+        name: "Camber",
+        websiteHost: "camber.health",
+        location: "New York, NY",
+      }),
+      row("b", { name: "Camber", websiteHost: "cambercloud.com" }),
+      row("c", { name: "Camber" }),
+    ]);
+
+    expect(groups).toEqual([["a"], ["b"], ["c"]]);
+    expect(joins).toEqual([]);
+    expect(probable).toEqual([
+      { reason: "same-name-ambiguous-host", ids: ["a", "c"] },
+      { reason: "same-name-ambiguous-host", ids: ["b", "c"] },
+    ]);
+  });
+
+  it("still joins two namesakes that both state no website", () => {
+    const { groups, joins } = resolveCompanies([
+      row("a", { name: "Camber", websiteHost: "camber.health" }),
+      row("b", { name: "Camber", websiteHost: "cambercloud.com" }),
+      row("c", { name: "Camber" }),
+      row("d", { name: "Camber" }),
+    ]);
+
+    expect(groups).toEqual([["a"], ["b"], ["c", "d"]]);
+    expect(joins).toEqual([{ rule: "name-only", ids: ["c", "d"] }]);
+  });
+
+  /**
+   * The same guarantee one step further out: no pair here states two hosts, and no row is a
+   * namesake of both, yet joining all three pairs would carry `sprocket.health` and
+   * `sprocketcloud.com` into one company. The chain is refused where it closes.
+   */
+  it("refuses a chain of name joins that would carry one group's host into another", () => {
+    const { groups, probable } = resolveCompanies([
+      row("a", {
+        name: "Sprocket",
+        websiteHost: "sprocket.health",
+        location: "Oakland, CA",
+      }),
+      row("b", {
+        name: "Sprocket",
+        websiteHost: "sprocketcloud.com",
+        location: "Austin, TX",
+      }),
+      row("c", {
+        name: "Sprocket",
+        location: "Oakland, CA",
+        founderNames: ["Ada Lovelace"],
+      }),
+      row("d", {
+        name: "Sprocket",
+        location: "Austin, TX",
+        founderNames: ["Ada Lovelace"],
+      }),
+    ]);
+
+    expect(groups).toEqual([
+      ["a", "c"],
+      ["b", "d"],
+    ]);
+    expect(probable).toEqual([
+      { reason: "same-name-different-city", ids: ["a", "d"] },
+      { reason: "same-name-different-city", ids: ["b", "c"] },
+      { reason: "same-name-ambiguous-host", ids: ["c", "d"] },
+    ]);
+  });
+
+  it("decides the ambiguous cases the same way whatever order they arrive in", () => {
+    const rows = [
+      row("a", {
+        name: "Camber",
+        websiteHost: "camber.health",
+        location: "New York, NY",
+      }),
+      row("b", { name: "Camber", websiteHost: "cambercloud.com" }),
+      row("c", { name: "Camber", location: "New York, NY" }),
+      row("d", { name: "Camber" }),
+    ];
+    const expected = JSON.stringify(resolveCompanies(rows));
+
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const shuffled = [...rows];
+
+      for (let i = shuffled.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!];
+      }
+
+      expect(JSON.stringify(resolveCompanies(shuffled))).toBe(expected);
+    }
   });
 
   it("counts a row nothing joined as a company of one", () => {

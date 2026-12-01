@@ -535,7 +535,11 @@ surface that collapses Siblings. The rules themselves are pure, in
    `flexport.com` because Flexport acquired it, and so does YC's "Flexport". Left apart, and
    reported as a probable pair with the reason `same-host-different-name`.
 4. **Two different hosts are never the same company**, whatever the names say: YC's "Camber"
-   (`camber.health`) and Pear's "Camber" (`cambercloud.com`) are two companies.
+   (`camber.health`) and Pear's "Camber" (`cambercloud.com`) are two companies. This holds of a
+   whole company and not just of a pair of rows, so a third "Camber" stating no website cannot be
+   joined to each of them in turn and make them one: a row the name matches at two different hosts
+   joins neither, and the pairs are reported as `same-name-ambiguous-host`. Two rows that both
+   state no website still join under rule 5.
 5. **The same `name_key` with at most one host stated** is one company when the first
    comma-separated field of both locations is the same city, when the two share a Founder name, or
    when either location is null. Two stated cities that differ with no Founder shared are left
@@ -559,7 +563,8 @@ ROLODECK_INGEST_DATABASE_URL=... npm run report:duplicates -- --json duplicates.
 
 It prints how many companies each rule joined (`host`, `name+city`, `name+founder`, `name-only`),
 how many companies each pair of Sources both found, and every probable pair with both names, both
-hosts, both Sources and the reason. `--json` writes the same report to a file; nothing else is
+hosts, both Sources and the reason — `same-host-different-name`, `same-name-different-city` or
+`same-name-ambiguous-host`. `--json` writes the same report to a file; nothing else is
 written anywhere. It connects as `rolodeck_ingest` and reads inside a transaction Postgres holds
 read-only.
 
