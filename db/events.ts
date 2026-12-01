@@ -559,9 +559,11 @@ export async function readDiary(
     )
     .limit(DIARY_PAST_LIMIT);
 
-  // Each group collapsed within its own half of the list: a past Event and an upcoming one are
-  // never the same Event, since both halves read the same `coalesce(end_date, start_date)`
-  // boundary against the same `today`.
+  // Each half collapsed on its own, because they are two lists with two orders and two meanings
+  // rather than one list of rows. Two Listings that disagree about the day can therefore straddle
+  // the boundary and be shown in both halves — which is the honest reading of two Sources
+  // disagreeing about when an Event is: the reader is told both days, under the heading each
+  // belongs to, rather than one of them being dropped by whichever Listing won the preference.
   return [...shown(past, true), ...shown(await upcoming, false)];
 }
 

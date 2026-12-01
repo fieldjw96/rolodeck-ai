@@ -130,6 +130,13 @@ the entry shown one that passed those filters. Ordering is still Postgres's: eac
 position of the Listing it is shown as, so the result is in the `order by` the statement asked
 for and this codebase does not reproduce the database's collation in TypeScript.
 
+The Diary's two halves — past and upcoming, with `include=past` — are collapsed one at a time,
+because they are two lists with two orders rather than one list of rows. So two Listings that
+disagree about the day can straddle that boundary and be shown in both halves. That is left as
+it is deliberately: two Sources disagreeing about when an Event is are telling a reader two
+things, and showing both days under the headings they belong to is more use than dropping
+whichever one lost the preference order.
+
 `DIARY_PAST_LIMIT` becomes a ceiling on rows rather than a count of Events: thirty past Listings
 of twenty-eight Events read as twenty-eight entries. The Diary has no paging for the difference
 to break, and "about a fortnight" survives either reading.
