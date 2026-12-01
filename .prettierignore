@@ -11,6 +11,7 @@ db/migrations
 db/fixtures/*.html
 db/fixtures/show-hn-*.json
 db/fixtures/news-search-*.json
+db/fixtures/job-board-*.json
 !db/fixtures/*.meta.json
 db/fixtures/*.xml
 db/fixtures/*.ics

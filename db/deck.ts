@@ -255,11 +255,11 @@ const deckColumns = (db: Database) => ({
   createdAt: profiles.createdAt,
 });
 
-// `foundersSoughtAt` records what ingest did, not anything about the company, so the Deck
-// neither reads nor shows it. See docs/adr/0016.
+// `foundersSoughtAt` and `boardSoughtAt` record what ingest did, not anything about the company,
+// so the Deck neither reads nor shows either. See docs/adr/0016 and docs/adr/0029.
 export type DeckProfile = Omit<
   Profile,
-  "source" | "nameKey" | "foundersSoughtAt"
+  "source" | "nameKey" | "foundersSoughtAt" | "boardSoughtAt"
 >;
 
 export type DeckPage = {

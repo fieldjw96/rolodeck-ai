@@ -1,0 +1,39 @@
+# Daily: a job posting is open until it is not, and a student's question is about today. See
+# docs/ingest.md's "Scheduled runs" for the full list.
+#
+# A run that stores no posting is not a failure here. Most companies link no board at all — the
+# Ticket measured 7 of 80 — and a board with nothing open is a legitimate answer about a
+# five-person company. `openingsRunFailed` in lib/ingest/openings-run.ts trips only when the run
+# asked for boards and every one of those requests failed, which is the network or this code
+# being broken. A board that has changed shape does not quietly return nothing: it is rejected
+# naming the field, counted as a failure, and named in the job summary.
+
+name: Ingest - Open roles
+
+on:
+  schedule:
+    # 09:50 UTC daily, after every Source that could add a Company Profile to read a board for.
+    # Not later: `ingest-freshness.yml` runs at 16:10 UTC and `scripts/freshness-workflow.test.ts`
+    # holds it to being at least `SCHEDULE_GRACE_MS` — six hours — after the last Source of the
+    # day, so a Source past 10:10 would be judged a day late for no reason anybody chose.
+    - cron: "50 9 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: ingest-openings
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  ingest:
+    uses: ./.github/workflows/ingest-run.yml
+    with:
+      source-name: openings
+      npm-script: ingest:openings
+    secrets:
+      # The only credential this needs. Open roles are Catalogue, so there is no User for it to
+      # be told about.
+      ROLODECK_INGEST_DATABASE_URL: ${{ secrets.ROLODECK_INGEST_DATABASE_URL }}
