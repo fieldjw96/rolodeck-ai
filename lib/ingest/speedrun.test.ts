@@ -247,12 +247,16 @@ describe("the sector a company's industries map to", () => {
   });
 
   it("falls through to other, attributed enriched, when no industry maps", () => {
+    // "Mobile" and "Hard Tech" name a platform and a stage descriptor, not an industry, so
+    // `lib/ingest/sector.ts` leaves both deliberately unmapped. "B2B" is not used here: Pear VC
+    // states it as a company's only tag (Ticket #401), so it is mapped to a real Sector, and
+    // using it as this test's unmapped example would collide with that.
     const result = parseSpeedrunCompany(
       pageWith({
         slug: "sprocket",
         name: "Sprocket",
         oneLiner: "A sprocket company.",
-        industries: ["B2B", "Deep Tech"],
+        industries: ["Mobile", "Hard Tech"],
       }),
       CAPTURE,
     );
@@ -260,7 +264,10 @@ describe("the sector a company's industries map to", () => {
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.profile.input.sector).toBe("other");
-    expect(result.sectorOutcome).toEqual({ kind: "fellThrough", raw: "B2B" });
+    expect(result.sectorOutcome).toEqual({
+      kind: "fellThrough",
+      raw: "Mobile",
+    });
   });
 
   it("gives other, outcome absent, enriched, when the page states no industry at all", () => {
