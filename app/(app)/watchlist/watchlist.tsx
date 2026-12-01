@@ -388,43 +388,43 @@ export function Watchlist() {
       ) : (
         <ul className={styles.grid}>
           {filtered.map((profile) => (
-          <li key={profile.id} className={styles.row}>
-            <ProfileCard
-              id={profile.id}
-              compact
-              headingLevel={2}
-              name={profile.name}
-              sector={profile.sector}
-              stage={profile.stage}
-              location={profile.location}
-              hiring={profile.hiring}
-            />
-            {/* The row's way in: a button stretched over the compact card, so the card keeps
+            <li key={profile.id} className={styles.row}>
+              <ProfileCard
+                id={profile.id}
+                compact
+                headingLevel={2}
+                name={profile.name}
+                sector={profile.sector}
+                stage={profile.stage}
+                location={profile.location}
+                hiring={profile.hiring}
+              />
+              {/* The row's way in: a button stretched over the compact card, so the card keeps
                 showing exactly what it did and the control is a real one. */}
-            <button
-              type="button"
-              className={styles.open}
-              aria-haspopup="dialog"
-              onClick={(event) => {
-                setOpener(event.currentTarget);
-                setOpenId(profile.id);
-                // Clear a stale error from a previous attempt so the reopened Dialog starts
-                // clean; a request already in flight for this Profile is left alone, so the
-                // Pass button stays disabled rather than inviting a second POST.
-                setPassStatuses((statuses) => {
-                  if (statuses.get(profile.id) !== "error") {
-                    return statuses;
-                  }
+              <button
+                type="button"
+                className={styles.open}
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  setOpener(event.currentTarget);
+                  setOpenId(profile.id);
+                  // Clear a stale error from a previous attempt so the reopened Dialog starts
+                  // clean; a request already in flight for this Profile is left alone, so the
+                  // Pass button stays disabled rather than inviting a second POST.
+                  setPassStatuses((statuses) => {
+                    if (statuses.get(profile.id) !== "error") {
+                      return statuses;
+                    }
 
-                  const next = new Map(statuses);
-                  next.delete(profile.id);
-                  return next;
-                });
-              }}
-            >
-              <span className={styles.openLabel}>Open {profile.name}</span>
-            </button>
-          </li>
+                    const next = new Map(statuses);
+                    next.delete(profile.id);
+                    return next;
+                  });
+                }}
+              >
+                <span className={styles.openLabel}>Open {profile.name}</span>
+              </button>
+            </li>
           ))}
         </ul>
       )}

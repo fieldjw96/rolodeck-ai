@@ -13,7 +13,10 @@ const MONTHS_PER_YEAR = 12;
  * whichever `Intl.RelativeTimeFormat` reads most naturally for the gap. `now` is injectable so
  * a test does not depend on when it runs.
  */
-export function formatRelativeDate(iso: string, now: Date = new Date()): string {
+export function formatRelativeDate(
+  iso: string,
+  now: Date = new Date(),
+): string {
   const days = Math.round((now.getTime() - new Date(iso).getTime()) / DAY_MS);
 
   if (days < DAYS_PER_MONTH) {

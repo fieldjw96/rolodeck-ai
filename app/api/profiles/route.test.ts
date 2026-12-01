@@ -140,6 +140,8 @@ describe("GET /api/profiles", () => {
       "created_at",
       "description",
       "founders",
+      // This company's open-role counts, from `readHiringSummary`. See docs/adr/0029.
+      "hiring",
       "id",
       "links",
       "location",
@@ -153,6 +155,7 @@ describe("GET /api/profiles", () => {
       "website",
     ]);
     expect(profile?.sources).toEqual(["seed"]);
+    expect(profile?.hiring).toEqual({ open: 0, internships: 0, bay_area: 0 });
     expect(profile?.provenance).toEqual({
       name: "scraped",
       description: "scraped",

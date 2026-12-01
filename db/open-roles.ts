@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import type { Database } from "./connection";
-import { companyPartition, sameCompany } from "./deck";
+import { sameCompany } from "./deck";
 import type { EmploymentType } from "./opening-input";
 import { jobBoards, jobPostings, profiles } from "./schema";
 

@@ -9,7 +9,10 @@ import {
 } from "react";
 
 import type { CompanyLinks, Founder } from "../../../db/profile-input";
-import { ProfileCard, type HiringBadgeData } from "../../../lib/ui/profile-card";
+import {
+  ProfileCard,
+  type HiringBadgeData,
+} from "../../../lib/ui/profile-card";
 import { StateNotice } from "../../../lib/ui/state-notice";
 import styles from "./deck.module.css";
 

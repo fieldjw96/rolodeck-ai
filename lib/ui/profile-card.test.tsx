@@ -8,7 +8,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Founder } from "../../db/profile-input";
 import {
@@ -16,14 +16,26 @@ import {
   EMPTY_NEWS_TAB_MESSAGE,
   EVENTS_TAB_ERROR_MESSAGE,
   firstSentence,
+  hiringBadgeText,
   initialsOf,
+  LOADING_ROLES_TAB_MESSAGE,
   NEWS_TAB_ERROR_MESSAGE,
+  NO_JOB_BOARD_MESSAGE,
+  NO_OPEN_ROLES_MESSAGE,
   ProfileCard,
+  ROLES_TAB_ERROR_MESSAGE,
   type EventsTabEvent,
   type NewsTabArticle,
 } from "./profile-card";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function jsonResponse(body: unknown): Response {
+  return { ok: true, json: async () => body } as Response;
+}
 
 const SAMPLE_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
@@ -707,6 +719,174 @@ describe("the News and Events tabs", () => {
       screen.getByRole("heading", { level: 1, name: "Versive" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("the Roles tab", () => {
+  it("lists each open role: title linked to its url, location, type, an Internship tag, and a relative posted date", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          roles: [
+            {
+              title: "Platform Engineer",
+              location: "San Francisco, CA",
+              employment_type: "full-time",
+              is_internship: false,
+              url: "https://jobs.lever.co/acme/platform-engineer",
+              posted_at: new Date().toISOString(),
+            },
+            {
+              title: "Summer Intern",
+              location: null,
+              employment_type: "unknown",
+              is_internship: true,
+              url: "https://jobs.lever.co/acme/summer-intern",
+              posted_at: null,
+            },
+          ],
+          has_board: true,
+        }),
+      ),
+    );
+
+    renderFull();
+    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+
+    const link = await screen.findByRole("link", {
+      name: "Platform Engineer",
+    });
+
+    expect(link).toHaveAttribute(
+      "href",
+      "https://jobs.lever.co/acme/platform-engineer",
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText("San Francisco, CA")).toBeInTheDocument();
+    expect(screen.getByText("Full-time")).toBeInTheDocument();
+    expect(screen.getByText(/^Posted /)).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("link", { name: "Summer Intern" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Internship")).toBeInTheDocument();
+
+    expect(screen.getByRole("tab", { name: "Roles (2)" })).toBeInTheDocument();
+  });
+
+  it("reads 'No open roles found on this company's job board' when the board lists nothing open", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ roles: [], has_board: true })),
+    );
+
+    renderFull();
+    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+
+    expect(await screen.findByText(NO_OPEN_ROLES_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Roles (0)" })).toBeInTheDocument();
+  });
+
+  it("reads 'No job board found' when neither the Company Profile nor any Sibling has one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ roles: [], has_board: false })),
+    );
+
+    renderFull();
+    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+
+    expect(await screen.findByText(NO_JOB_BOARD_MESSAGE)).toBeInTheDocument();
+  });
+
+  it("shows a loading message before the fetch settles", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+
+    renderFull();
+    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+
+    expect(screen.getByText(LOADING_ROLES_TAB_MESSAGE)).toBeInTheDocument();
+  });
+
+  it("shows an error, as an alert, when the fetch fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, status: 500 }) as Response),
+    );
+
+    renderFull();
+    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      ROLES_TAB_ERROR_MESSAGE,
+    );
+  });
+
+  it("fetches from GET /api/profiles/:id/roles exactly once, reselecting the tab", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ roles: [], has_board: false }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderFull();
+    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+    await screen.findByText(NO_JOB_BOARD_MESSAGE);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Company" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Roles (0)" }));
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(`/api/profiles/${SAMPLE_ID}/roles`);
+  });
+});
+
+describe("the Hiring badge", () => {
+  it.each([
+    [{ open: 3, internships: 0 }, "Hiring · 3 roles"],
+    [{ open: 3, internships: 2 }, "Hiring · 3 roles · 2 internships"],
+    [{ open: 0, internships: 0 }, null],
+  ])("reads %o as %s", (hiring, expected) => {
+    expect(hiringBadgeText(hiring)).toBe(expected);
+  });
+
+  it("shows on the full card's header when there are open roles", () => {
+    renderFull({ hiring: { open: 3, internships: 2 } });
+
+    expect(
+      screen.getByText("Hiring · 3 roles · 2 internships"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows nothing when there are no open roles, or no hiring data at all", () => {
+    renderFull({ hiring: { open: 0, internships: 0 } });
+    expect(screen.queryByText(/^Hiring ·/)).not.toBeInTheDocument();
+
+    cleanup();
+
+    renderFull({ hiring: undefined });
+    expect(screen.queryByText(/^Hiring ·/)).not.toBeInTheDocument();
+  });
+
+  it("shows on the compact card too", () => {
+    render(
+      <ProfileCard
+        id={SAMPLE_ID}
+        compact
+        headingLevel={2}
+        name="Acme"
+        sector="Hardware"
+        stage="Seed"
+        hiring={{ open: 1, internships: 0 }}
+      />,
+    );
+
+    expect(screen.getByText("Hiring · 1 roles")).toBeInTheDocument();
   });
 });
 
