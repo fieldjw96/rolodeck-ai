@@ -49,6 +49,42 @@ sitemap as captured, and refreshes the same way:
 curl https://www.ycombinator.com/companies/sitemap.xml -o db/fixtures/yc-sitemap.xml
 ```
 
+`lib/ingest/speedrun.ts` turns a16z speedrun's own public company list and company pages into
+validated `ProfileInput` records, writing under the Source `a16z-speedrun`. Both the list at
+`https://speedrun.a16z.com/companies` and a company page at `/companies/<slug>` embed their
+record as a plain JSON `__NEXT_DATA__` script tag, server-rendered on first load — unlike YC's
+directory, nothing here needs a sitemap or a second discovery step. `parseSpeedrunList` reads
+`props.pageProps.list.companies[].slug` for every company the current cohort states (SR007 as
+of November 2026; earlier cohorts load client-side from an API this Source never calls, so they
+are out of scope); `parseSpeedrunCompany` reads `props.pageProps.company` for one company's
+record. Only facts are kept: `name`, the one-liner (never the page's own longer `description`),
+`website`, `location` verbatim, a `sector` mapped from the first of the page's own `industries`
+`mapSector` maps without falling through, `stage: "not-stated"` (the page states no round, per
+`docs/adr/0015`), every stated Founder's name, role, LinkedIn and introduction — truncated to 280
+characters and stored as `bio` — and the company's own LinkedIn, X and GitHub. No photograph, no
+logo, and no cover image are ever read. Every speedrun Profile's `links.sourcePage` is its own
+speedrun page, so `lib/ui/profile-card.tsx`'s Company tab can always link back to it; this is the
+one field this Source never leaves absent. Fixtures are `db/fixtures/speedrun-companies.html`
+(the list) and two company pages, captured with `curl` and committed byte-for-byte:
+
+```
+curl https://speedrun.a16z.com/companies -o db/fixtures/speedrun-companies.html
+curl https://speedrun.a16z.com/companies/<slug> -o db/fixtures/speedrun-<slug>.html
+```
+
+with a `.meta.json` beside each recording `sourceUrl` and `capturedAt`. `npm run ingest:speedrun`
+runs it live: the list once, then every company page it names, through
+`lib/ingest/accelerator-fetch.ts` at one request a second to `speedrun.a16z.com` alone — the same
+client South Park Commons and AngelPad use, since speedrun needs nothing of its own. It exits
+non-zero when the list parses to zero slugs or when every company page fetched fails, and prints
+every rejection by name. `speedrun.a16z.com/robots.txt` answered 404 when checked on 30 November
+2026, which RFC 9309 2.3.1.3 reads as allowing everything. speedrun's own Terms of Use state
+only that the site's content "should not be used, modified, or reproduced without prior written
+consent"; Jack decided, the same day, to run this Source on the basis that it stores facts rather
+than reproducing the site, and links every Company Profile back to its own speedrun page. No ADR
+records that decision; if a16z objects, this Source is frozen the way `docs/adr/0027` describes
+for YC's own Terms.
+
 `show-hn` is a **Retired Source** (`docs/adr/0025`): its scheduled workflow is deleted, the
 script below still runs by hand, and the Company Profiles a hand run writes are not dealt by the
 Deck, gathered for by News or read for a team by the enrichment. The same holds for `sec-form-d`,
@@ -154,18 +190,63 @@ to write unless the answer is `rolodeck_ingest`.
 
 Events come from named Sources, each tested offline against a capture in `db/fixtures/`.
 `techmeme-events` reads Techmeme's own iCalendar feed, which lists conferences and so states no
-attendance. The rest are Luma calendars, where the Diary's Attendance comes from: one parser,
+attendance. Four are Luma calendars, where most of the Diary's Attendance comes from: one parser,
 `parseLumaCalendar` in `lib/ingest/luma-calendar.ts`, reads the schema.org JSON-LD every Luma
 calendar publishes, and the calendars read are the entries in `LUMA_CALENDARS`: `luma-bond-ai-sf`,
 `luma-ai-events-sf`, `luma-silicon-valley-ai-hub` and `luma-frontier-tower-sf`. Each is its own
-Source slug, so one calendar going stale cannot hide behind another; that module's header says why
-each is read and states the rule for adding another. An Event's hosting organisations are its
-stated Attendance, and nothing else is: a company named only in an Event's prose is not an
-attendee.
+Source slug, so one calendar going stale cannot hide behind another. **The rule for adding a
+fifth is `docs/adr/0030`**, which is its home: a named Bay Area calendar whose Events state an
+`organizer` that is a company. An Event's hosting organisations are its stated Attendance, and
+nothing else is: a company named only in an Event's prose is not an attendee.
+
+`cerebral-valley-sf` is the one Source that rule does not cover, and `docs/adr/0030` is also the
+amendment that admits it. Cerebral Valley publishes a curated, cross-host list of the next ~30
+hours of Bay Area AI events as the same JSON-LD `ItemList` shape — so
+`lib/ingest/json-ld-events.ts` holds what the two readings share, and
+`parseCerebralValleyEvents` in `lib/ingest/cerebral-valley.ts` holds what is this Source's own.
+Two things are: the list states its times in UTC rather than in the Event's own offset, so they
+are converted to `BAY_AREA_TIME_ZONE` before the day and the clock are read; and only Bay Area
+Events are kept, judged on the `addressLocality` the list states, with an online Event kept as
+`ONLINE_EVENT_LOCATION`.
+
+The list names no organizer, so Attendance for it is read from each Event's own luma.com page —
+`parseLumaEventHosts` in `lib/ingest/luma-event-hosts.ts`, at most `CV_HOST_PAGES_PER_RUN` pages
+a run, one request a second, and **no request to any host but `cerebralvalley.ai` and
+`luma.com`**: Eventbrite's and Meetup's terms prohibit automated access, so those Events are
+written with no Attendance and their URLs are never fetched. A luma.com host becomes an attendee
+only when its website host matches a Company Profile's, or when neither states a website and the
+names agree; a name that matches while the websites disagree is counted as
+`host_website_mismatch`, not linked. The run prints `host_pages_read`, `attendances_stated` and
+`host_website_mismatch` under that Source's own summary.
 
 `persistEvents` in `db/events.ts` is the one write path into `events` and `event_attendances`,
 idempotent on `(source, external_id)`, and it matches each attendee to Company Profiles
 on `name_key`.
+
+The robots positions for the two sites the events Sources read beyond Techmeme, re-checked with
+`curl` on 2026-11-30 and recorded in each module's own header:
+
+- **`cerebralvalley.ai/robots.txt`** — the `User-agent: *` group allows `/` and disallows
+  `/auth/`, `/api/`, `/profile/create`, `/events/~/`, `/showcase/~/`, `/*.json$`, and URLs
+  carrying any of a list of query parameters. `/events/san-francisco` is none of them, and it is
+  the one path this Source requests. **`cerebralvalley.ai/terms` is a 404**: the site publishes
+  no terms of use beyond that file.
+- **`luma.com/robots.txt`** — unchanged from what `lib/ingest/luma-calendar.ts` already records.
+  The only group is `User-agent: Googlebot`, disallowing `/social-share`, `/in/`, `/company/`
+  and `/session-*`. There is no `User-agent: *` group, so nothing is disallowed to this
+  project's client, and both a calendar page and an Event's own `/<slug>` page would be allowed
+  even under Googlebot's rules.
+
+The events fixtures refresh the same way the company ones do:
+
+```
+curl https://cerebralvalley.ai/events/san-francisco -o db/fixtures/cerebral-valley-sf.html
+curl https://luma.com/<slug> -o db/fixtures/luma-event-<slug>.html
+```
+
+with a `.meta.json` beside each recording `sourceUrl` and `capturedAt`. Do not hand-write one: a
+parser tested against invented markup proves nothing about the real page, and this Source in
+particular depends on the real list naming Events on hosts it must never request.
 
 `npm run ingest:events` fetches every Source live and writes through
 `ROLODECK_INGEST_DATABASE_URL`, like the Profile Sources. Run those first: an attendee only links
@@ -175,11 +256,13 @@ a calendar naming companies nobody has Kept reads differently from one naming no
 
 ## Scheduled runs
 
-The five live Sources above are on a schedule in `.github/workflows/`, not run by hand.
+The seven live Sources above are on a schedule in `.github/workflows/`, not run by hand.
 `ingest-accelerator-batches.yml` (South Park Commons, AngelPad and Afore Capital — AngelPad's
 own `data-filter` carries the token `exited` for a company it says has left the portfolio,
 rejected naming `status` the same as a YC page stating one; Afore's own `.aquire_tag` carries
-the acquirer's name for the same reason, rejected naming `aquire_tag`) runs
+the acquirer's name for the same reason, rejected naming `aquire_tag`) and `ingest-speedrun.yml`
+(a16z speedrun, thirty minutes after the other three so the four accelerator-shaped Sources do
+not all start at once) run
 weekly, Monday mornings UTC: company Sources change slowly, and those are sites
 `lib/ingest/throttle.ts` already asks this project to be polite to. `ingest-events.yml`
 and `ingest-news.yml` run daily, since the Diary and News go stale by definition.
