@@ -3,14 +3,20 @@ import type { Database } from "../../db/connection";
 import { profiles } from "../../db/schema";
 
 /**
- * Statistics about profiles that appear under multiple sources.
+ * Statistics about the Companies that more than one Source found — the Siblings the Deck
+ * collapses on read. Counted by `company_id` since docs/adr/0028 rather than by `name_key`: two
+ * namesakes in two cities were never one company, and a company two Sources spelled differently
+ * was always one.
  */
 export interface DuplicateStats {
   totalProfiles: number;
   profilesInMultipleSources: number;
   percentageInMultipleSources: number;
   worstOffenders: Array<{
-    nameKey: string;
+    /** The `company_id`, or the Profile's own id where the assignment has not reached it. */
+    companyKey: string;
+    /** Every name the group's Company Profiles carry, sorted, so a reader can tell which it is. */
+    names: string[];
     sources: string[];
     count: number;
   }>;
@@ -38,7 +44,7 @@ export async function readOnly<T>(
 }
 
 /**
- * Analyze how many profiles appear under multiple sources by name_key.
+ * Analyze how many Company Profiles appear under multiple Sources, by Company.
  * Returns a DuplicateStats object with the count, percentage, and worst offenders.
  *
  * Every query runs inside {@link readOnly}, so the report cannot write even though the
@@ -59,22 +65,27 @@ async function measure(db: Database): Promise<DuplicateStats> {
   // Find profiles that appear under multiple sources using raw SQL subquery
   // We need to use raw SQL for the aggregation and grouping
   type DuplicateRow = {
-    name_key: string;
+    company_key: string;
+    names: string[];
     sources: string[];
     source_count: number;
     profile_count: number;
   };
 
+  // The group key is `companyPartition` in `db/deck.ts` spelled out: a row the identity
+  // assignment has not reached keys on its own id, so unassigned rows are one company each
+  // rather than one company between them. See docs/adr/0028.
   const duplicatesResult = (await db.execute<DuplicateRow>(sql`
     select
-      name_key,
+      coalesce('company:' || company_id::text, 'profile:' || id::text) as company_key,
+      array_agg(distinct name order by name) as names,
       array_agg(distinct source order by source) as sources,
       count(distinct source) as source_count,
       count(*) as profile_count
     from profiles
-    group by name_key
+    group by 1
     having count(distinct source) > 1
-    order by source_count desc
+    order by source_count desc, company_key asc
   `)) as unknown;
 
   // Handle both array and object return types depending on database driver
@@ -103,7 +114,8 @@ async function measure(db: Database): Promise<DuplicateStats> {
     profilesInMultipleSources,
     percentageInMultipleSources,
     worstOffenders: duplicatesArray.map((row: DuplicateRow) => ({
-      nameKey: row.name_key,
+      companyKey: row.company_key,
+      names: row.names,
       sources: row.sources,
       count: Number(row.source_count),
     })),
@@ -122,13 +134,13 @@ export function formatDuplicateReport(stats: DuplicateStats): string {
   );
 
   if (stats.worstOffenders.length === 0) {
-    lines.push("No profiles appear under multiple sources.");
+    lines.push("No companies appear under multiple sources.");
   } else {
     lines.push("");
     lines.push("Worst offenders (appearing under most sources):");
     for (const offender of stats.worstOffenders) {
       lines.push(
-        `  "${offender.nameKey}" appears under ${offender.count} sources: ${offender.sources.join(", ")}`,
+        `  "${offender.names.join('" / "')}" appears under ${offender.count} sources: ${offender.sources.join(", ")}`,
       );
     }
   }

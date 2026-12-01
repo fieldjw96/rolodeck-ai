@@ -1,3 +1,4 @@
+import { assignCompanyIds } from "../company-identity";
 import type { Database } from "../connection";
 import type { CompanyLinks, Founder } from "../profile-input";
 import type { ProfileProvenance } from "../provenance";
@@ -52,6 +53,11 @@ export async function seedProfiles(
     )
     .returning({ id: profiles.id });
 
+  // Every Company Profile reaches a reader with a `company_id`, as it does in the app, where
+  // `persistProfiles` assigns one after every write. The names here are all different, so each
+  // seeded Profile is a Company of its own. See docs/adr/0028.
+  await assignCompanyIds(db);
+
   return written.map((row) => row.id);
 }
 
@@ -69,7 +75,7 @@ export type SiblingSpec = {
 
 /**
  * One company that `sources` all found: that many Company Profiles with the one name, and so
- * the one generated `name_key`, which is what makes them siblings. `(source, name_key)` is the
+ * the one `company_id` that `assignCompanyIds` gives them, which is what makes them siblings. `(source, name_key)` is the
  * Catalogue's key per docs/adr/0008, so this is the shape of the Catalogue today and not a
  * state a test had to force.
  *
@@ -121,6 +127,12 @@ export async function seedSiblings(
       })),
     )
     .returning({ id: profiles.id });
+
+  // What makes these rows Siblings: one `company_id`, assigned by the identity rules rather than
+  // written here, so a test seeds the Catalogue the shape ingest leaves it in. They share a name
+  // and state at most one website host between them, so docs/adr/0028's rules join them — two
+  // rows at two different hosts would deliberately not be Siblings, whatever they are called.
+  await assignCompanyIds(db);
 
   return written.map((row) => row.id);
 }

@@ -146,9 +146,13 @@ describe("GET /api/profiles", () => {
       "name",
       "provenance",
       "sector",
+      // Every Source that found the company, which is a fact about it rather than about the row
+      // dealt — `source` itself stays off the wire. See docs/adr/0028.
+      "sources",
       "stage",
       "website",
     ]);
+    expect(profile?.sources).toEqual(["seed"]);
     expect(profile?.provenance).toEqual({
       name: "scraped",
       description: "scraped",

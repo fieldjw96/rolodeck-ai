@@ -352,6 +352,26 @@ describe("the full card", () => {
     ).toBeInTheDocument();
   });
 
+  it("names every Source that found the company on the Company panel", () => {
+    renderFull({ sources: ["ycombinator", "pear"] });
+
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Company" })).getByText(
+        "Listed by: Pear VC, Y Combinator",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing about Sources where the caller passes none", () => {
+    renderFull();
+
+    expect(screen.queryByText(/Listed by/)).not.toBeInTheDocument();
+
+    renderFull({ sources: [] });
+
+    expect(screen.queryByText(/Listed by/)).not.toBeInTheDocument();
+  });
+
   it("shows the Sectors chip and Stage figure as words, not as their stored slugs", () => {
     renderFull({ sector: "saas-enterprise", stage: "series-b-plus" });
 

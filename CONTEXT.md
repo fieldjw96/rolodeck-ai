@@ -23,13 +23,23 @@ Catalogue, so the same Company Profile is the same row for every User. Formerly 
 qualify it always now that **User Profile** below is a distinct thing.
 _Avoid_: card, entry, listing, and the bare word Profile
 
+**Company**:
+The identity behind the Siblings: one real company, however many Sources found it, held as a row
+in `companies` and pointed at by `profiles.company_id`. It carries no fields of its own — a
+Company is not a better Company Profile, it is the answer to "are these two rows the same
+company?" — and it is assigned by the rules in `docs/adr/0028`: a shared website host with
+compatible names, or a shared name where at most one host is stated and the place or a Founder
+agrees. Two different website hosts are never one Company.
+_Avoid_: entity, canonical profile, the master record
+
 **Siblings**:
-The Company Profiles sharing one `name_key` — one company that more than one Source found,
+The Company Profiles sharing one `company_id` — one Company that more than one Source found,
 which `(source, name_key)` keeps as one row per Source. Siblings are peers: nothing merges
 them or decides which Source is right. The Deck deals one of them, and the Watchlist and the
-News page name the company once, by collapsing them where they are read. See `docs/adr/0008`
-and `docs/adr/0024`. The dealt card also fills a field its own row leaves blank from a Sibling
-that states it, and never overwrites a field its own row states.
+News page name the company once, by collapsing them where they are read. See `docs/adr/0008`,
+`docs/adr/0024` and `docs/adr/0028`, which moved the collapse off `name_key`. The dealt card
+also fills a field its own row leaves blank from a Sibling that states it, and never overwrites
+a field its own row states, and it names every Source that found the Company.
 _Avoid_: duplicate, copy, match, the merged company
 
 **Founder**:

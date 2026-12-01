@@ -1,0 +1,262 @@
+[
+  {
+    "case": "cambio",
+    "outcome": "joined",
+    "rule": "host",
+    "note": "Pear spells the suffix as a word and YC leaves it off. One company at cambio.ai.",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "source": "ycombinator",
+        "name": "Cambio",
+        "website": "https://cambio.ai",
+        "location": "San Francisco, CA",
+        "founderNames": []
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "source": "pear",
+        "name": "Cambio AI",
+        "website": "https://cambio.ai/",
+        "location": null,
+        "founderNames": []
+      }
+    ]
+  },
+  {
+    "case": "prohost",
+    "outcome": "joined",
+    "rule": "host",
+    "note": "The suffix glued on rather than written as a word: prohost is a prefix of prohostai.",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "source": "ycombinator",
+        "name": "ProhostAI",
+        "website": "https://www.prohost.ai",
+        "location": "San Francisco, CA",
+        "founderNames": []
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "source": "pear",
+        "name": "Prohost AI",
+        "website": "https://prohost.ai",
+        "location": null,
+        "founderNames": []
+      }
+    ]
+  },
+  {
+    "case": "vanta",
+    "outcome": "joined",
+    "rule": "host",
+    "note": "The same name and the same host, written two ways.",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "source": "ycombinator",
+        "name": "Vanta",
+        "website": "https://vanta.com",
+        "location": "San Francisco, CA",
+        "founderNames": ["Christina Cacioppo"]
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "source": "pear",
+        "name": "Vanta",
+        "website": "https://www.vanta.com/",
+        "location": null,
+        "founderNames": []
+      }
+    ]
+  },
+  {
+    "case": "jo",
+    "outcome": "joined",
+    "rule": "host",
+    "note": "A two-letter name nothing but the host could have matched, at askjo.ai.",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "source": "ycombinator",
+        "name": "jo",
+        "website": "https://askjo.ai",
+        "location": "San Francisco, CA",
+        "founderNames": []
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "source": "afore",
+        "name": "Jo",
+        "website": "https://askjo.ai/",
+        "location": null,
+        "founderNames": []
+      }
+    ]
+  },
+  {
+    "case": "datacurve",
+    "outcome": "joined",
+    "rule": "host",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "source": "ycombinator",
+        "name": "Datacurve",
+        "website": "https://datacurve.ai",
+        "location": "San Francisco, CA",
+        "founderNames": []
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000a",
+        "source": "afore",
+        "name": "Datacurve",
+        "website": "https://www.datacurve.ai",
+        "location": null,
+        "founderNames": []
+      }
+    ]
+  },
+  {
+    "case": "doordash",
+    "outcome": "joined",
+    "rule": "name-only",
+    "note": "Pear links its own directory page, which is no identity at all, so the name is all there is to go on and one side states no place.",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-00000000000b",
+        "source": "ycombinator",
+        "name": "DoorDash",
+        "website": "https://doordash.com",
+        "location": "San Francisco, CA",
+        "founderNames": []
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000c",
+        "source": "pear",
+        "name": "DoorDash",
+        "website": "https://pear.vc/companies/doordash/",
+        "location": null,
+        "founderNames": []
+      }
+    ]
+  },
+  {
+    "case": "camber",
+    "outcome": "not-joined",
+    "note": "Two hosts, so never one company whatever the name says. Health care in New York and cloud infrastructure elsewhere.",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-00000000000d",
+        "source": "ycombinator",
+        "name": "Camber",
+        "website": "https://camber.health",
+        "location": "New York, NY",
+        "founderNames": []
+      },
+      {
+        "id": "00000000-0000-4000-8000-00000000000e",
+        "source": "pear",
+        "name": "Camber",
+        "website": "https://cambercloud.com",
+        "location": null,
+        "founderNames": []
+      }
+    ]
+  },
+  {
+    "case": "glide",
+    "outcome": "not-joined",
+    "note": "Two hosts again, and two names that are the same word.",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-00000000000f",
+        "source": "ycombinator",
+        "name": "Glide",
+        "website": "https://buildwithglide.com",
+        "location": "San Francisco, CA",
+        "founderNames": []
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "source": "pear",
+        "name": "Glide",
+        "website": "https://withglide.com",
+        "location": null,
+        "founderNames": []
+      }
+    ]
+  },
+  {
+    "case": "contrast",
+    "outcome": "probable",
+    "reason": "same-name-different-city",
+    "note": "One host between them, so the name could have joined these two — and the cities say no.",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "source": "ycombinator",
+        "name": "Contrast",
+        "website": "https://mismatch.app",
+        "location": "New York, NY",
+        "founderNames": []
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000012",
+        "source": "a16z-speedrun",
+        "name": "Contrast",
+        "website": null,
+        "location": "San Francisco, CA",
+        "founderNames": []
+      }
+    ]
+  },
+  {
+    "case": "flip",
+    "outcome": "probable",
+    "reason": "same-name-different-city",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "source": "ycombinator",
+        "name": "Flip",
+        "website": "https://justflip.com",
+        "location": "Los Angeles, CA",
+        "founderNames": []
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000014",
+        "source": "a16z-speedrun",
+        "name": "Flip",
+        "website": null,
+        "location": "Berkeley, CA",
+        "founderNames": []
+      }
+    ]
+  },
+  {
+    "case": "fieldbook",
+    "outcome": "probable",
+    "reason": "same-host-different-name",
+    "note": "An acquisition: Pear's Fieldbook now redirects to the acquirer's site, which YC lists under its own name.",
+    "rows": [
+      {
+        "id": "00000000-0000-4000-8000-000000000015",
+        "source": "pear",
+        "name": "Fieldbook",
+        "website": "https://flexport.com",
+        "location": null,
+        "founderNames": []
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000016",
+        "source": "ycombinator",
+        "name": "Flexport",
+        "website": "https://www.flexport.com/",
+        "location": "San Francisco, CA",
+        "founderNames": []
+      }
+    ]
+  }
+]

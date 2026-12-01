@@ -4,6 +4,7 @@ import { useId, useState, type KeyboardEvent } from "react";
 
 import { NOT_STATED_STAGE } from "../../db/not-stated-stage";
 import type { CompanyLinks, Founder } from "../../db/profile-input";
+import { sourceLabels } from "./source-labels";
 import { SECTOR_LABELS } from "../../db/sector-labels";
 import { STAGE_LABELS } from "../../db/stage-labels";
 import { formatEventTime } from "./event-time";
@@ -76,6 +77,13 @@ type ProfileCardProps = {
   founders?: readonly Founder[] | null;
   /** The company's own links beyond `website`. Null or absent when the Source stated none. */
   links?: CompanyLinks | null;
+  /**
+   * Every Source that found this company: the distinct `source` of the Company Profile dealt and
+   * of each of its Siblings, which `readDeckPage` and the Watchlist both send. Absent where a
+   * caller has none to pass, and then the Company tab says nothing about Sources rather than
+   * claiming the company was found once. See docs/adr/0028.
+   */
+  sources?: readonly string[];
   /** The Deck's card is the page's only subject and carries its `h1`; the Watchlist's cards
    * sit under a heading of their own, so theirs are one level down. */
   headingLevel: 1 | 2;
@@ -204,6 +212,7 @@ function FullCard({
   website,
   founders,
   links,
+  sources,
   headingLevel,
   news,
   events,
@@ -311,6 +320,7 @@ function FullCard({
               stage={stage}
               location={location}
               links={links}
+              sources={sources}
             />
           ) : tab === "team" ? (
             <TeamPanel founders={stated} />
@@ -335,13 +345,16 @@ function CompanyPanel({
   stage,
   location,
   links,
+  sources,
 }: {
   description: string | undefined;
   sector: string;
   stage: string;
   location: string | null | undefined;
   links: CompanyLinks | null | undefined;
+  sources: readonly string[] | undefined;
 }) {
+  const listedBy = sources === undefined ? [] : sourceLabels(sources);
   return (
     <>
       <dl className={styles.figures}>
@@ -368,6 +381,13 @@ function CompanyPanel({
       <ul className={styles.chips} aria-label="Sectors">
         <li className={styles.chip}>{labelOf(sector, SECTOR_LABELS)}</li>
       </ul>
+
+      {/* Which lists found the company, named once however many of their rows the Catalogue
+          holds: three Sources agreeing is a fact about the company, and the collapse that deals
+          one card per company is exactly what used to hide it. See docs/adr/0028. */}
+      {listedBy.length === 0 ? null : (
+        <p className={styles.listedBy}>Listed by: {listedBy.join(", ")}</p>
+      )}
 
       {links?.sourcePage === undefined ? null : (
         <LinkChips

@@ -246,6 +246,11 @@
   overflow-wrap: anywhere;
 }
 
+.listedBy {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
 .linkChip {
   background: transparent;
   border-color: var(--color-border-strong);

@@ -23,6 +23,8 @@ type Profile = {
   location: string | null;
   founders: Founder[] | null;
   links: CompanyLinks | null;
+  /** Every Source that found the company, which the Company tab names. */
+  sources?: string[];
 };
 
 type ProfilesPage = {
@@ -862,6 +864,7 @@ export function Deck() {
             website={profile.website}
             founders={profile.founders}
             links={profile.links}
+            sources={profile.sources}
           />
         </div>
 
@@ -893,6 +896,7 @@ export function Deck() {
               website={leaving.profile.website}
               founders={leaving.profile.founders}
               links={leaving.profile.links}
+              sources={leaving.profile.sources}
             />
           </div>
         )}
