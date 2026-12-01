@@ -132,10 +132,7 @@ export async function assignCompanyIds(
         .where(
           and(
             inArray(profiles.id, [...group]),
-            or(
-              isNull(profiles.companyId),
-              ne(profiles.companyId, companyId),
-            ),
+            or(isNull(profiles.companyId), ne(profiles.companyId, companyId)),
           ),
         )
         .returning({ id: profiles.id });

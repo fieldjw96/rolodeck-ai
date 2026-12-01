@@ -29,8 +29,7 @@ export type CompanyIdentityRow = {
 
 /** Why two rows are a pair a human should look at rather than a pair the rules joined. */
 export type ProbableReason =
-  | "same-host-different-name"
-  | "same-name-different-city";
+  "same-host-different-name" | "same-name-different-city";
 
 /**
  * Two Company Profiles the rules deliberately left apart, and why. Carried by id alone: the
@@ -123,7 +122,10 @@ const PLATFORM_SUFFIXES: readonly string[] = [
  * `profiles.website_host` already stores, and null where it is a platform rather than a company.
  */
 export function identifyingHost(websiteHost: string | null): string | null {
-  const host = websiteHost?.trim().toLowerCase().replace(/^www\./, "");
+  const host = websiteHost
+    ?.trim()
+    .toLowerCase()
+    .replace(/^www\./, "");
 
   if (host === undefined || host.length === 0) {
     return null;
@@ -158,7 +160,10 @@ const TRAILING_TOKENS: readonly string[] = [
  * it would make it compatible with every name there is.
  */
 export function reducedNameForm(nameKey: string): string {
-  const tokens = nameKey.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const tokens = nameKey
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
 
   while (tokens.length > 1) {
     const last = tokens[tokens.length - 1]!;
@@ -350,7 +355,9 @@ export function resolveCompanies(
 
   // Rules 1 to 3: the website first, because a host is a claim about which company this is and a
   // name is only a claim about what it is called.
-  for (const bucket of groupBy(rows, (row) => identifyingHost(row.websiteHost))) {
+  for (const bucket of groupBy(rows, (row) =>
+    identifyingHost(row.websiteHost),
+  )) {
     for (const [first, second] of pairs(bucket)) {
       if (namesAreCompatible(first.nameKey, second.nameKey)) {
         join("host", first, second);

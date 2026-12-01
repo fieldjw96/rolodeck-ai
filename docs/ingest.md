@@ -510,16 +510,65 @@ naming the field that stopped it. A run that stores nothing is a success: most c
 board, and a five-person company with nothing open is a legitimate answer. The run exits
 non-zero only when it asked for boards and every one of those requests failed.
 
+## Company identity
+
+A company is one entry in the Deck, the Watchlist, News and the Diary however many Sources found
+it, and a namesake inherits nothing. Which rows are one company is `profiles.company_id`, written
+by `assignCompanyIds` (`db/company-identity.ts`) after every ingest write and read by every
+surface that collapses Siblings. The rules themselves are pure, in
+`lib/ingest/company-identity.ts`, and applied in this order:
+
+1. **A platform host is not an identity.** A `website_host` on `NON_COMPANY_HOSTS` — `pear.vc`,
+   `speedrun.a16z.com`, `afore.vc`, `ycombinator.com`, `linkedin.com`, `x.com`, `github.com`, a
+   `*.vercel.app`, a `*.notion.site` and the rest of that list — is read as no host at all. A
+   Source linking its own directory page states nothing about which company a row is.
+2. **The same website host and compatible names are the same company.** Two names are compatible
+   when their reduced forms are equal or one is a prefix of the other, where the reduced form is
+   `name_key` without spaces, punctuation or a trailing `ai`, `labs`, `inc`, `hq`, `co` or
+   `technologies`. So YC's "Cambio" and Pear's "Cambio AI" at `cambio.ai` are one company, and so
+   are "ProhostAI" and "Prohost AI" at `prohost.ai`.
+3. **The same website host and incompatible names are not.** Pear's "Fieldbook" carries
+   `flexport.com` because Flexport acquired it, and so does YC's "Flexport". Left apart, and
+   reported as a probable pair with the reason `same-host-different-name`.
+4. **Two different hosts are never the same company**, whatever the names say: YC's "Camber"
+   (`camber.health`) and Pear's "Camber" (`cambercloud.com`) are two companies.
+5. **The same `name_key` with at most one host stated** is one company when the first
+   comma-separated field of both locations is the same city, when the two share a Founder name, or
+   when either location is null. Two stated cities that differ with no Founder shared are left
+   apart and reported as `same-name-different-city`.
+
+Nothing fuzzier: no edit distance and no embeddings. Nothing is merged or deleted either — each
+Source keeps its own row, its own provenance and its own idempotence on `(source, name_key)`. See
+ADR 0028, which amends ADR 0024, and ADR 0008 for the write key.
+
+`profiles.website_host` is a generated stored column: the host of `website`, lower-cased, with the
+scheme, the path, the query, the fragment and a leading `www.` removed, and null when `website` is.
+
+### The duplicates report
+
+What the rules did to the live Catalogue, and the pairs they refused to decide:
+
+```
+ROLODECK_INGEST_DATABASE_URL=... npm run report:duplicates
+ROLODECK_INGEST_DATABASE_URL=... npm run report:duplicates -- --json duplicates.json
+```
+
+It prints how many companies each rule joined (`host`, `name+city`, `name+founder`, `name-only`),
+how many companies each pair of Sources both found, and every probable pair with both names, both
+hosts, both Sources and the reason. `--json` writes the same report to a file; nothing else is
+written anywhere. It connects as `rolodeck_ingest` and reads inside a transaction Postgres holds
+read-only.
+
 ## Measuring profile duplicates
 
-A read-only script that measures how often the same company appears under multiple sources:
+An older, narrower read-only script: how often one company appears under more than one Source.
 
 ```
 ROLODECK_INGEST_DATABASE_URL=... npm run measure:profile-duplicates
 ```
 
-Reports the count of profiles that appear under more than one source, their percentage of the
-total, and the worst offenders: companies appearing under the most sources. Matching uses the
-same `name_key` the unique index on `profiles` uses, so case-insensitive and whitespace-insensitive
-matching. Never writes to the database, only selects. See ADR 0008 for why `name_key` is the
-identity rule.
+Reports the count of Company Profiles that appear under more than one Source, their percentage of
+the total, and the worst offenders: the companies appearing under the most Sources. Grouped by
+`company_id` since ADR 0028 — two namesakes in two cities are two companies, and a company two
+Sources spelled differently is one — so it is the same set of groups the Deck collapses. Never
+writes to the database, only selects. `npm run report:duplicates` above is the fuller view.

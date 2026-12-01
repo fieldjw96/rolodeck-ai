@@ -149,9 +149,7 @@ describe("a name reduced to what identity depends on", () => {
 
 describe("the cases measured across the Sources", () => {
   it("joins the companies a shared website host identifies", () => {
-    for (const fixture of cases.filter(
-      (entry) => entry.outcome === "joined",
-    )) {
+    for (const fixture of cases.filter((entry) => entry.outcome === "joined")) {
       const rows = identityRows(fixture);
       const { groups, probable, joins } = resolveCompanies(rows);
 
@@ -196,8 +194,8 @@ describe("the cases measured across the Sources", () => {
 
   it("reads a Source's own directory page as no host at all", () => {
     const doordash = cases.find((entry) => entry.case === "doordash")!;
-    const pear = identityRows(doordash).find(
-      (entry) => entry.id.endsWith("c"),
+    const pear = identityRows(doordash).find((entry) =>
+      entry.id.endsWith("c"),
     )!;
 
     // The row really does carry a website; it is `pear.vc`, which says nothing about which
@@ -231,9 +229,7 @@ describe("the cases measured across the Sources", () => {
     const rows = cases.flatMap(identityRows);
     const { groups } = resolveCompanies(rows);
 
-    expect(groups.flat().sort()).toEqual(
-      rows.map((entry) => entry.id).sort(),
-    );
+    expect(groups.flat().sort()).toEqual(rows.map((entry) => entry.id).sort());
   });
 });
 

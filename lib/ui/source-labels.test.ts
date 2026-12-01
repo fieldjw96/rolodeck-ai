@@ -54,9 +54,9 @@ describe("SOURCE_LABELS", () => {
     expect(slugs).toContain("luma-bond-ai-sf");
     expect(slugs.length).toBeGreaterThan(8);
 
-    expect(
-      slugs.filter((slug) => SOURCE_LABELS[slug] === undefined),
-    ).toEqual([]);
+    expect(slugs.filter((slug) => SOURCE_LABELS[slug] === undefined)).toEqual(
+      [],
+    );
   });
 
   it("reads an unknown slug as itself rather than as nothing", () => {

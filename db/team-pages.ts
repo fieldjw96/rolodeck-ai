@@ -12,12 +12,13 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 
 import type { Database } from "./connection";
+import { sameCompany } from "./deck";
 import type { Founder } from "./profile-input";
 import { fromLiveSource } from "./retired-sources";
 import { profiles } from "./schema";
 
 /**
- * A Profile's Siblings: the rows sharing its `name_key` — one company more than one Source
+ * A Profile's Siblings: the rows sharing its `company_id` — one company more than one Source
  * found, per docs/adr/0008. Read here only to check whether one of them already states
  * `founders`; see `selectTeamPageCandidates` below. Nothing here merges a Sibling's row.
  */
@@ -86,12 +87,7 @@ export async function selectTeamPageCandidates(
           db
             .select({ found: sql`1` })
             .from(sibling)
-            .where(
-              and(
-                eq(sibling.nameKey, profiles.nameKey),
-                isNotNull(sibling.founders),
-              ),
-            ),
+            .where(and(sameCompany(sibling), isNotNull(sibling.founders))),
         ),
       ),
     )

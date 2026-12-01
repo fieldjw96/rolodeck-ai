@@ -87,7 +87,6 @@ export const websiteHostOf = (value: SQL): SQL =>
   // IMMUTABLE, as a generated column requires.
   sql`nullif(regexp_replace(split_part(split_part(split_part(regexp_replace(lower(${value}), '^[a-z][a-z0-9+.-]*://', ''), '/', 1), '?', 1), '#', 1), '^www\\.', ''), '')`;
 
-
 /**
  * The Postgres role every ingest path connects as. See docs/adr/0013.
  *

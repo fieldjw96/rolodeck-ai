@@ -42,7 +42,9 @@ export function sourceLabel(source: string): string {
 
 /** "Pear VC, Y Combinator": every Source that found the company, in label order. */
 export function sourceLabels(sources: readonly string[]): string[] {
-  return sources.map(sourceLabel).sort((first, second) =>
-    first.localeCompare(second, "en", { sensitivity: "base" }),
-  );
+  return sources
+    .map(sourceLabel)
+    .sort((first, second) =>
+      first.localeCompare(second, "en", { sensitivity: "base" }),
+    );
 }

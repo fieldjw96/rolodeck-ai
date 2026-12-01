@@ -10,6 +10,7 @@ import {
   selectTeamPageCandidates,
   TEAM_PAGE_RETRY_AFTER_DAYS,
 } from "./team-pages";
+import { assignCompanyIds } from "./company-identity";
 import { createScratchDb, type ScratchDb } from "./testing/scratch-db";
 
 /**
@@ -157,6 +158,9 @@ describe("selectTeamPageCandidates", () => {
       founders: [{ name: "Ada Lovelace" }],
     });
     const lone = await profile({ name: "Lone" });
+    // The two Sprocket rows share a website host, so the identity rules make them Siblings —
+    // which is what the `notExists` clause reads now. See docs/adr/0028.
+    await assignCompanyIds(scratch.db);
 
     await scratch.as("rolodeck_ingest");
     const candidates = await selectTeamPageCandidates(scratch.db, {
