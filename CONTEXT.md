@@ -165,7 +165,8 @@ A posting a company's own job board lists as open. Stated by the board, never in
 internship is an Open role the board or its title calls one. Part of the Catalogue: the same
 rows for every User, and read from the board a company's own site links — never from a board
 name guessed at its own. A posting the board stops listing is closed rather than deleted. See
-`docs/adr/0029`.
+`docs/adr/0029`. Shown on a card's Roles tab, as a "Hiring" badge on the Deck and the Watchlist,
+and behind the Watchlist's "Hiring now" and "Internships" filters.
 _Avoid_: job, vacancy, opening, listing
 
 **Job board**:
