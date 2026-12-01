@@ -144,7 +144,9 @@ describe("the production runtime errors workflow", () => {
   it("checks out without persisting credentials", () => {
     expect(() => step("checkout")).not.toThrow();
     // Asserted against the raw text: the schema above does not model `with:`.
-    const section = read(FILE_NAME).split("Check out main")[1]!.split("- id:")[0]!;
+    const section = read(FILE_NAME)
+      .split("Check out main")[1]!
+      .split("- id:")[0]!;
     expect(section).toContain("persist-credentials: false");
   });
 
@@ -224,7 +226,9 @@ describe("the production runtime errors workflow", () => {
   it("decides report_errors and close_alarm from what aggregate found, not from job failure", () => {
     const reportErrors = step("report_errors");
     const closeAlarm = step("close_alarm");
-    expect(reportErrors.if).toBe("steps.aggregate.outputs.has_errors == 'true'");
+    expect(reportErrors.if).toBe(
+      "steps.aggregate.outputs.has_errors == 'true'",
+    );
     expect(closeAlarm.if).toBe("steps.aggregate.outputs.has_errors == 'false'");
     expect(reportErrors.if).not.toMatch(/failure\(\)|cancelled\(\)/);
     expect(closeAlarm.if).not.toMatch(/failure\(\)|cancelled\(\)/);
@@ -254,11 +258,15 @@ describe("the production runtime errors workflow", () => {
   });
 
   it("gives close_alarm only the token", () => {
-    expect(step("close_alarm").env).toEqual({ GH_TOKEN: "${{ github.token }}" });
+    expect(step("close_alarm").env).toEqual({
+      GH_TOKEN: "${{ github.token }}",
+    });
   });
 
   it("gives report_errors only the token", () => {
-    expect(step("report_errors").env).toEqual({ GH_TOKEN: "${{ github.token }}" });
+    expect(step("report_errors").env).toEqual({
+      GH_TOKEN: "${{ github.token }}",
+    });
   });
 });
 

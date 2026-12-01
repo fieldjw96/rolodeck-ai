@@ -11,7 +11,9 @@ describe("redactMessage", () => {
 
   it("replaces a UUID with [id]", () => {
     expect(
-      redactMessage("no profile row for user 3fa85f64-5717-4562-b3fc-2c963f66afa6"),
+      redactMessage(
+        "no profile row for user 3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      ),
     ).toBe("no profile row for user [id]");
   });
 
@@ -24,9 +26,7 @@ describe("redactMessage", () => {
   });
 
   it("leaves a message with neither untouched", () => {
-    expect(redactMessage("database unreachable")).toBe(
-      "database unreachable",
-    );
+    expect(redactMessage("database unreachable")).toBe("database unreachable");
   });
 });
 

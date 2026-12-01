@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +11,10 @@ import { APP_ROLE } from "../lib/supabase/env";
 
 /**
  * Ticket #137: the production deploy workflow's guarantees, asserted against the file itself.
+ *
+ * `@vitest-environment node`: jsdom's URL implementation does not resolve a directory-style
+ * (trailing-slash) `file:` URL the way Node's does, which the VERCEL_TOKEN describe block below
+ * needs for `readdirSync`. Same reason `production-smoke-workflow.test.ts` carries the pragma.
  *
  * The workflow writes to the production database with nobody watching, so the properties
  * that make that safe are checked here rather than left to a comment: it runs for `main`
