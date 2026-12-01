@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+// @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -10,6 +11,10 @@ import { APP_ROLE } from "../lib/supabase/env";
 
 /**
  * Ticket #137: the production deploy workflow's guarantees, asserted against the file itself.
+ *
+ * `@vitest-environment node`: jsdom's URL implementation does not resolve a directory-style
+ * (trailing-slash) `file:` URL the way Node's does, which the VERCEL_TOKEN describe block below
+ * needs for `readdirSync`. Same reason `production-smoke-workflow.test.ts` carries the pragma.
  *
  * The workflow writes to the production database with nobody watching, so the properties
  * that make that safe are checked here rather than left to a comment: it runs for `main`
@@ -377,6 +382,36 @@ describe("the production deploy workflow", () => {
     expect(run).toContain("gh issue close");
     expect(run).toContain("--reason completed");
     expect(run).not.toContain("gh issue create");
+  });
+});
+
+describe("VERCEL_TOKEN may now also be named by production-runtime-errors.yml", () => {
+  // Ticket #422's amendment to ADR 0014: that token can also deploy and change Vercel's own
+  // environment variables, so a second workflow holding it needs this checked directly rather
+  // than trusted. MIGRATION_DATABASE_URL and SUPABASE_POOLER_URL are not part of that widening
+  // and stay exclusive to this file; scripts/production-smoke-workflow.test.ts asserts that.
+  const WORKFLOW_DIRECTORY = fileURLToPath(
+    new URL("../.github/workflows/", import.meta.url),
+  );
+  const files = readdirSync(WORKFLOW_DIRECTORY).filter((name) =>
+    /\.ya?ml$/.test(name),
+  );
+  const readWorkflow = (name: string): string =>
+    readFileSync(`${WORKFLOW_DIRECTORY}${name}`, "utf8");
+
+  it("is named only in deploy.yml and production-runtime-errors.yml", () => {
+    const holders = files.filter((name) =>
+      readWorkflow(name).includes("secrets.VERCEL_TOKEN"),
+    );
+    expect(holders.sort()).toEqual(
+      ["deploy.yml", "production-runtime-errors.yml"].sort(),
+    );
+  });
+
+  it("does not let production-runtime-errors.yml name either database credential", () => {
+    const text = readWorkflow("production-runtime-errors.yml");
+    expect(text).not.toContain("secrets.MIGRATION_DATABASE_URL");
+    expect(text).not.toContain("secrets.SUPABASE_POOLER_URL");
   });
 });
 
