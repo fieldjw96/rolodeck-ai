@@ -177,12 +177,27 @@ export function Watchlist() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const hiringOnly = searchParams.get(HIRING_FILTER_PARAM) === "1";
-  const internshipsOnly = searchParams.get(INTERNSHIPS_FILTER_PARAM) === "1";
+  // Read once, from whatever the URL already stated on this mount — a reload — and from then
+  // on held as the Watchlist's own state, rather than re-read from `searchParams` every
+  // render: the grid has to update the instant a toggle is clicked, and nothing here makes
+  // the URL change itself cause a re-render, so the state driving the UI and the query string
+  // are kept in sync by `setFilter` instead of one deriving the other.
+  const [hiringOnly, setHiringOnly] = useState(
+    () => searchParams.get(HIRING_FILTER_PARAM) === "1",
+  );
+  const [internshipsOnly, setInternshipsOnly] = useState(
+    () => searchParams.get(INTERNSHIPS_FILTER_PARAM) === "1",
+  );
 
-  /** Flips one of the two filters on or off, reflected in the URL's query so a reload keeps
-   * it: both are written to, and read from, the same `searchParams` this render saw. */
+  /** Flips one of the two filters on or off, immediately and in the URL's query, so a reload
+   * keeps the reader's choice. */
   function setFilter(param: string, on: boolean) {
+    if (param === HIRING_FILTER_PARAM) {
+      setHiringOnly(on);
+    } else {
+      setInternshipsOnly(on);
+    }
+
     const next = new URLSearchParams(searchParams.toString());
 
     if (on) {

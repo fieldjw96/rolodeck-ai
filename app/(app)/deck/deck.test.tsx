@@ -1380,7 +1380,7 @@ describe("the card's tabs in the Deck", () => {
 
   // The Deck's card passes no News or Events prop, per the Ticket, so it keeps exactly the
   // three tabs it always had.
-  it("shows only Company, Team and Contact: never News or Events", async () => {
+  it("shows only Company, Team, Roles and Contact: never News or Events", async () => {
     stubFetch({
       "GET /api/profiles": {
         profiles: [withFounders, globex],
@@ -1395,6 +1395,7 @@ describe("the card's tabs in the Deck", () => {
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "Company",
       "Team",
+      "Roles",
       "Contact",
     ]);
   });

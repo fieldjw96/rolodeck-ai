@@ -14,6 +14,23 @@ import {
   EVENTS_TAB_ERROR_MESSAGE,
   NEWS_TAB_ERROR_MESSAGE,
 } from "../../../lib/ui/profile-card";
+
+/** A real (if minimal) `URLSearchParams`, rather than a bespoke stub, so `Watchlist`'s own
+ * `.get()` and `.toString()` calls behave exactly as they do against the real thing. Reset
+ * between tests, and reassigned by `navigate` below rather than mutated, so a reload — a
+ * fresh `render()` — reads whatever the last navigation left. */
+let currentSearchParams = new URLSearchParams();
+const replace = vi.fn((url: string) => {
+  const query = url.includes("?") ? url.slice(url.indexOf("?") + 1) : "";
+  currentSearchParams = new URLSearchParams(query);
+});
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => currentSearchParams,
+  usePathname: () => "/watchlist",
+  useRouter: () => ({ replace }),
+}));
+
 import {
   EMPTY_WATCHLIST_MESSAGE,
   LOAD_ERROR_MESSAGE,
@@ -27,7 +44,10 @@ type KeptProfile = {
   sector: string;
   stage: string;
   location: string | null;
+  hiring: { open: number; internships: number };
 };
+
+const NO_OPEN_ROLES = { open: 0, internships: 0 };
 
 const acme: KeptProfile = {
   id: "11111111-1111-1111-1111-111111111111",
@@ -35,6 +55,7 @@ const acme: KeptProfile = {
   sector: "Hardware",
   stage: "Seed",
   location: "San Francisco, CA",
+  hiring: NO_OPEN_ROLES,
 };
 
 const globex: KeptProfile = {
@@ -43,6 +64,7 @@ const globex: KeptProfile = {
   sector: "Logistics",
   stage: "Series A",
   location: null,
+  hiring: NO_OPEN_ROLES,
 };
 
 function jsonResponse(body: unknown): Response {
@@ -191,7 +213,7 @@ describe("the Watchlist", () => {
         within(dialog)
           .getAllByRole("tab")
           .map((tab) => tab.textContent),
-      ).toEqual(["Company", "Team", "Contact", "News", "Events"]);
+      ).toEqual(["Company", "Team", "Roles", "Contact", "News", "Events"]);
       expect(
         within(dialog).queryByRole("button", { name: "Keep" }),
       ).not.toBeInTheDocument();
