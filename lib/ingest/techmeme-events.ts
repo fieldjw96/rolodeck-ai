@@ -3,7 +3,7 @@ import { z } from "zod";
 import { parseEventInput, type EventInput } from "../../db/event-input";
 import type { IngestRejection } from "../../db/profile-input";
 import { issueField } from "../zod/issues";
-import type { EventBatch } from "./luma-calendar";
+import type { EventBatch } from "./json-ld-events";
 
 /**
  * Parses Techmeme's event calendar, as the iCalendar feed it publishes, into validated Events.
@@ -24,6 +24,9 @@ import type { EventBatch } from "./luma-calendar";
  */
 
 export const TECHMEME_EVENTS_SOURCE = "techmeme-events";
+
+/** The one feed this Source reads: "Add to your calendar" on `techmeme.com/events`. */
+export const TECHMEME_EVENTS_URL = "https://www.techmeme.com/events.ics";
 
 /** `YYYYMMDD`, as an iCalendar `DATE` value, to the `YYYY-MM-DD` the rest of the Diary uses. */
 const icsDateSchema = z

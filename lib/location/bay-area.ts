@@ -166,6 +166,23 @@ export function isBayArea(location: string | null): boolean {
 export const BAY_AREA = "Bay Area";
 
 /**
+ * The Bay Area's own clock, and so the Diary's: where "today" is for deciding which Events are
+ * past, and what a timestamp an events Source states in UTC has to be read in to get the
+ * calendar date and the clock time a person in the room would call it.
+ *
+ * One home rather than two, because the two callers would otherwise disagree in the one case
+ * that matters. `diaryToday` in `db/events.ts` turns the day over at midnight here rather than
+ * at midnight UTC — which would hide a San Francisco Event at 5pm on the day it happens — and
+ * `pacificDateAndTime` in `lib/ingest/cerebral-valley.ts` reads a `…T02:00:00.000Z` start as
+ * 18:00 the previous day, which is the same midnight seen from the other side.
+ *
+ * It lives here rather than beside either caller because it is a fact about the one area this
+ * app offers, like `BAY_AREA` and `BAY_AREA_CITIES` above, and because a pure ingest parser must
+ * be able to read it without importing the database layer.
+ */
+export const BAY_AREA_TIME_ZONE = "America/Los_Angeles";
+
+/**
  * Every area a User Profile may state. One today, and deliberately a list rather than a lone
  * constant: a second area later is one more literal here — picked up by the Zod boundary, the
  * check constraint and the settings form at once — rather than a type change. "Not stated" is

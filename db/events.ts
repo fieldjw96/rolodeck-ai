@@ -15,7 +15,17 @@ import {
   isLumaSource,
   reduceLumaOrganizerName,
 } from "../lib/ingest/luma-calendar";
-import { BAY_AREA, citiesInArea, type Area } from "../lib/location/bay-area";
+import {
+  nameKeyOfText,
+  normaliseWebsiteHost,
+  type HostMatchProfile,
+} from "../lib/ingest/luma-event-hosts";
+import {
+  BAY_AREA,
+  BAY_AREA_TIME_ZONE,
+  citiesInArea,
+  type Area,
+} from "../lib/location/bay-area";
 import { issueField } from "../lib/zod/issues";
 import type { Database } from "./connection";
 import { isNewestDecisionForCompany } from "./deck";
@@ -212,13 +222,6 @@ export async function persistEvents(
 }
 
 /**
- * Where "today" is, for deciding which Events are past. Rolodeck is a Bay Area product and its
- * Events carry Bay Area calendar dates, so the day turns over at midnight there rather than at
- * midnight UTC — which would hide a San Francisco Event at 5pm on the day it happens.
- */
-export const DIARY_TIME_ZONE = "America/Los_Angeles";
-
-/**
  * The query `GET /api/events` accepts. Past Events are left out by default; `include=past` is
  * the one way to ask for them, and anything else is refused by name rather than ignored.
  */
@@ -230,7 +233,7 @@ export const diaryQuerySchema = z.object({
 export function diaryToday(now: Date = new Date()): string {
   // `en-CA` is the locale whose short date is already ISO 8601's `YYYY-MM-DD`.
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: DIARY_TIME_ZONE,
+    timeZone: BAY_AREA_TIME_ZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -521,5 +524,44 @@ export async function readEventsForProfile(
   return rows.map((row) => ({
     ...row,
     startTime: hoursAndMinutes(row.startTime),
+  }));
+}
+
+/**
+ * Every Company Profile as host matching needs it: its name, its `name_key`, and its website
+ * reduced to a host. Read once per run and matched in memory, because the alternative is a
+ * query per host of per Event page.
+ *
+ * The reduction is `normaliseWebsiteHost` in `lib/ingest/luma-event-hosts.ts` rather than SQL,
+ * deliberately: the other half of the comparison is a website a luma.com host typed into a
+ * profile box, which only TypeScript ever sees, and two halves normalised by two expressions is
+ * two chances to disagree. That function is held to the same answers as the SQL expression
+ * `readCatalogueHealth` in `db/coverage.ts` reduces a website with, so the Catalogue is still
+ * described one way.
+ *
+ * Reads `profiles` and nothing else, so it runs as `rolodeck_ingest` (docs/adr/0013). Retired
+ * Sources are deliberately included: a Retired Source's Company Profiles stay in the Catalogue
+ * per docs/adr/0025, a reader who Kept one still has it on their Watchlist, and an Event that
+ * company is hosting is still worth showing them.
+ */
+export async function readHostMatchProfiles(
+  db: Database,
+): Promise<HostMatchProfile[]> {
+  const rows = await db
+    .select({
+      name: profiles.name,
+      nameKey: profiles.nameKey,
+      website: profiles.website,
+    })
+    .from(profiles);
+
+  return rows.map((row) => ({
+    name: row.name,
+    // `name_key` is generated from a `not null` name, so Postgres never answers null here. The
+    // column is typed nullable because drizzle describes a generated column that way, not
+    // because a row could lack one; `nameKeyOfText` is the same expression, so the fallback is
+    // the value rather than a stand-in for it.
+    nameKey: row.nameKey ?? nameKeyOfText(row.name),
+    websiteHost: normaliseWebsiteHost(row.website),
   }));
 }

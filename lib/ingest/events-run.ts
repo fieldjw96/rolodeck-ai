@@ -24,6 +24,13 @@ export type EventSourceResult = {
   /** Rejections from parsing, before `persistEvents` adds its own. */
   readonly rejections: readonly IngestRejection[];
   readonly report: EventIngestReport;
+  /**
+   * Lines only this Source can say, printed under the two every Source says. Cerebral Valley's
+   * are what reading each Event's own page cost and found — see `describeCerebralValleyRun` —
+   * and most Sources have none, because fetching one page says nothing a count of Events does
+   * not already say.
+   */
+  readonly notes?: readonly string[];
 };
 
 /** How many of a Source's Events name at least one hosting company. */
@@ -102,6 +109,7 @@ export function summariseEventSource({
   events,
   rejections,
   report,
+  notes = [],
 }: EventSourceResult): string {
   const stated = companiesStated(events);
 
@@ -110,6 +118,7 @@ export function summariseEventSource({
       `linking ${report.attendances} attendances.`,
     `  ${eventsStatingAHost(events)} of ${events.length} Events state a hosting ` +
       `company, naming ${stated} distinct companies between them.`,
+    ...notes,
   ];
 
   if (stated === 0) {
