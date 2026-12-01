@@ -192,6 +192,22 @@ describe("this repository's own workflows", () => {
   });
 
   /**
+   * a16z speedrun is a Source by this module's one definition too, so the freshness check
+   * watches it with no list anywhere to add it to. This asserts the workflow Ticket #402 adds is
+   * actually read as one, rather than trusting that it reads like the others.
+   */
+  it("reads the a16z speedrun workflow as a Source with a weekly cron", async () => {
+    const speedrun = ingestSources(
+      await readFiles([".github/workflows"], [".yml", ".yaml"]),
+    ).find((source) => source.name === "a16z-speedrun");
+
+    expect(speedrun).toMatchObject({
+      workflowPath: ".github/workflows/ingest-speedrun.yml",
+    });
+    expect(speedrun?.crons).toHaveLength(1);
+  });
+
+  /**
    * The Retired Sources of docs/adr/0025, held here rather than against a list: a Source is a
    * caller of `ingest-run.yml` and nothing else, so the way to stop running one is to delete its
    * caller — which also takes it out of the freshness check, since a Source with no cron has no

@@ -143,12 +143,18 @@ export const founderListSchema = z.array(founderSchema).min(1);
 /**
  * The company's own links beyond `website`. At least one: a Source that states none leaves the
  * field absent, and the column null, for the same reason `founderListSchema` is never empty.
+ *
+ * `sourcePage` is different in kind from the other three: it is not a link the company itself
+ * states, but the Source's own public page about the company — what lets a Company Profile link
+ * back to where it was read from. A Source that states one, and nothing else, still satisfies
+ * the refine below: a page about the company is itself a link worth keeping.
  */
 export const companyLinksSchema = z
   .strictObject({
     linkedin: httpUrl.optional(),
     twitter: httpUrl.optional(),
     github: httpUrl.optional(),
+    sourcePage: httpUrl.optional(),
   })
   .refine((links) => Object.values(links).some((url) => url !== undefined), {
     message: "must state at least one link, or be absent",

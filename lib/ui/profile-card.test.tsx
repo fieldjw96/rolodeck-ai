@@ -369,6 +369,35 @@ describe("the full card", () => {
     expect(screen.queryByText("series-b-plus")).not.toBeInTheDocument();
   });
 
+  it("shows a View on a16z speedrun link on the Company tab when links.sourcePage is set", () => {
+    renderFull({
+      links: {
+        linkedin: "https://www.linkedin.com/company/versive",
+        sourcePage: "https://speedrun.a16z.com/companies/versive",
+      },
+    });
+
+    const panel = screen.getByRole("tabpanel", { name: "Company" });
+    const link = within(panel).getByRole("link", {
+      name: "View on a16z speedrun",
+    });
+
+    expect(link).toHaveAttribute(
+      "href",
+      "https://speedrun.a16z.com/companies/versive",
+    );
+  });
+
+  it("shows no sourcePage link on the Company tab when links states none", () => {
+    renderFull({
+      links: { linkedin: "https://www.linkedin.com/company/versive" },
+    });
+
+    const panel = screen.getByRole("tabpanel", { name: "Company" });
+
+    expect(panel).not.toHaveTextContent("View on");
+  });
+
   it("lists each founder on the Team panel with their name, role and biography", () => {
     renderFull();
 
