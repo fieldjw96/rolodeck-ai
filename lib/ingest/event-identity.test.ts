@@ -1,0 +1,504 @@
+// @vitest-environment node
+import { beforeAll, describe, expect, it } from "vitest";
+
+import type { EventInput } from "../../db/event-input";
+import {
+  readEventSourceFixture,
+  type EventSourceFixture,
+} from "../testing/fixtures";
+import {
+  CEREBRAL_VALLEY_SOURCE,
+  parseCerebralValleyEvents,
+} from "./cerebral-valley";
+import {
+  canonicalEventUrl,
+  collapseEventGroup,
+  countDuplicateEvents,
+  normalisedEventTitle,
+  preferredListing,
+  reducedEventTitle,
+  resolveEvents,
+  titlesAreCompatible,
+  venueKey,
+  type EventIdentityRow,
+  type ShownEventListing,
+} from "./event-identity";
+
+/**
+ * docs/adr/0033's rules, held to the capture that made Jack report them. On 1 December 2026 the
+ * Diary showed "How to train LLMs to beat frontier models" three times at 6:00 PM and "Agentics
+ * Foundation Meetup" beside "Agentics Foundation San Francisco"; the first two of each pair are
+ * in `db/fixtures/cerebral-valley-sf.html`, inside one Source, under two URLs.
+ */
+let capture: EventSourceFixture;
+
+beforeAll(async () => {
+  capture = await readEventSourceFixture("cerebral-valley-sf", "html");
+});
+
+/**
+ * The capture as rows of `events`, exactly as `persistEvents` would have written them: one row
+ * per listing, `externalId` the URL the list stated, in the order the page states them. The ids
+ * stand in for the uuids Postgres would have given, zero-padded so that id order and page order
+ * are the same — which is what makes a shuffled run's answer comparable to this one's.
+ */
+function listedRows(): (EventIdentityRow & { readonly input: EventInput })[] {
+  const { events } = parseCerebralValleyEvents(capture.text);
+
+  return events.map((event, index) => ({
+    id: `cv-${String(index).padStart(2, "0")}`,
+    source: CEREBRAL_VALLEY_SOURCE,
+    externalId: event.externalId,
+    name: event.name,
+    startDate: event.startDate,
+    startTime: event.startTime ?? null,
+    location: event.location ?? null,
+    url: event.url,
+    input: event,
+  }));
+}
+
+/** The rows the list stated under `title`, which for the two pairs below is two of them. */
+function listedAs(title: string): EventIdentityRow[] {
+  return listedRows().filter((row) => row.name === title);
+}
+
+const LLM_TITLE = "How to train LLMs to beat frontier models";
+const AGENTICS_LUMA = "Agentics Foundation San Francisco";
+const AGENTICS_MEETUP = "Agentics Foundation Meetup";
+
+/** The group `ids` fell into, as a sorted array, or `undefined` where they fell into several. */
+function groupOf(
+  rows: readonly EventIdentityRow[],
+  id: string,
+): readonly string[] {
+  const group = resolveEvents(rows).groups.find((candidate) =>
+    candidate.includes(id),
+  );
+
+  // Every row is in exactly one group, so this only fails if `id` is not one of `rows`.
+  return group!;
+}
+
+const row = (
+  id: string,
+  fields: Partial<Omit<EventIdentityRow, "id">>,
+): EventIdentityRow => ({
+  id,
+  source: fields.source ?? "luma-ai-events-sf",
+  externalId: fields.externalId ?? fields.url ?? `${id}@example.com`,
+  name: fields.name ?? "An Event",
+  startDate: fields.startDate ?? "2026-12-01",
+  startTime: fields.startTime ?? null,
+  location: fields.location ?? null,
+  url: fields.url ?? `https://example.com/${id}`,
+});
+
+const listing = (
+  id: string,
+  fields: Partial<Omit<ShownEventListing, "id">>,
+): ShownEventListing => ({
+  ...row(id, fields),
+  endDate: fields.endDate ?? null,
+  attendances: fields.attendances ?? 0,
+});
+
+describe("an Event's URL reduced to the page it names", () => {
+  it("drops the query string, the fragment, a trailing slash and a www., and folds the host", () => {
+    const canonical = "https://meetup.com/foo/events/317300969";
+
+    expect(
+      canonicalEventUrl(
+        "https://www.meetup.com/foo/events/317300969?utm_source=cerebralvalley&utm_medium=referral",
+      ),
+    ).toBe(canonical);
+    expect(canonicalEventUrl("https://meetup.com/foo/events/317300969/")).toBe(
+      canonical,
+    );
+    expect(canonicalEventUrl("https://MEETUP.com/foo/events/317300969")).toBe(
+      canonical,
+    );
+    expect(
+      canonicalEventUrl("  https://meetup.com/foo/events/317300969#rsvp  "),
+    ).toBe(canonical);
+  });
+
+  it("keeps the scheme and the path's own case, which are not interchangeable", () => {
+    expect(canonicalEventUrl("http://luma.com/skwlv4im")).toBe(
+      "http://luma.com/skwlv4im",
+    );
+    expect(canonicalEventUrl("https://luma.com/skwlv4im")).toBe(
+      "https://luma.com/skwlv4im",
+    );
+    expect(canonicalEventUrl("https://luma.com/SkwLv4im")).toBe(
+      "https://luma.com/SkwLv4im",
+    );
+  });
+
+  it("answers null for anything that is not an http URL", () => {
+    // Techmeme's own identifier for an Event: an iCalendar `UID`, not a page.
+    expect(
+      canonicalEventUrl("20261201T170000-sprocket@techmeme.com"),
+    ).toBeNull();
+    expect(canonicalEventUrl("javascript:alert(1)")).toBeNull();
+    expect(canonicalEventUrl("mailto:events@example.com")).toBeNull();
+    expect(canonicalEventUrl("   ")).toBeNull();
+  });
+});
+
+describe("a title reduced to what identity depends on", () => {
+  it("drops a trailing Bay Area place and a trailing word for a gathering", () => {
+    expect(reducedEventTitle(AGENTICS_LUMA)).toBe("agentics foundation");
+    expect(reducedEventTitle(AGENTICS_MEETUP)).toBe("agentics foundation");
+    expect(reducedEventTitle("Agentics Foundation SF")).toBe(
+      "agentics foundation",
+    );
+    expect(reducedEventTitle("Inference Night: Palo Alto")).toBe(
+      "inference night",
+    );
+    expect(reducedEventTitle("Founders Happy Hour")).toBe("founders");
+  });
+
+  it("drops from the end only, so a leading place or kind stays", () => {
+    expect(reducedEventTitle("SF Tech Week")).toBe("sf tech week");
+    expect(reducedEventTitle("Panel: the state of inference")).toBe(
+      "panel the state of inference",
+    );
+  });
+
+  it("never reduces a title to nothing", () => {
+    expect(reducedEventTitle("Mixer")).toBe("mixer");
+    expect(reducedEventTitle("San Francisco")).toBe("san francisco");
+  });
+
+  it("normalises before it compares, and leaves the words alone", () => {
+    expect(normalisedEventTitle("  How to train LLMs — part 2!  ")).toBe(
+      "how to train llms part 2",
+    );
+    expect(normalisedEventTitle(LLM_TITLE)).toBe(
+      "how to train llms to beat frontier models",
+    );
+  });
+
+  it("reads a reduced form that is equal or a prefix as compatible", () => {
+    expect(titlesAreCompatible(AGENTICS_LUMA, AGENTICS_MEETUP)).toBe(true);
+    expect(titlesAreCompatible(LLM_TITLE, LLM_TITLE.toUpperCase())).toBe(true);
+    // The prefix half, and what it costs: "Agentics Meetup" reduces to "agentics", which is a
+    // prefix of "agentics foundation". The same cost `namesAreCompatible` accepts for a company
+    // name, and acceptable for the same reason — two titles only meet this test when their
+    // Sources already agree about the minute and the venue.
+    expect(titlesAreCompatible("Agentics Foundation", "Agentics Meetup")).toBe(
+      true,
+    );
+    expect(titlesAreCompatible(LLM_TITLE, "Anthropic Dev Day")).toBe(false);
+    expect(titlesAreCompatible("Agentics Foundation", "Series A Panel")).toBe(
+      false,
+    );
+    expect(titlesAreCompatible("", "Agentics Foundation")).toBe(false);
+  });
+});
+
+describe("a venue as the rules compare it", () => {
+  it("trims, folds and collapses whitespace, and keeps null as null", () => {
+    expect(venueKey("  San Francisco,   CA ")).toBe("san francisco, ca");
+    expect(venueKey("SAN FRANCISCO, CA")).toBe("san francisco, ca");
+    expect(venueKey(null)).toBeNull();
+    expect(venueKey("   ")).toBeNull();
+  });
+});
+
+describe("the Events Cerebral Valley listed twice, as captured", () => {
+  it("joins the two listings of the 6:00 PM LLM workshop", () => {
+    const rows = listedAs(LLM_TITLE);
+
+    // One title, two URLs — a Luma page and an AWS one — and the same start and venue.
+    expect(rows).toHaveLength(2);
+    expect(rows.map((candidate) => candidate.url).sort()).toEqual([
+      "https://builder.aws.com/connect/event/f75e5fdf-9e5a-3c10-9057-2592e9919a60",
+      "https://luma.com/skwlv4im",
+    ]);
+    expect(new Set(rows.map((candidate) => candidate.startTime))).toEqual(
+      new Set(["18:00"]),
+    );
+
+    expect(resolveEvents(rows).groups).toEqual([
+      [rows[0]!.id, rows[1]!.id].sort(),
+    ]);
+    expect(resolveEvents(rows).joins).toEqual([
+      { rule: "title+start+venue", ids: [rows[0]!.id, rows[1]!.id].sort() },
+    ]);
+  });
+
+  it("still leaves one Event when a Luma calendar lists the same page", () => {
+    const rows = listedAs(LLM_TITLE);
+    const cross = row("luma-1", {
+      source: "luma-bond-ai-sf",
+      // What `parseLumaCalendar` stores: the JSON-LD `@id`, which is the Event's own page.
+      externalId: "https://luma.com/skwlv4im",
+      name: LLM_TITLE,
+      startDate: "2026-12-01",
+      startTime: "18:00",
+      location: "San Francisco, CA",
+      url: "https://luma.com/skwlv4im",
+    });
+
+    // The triple Jack saw at 6:00 PM, as one Event.
+    expect(groupOf([...rows, cross], "luma-1")).toHaveLength(3);
+  });
+
+  it("joins the Agentics Foundation pair, which share no URL and no exact title", () => {
+    const luma = listedAs(AGENTICS_LUMA);
+    const meetup = listedAs(AGENTICS_MEETUP);
+
+    expect(luma).toHaveLength(1);
+    expect(meetup).toHaveLength(1);
+    expect(canonicalEventUrl(luma[0]!.url)).not.toBe(
+      canonicalEventUrl(meetup[0]!.url),
+    );
+    expect(luma[0]!.startTime).toBe(meetup[0]!.startTime);
+    expect(luma[0]!.location).toBe(meetup[0]!.location);
+
+    expect(groupOf([...luma, ...meetup], luma[0]!.id)).toEqual(
+      [luma[0]!.id, meetup[0]!.id].sort(),
+    );
+  });
+
+  it("collapses the whole capture to the Events it holds", () => {
+    const rows = listedRows();
+    const { groups } = resolveEvents(rows);
+
+    expect(rows).toHaveLength(20);
+    expect(groups).toHaveLength(18);
+    expect(countDuplicateEvents(rows)).toEqual({ groups: 2, rows: 2 });
+  });
+
+  it("decides the capture the same way whatever order the rows arrive in", () => {
+    const rows = listedRows();
+    const expected = JSON.stringify(resolveEvents(rows));
+
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const shuffled = [...rows];
+
+      for (let i = shuffled.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!];
+      }
+
+      expect(JSON.stringify(resolveEvents(shuffled))).toBe(expected);
+    }
+  });
+});
+
+describe("two Sources listing one Event", () => {
+  it("joins two Luma calendars that share only the Event's own page", () => {
+    const rows = [
+      row("a", {
+        source: "luma-bond-ai-sf",
+        externalId: "https://luma.com/cross-listed",
+        url: "https://luma.com/cross-listed",
+        name: "Frontier Tower Open House",
+        startDate: "2026-12-04",
+        startTime: "17:30",
+        location: "995 Market Street, San Francisco",
+      }),
+      row("b", {
+        source: "luma-frontier-tower-sf",
+        externalId: "https://luma.com/cross-listed",
+        url: "https://luma.com/cross-listed?utm_source=calendar",
+        // The other calendar states the same evening under its own title and no venue, so
+        // nothing but the page joins these two.
+        name: "Open House at the Tower",
+        startDate: "2026-12-04",
+        startTime: "17:30",
+        location: null,
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
+    expect(resolveEvents(rows).joins).toEqual([
+      { rule: "url", ids: ["a", "b"] },
+    ]);
+  });
+
+  it("joins two Sources that share a non-URL identifier, and never one to a URL", () => {
+    const uid = "20261204T173000Z-sprocket@techmeme.com";
+    const rows = [
+      row("a", { source: "techmeme-events", externalId: uid, name: "Alpha" }),
+      row("b", { source: "luma-ai-events-sf", externalId: uid, name: "Beta" }),
+      row("c", {
+        source: "cerebral-valley-sf",
+        externalId: `https://example.com/${uid}`,
+        url: `https://example.com/${uid}`,
+        name: "Gamma",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"], ["c"]]);
+    expect(resolveEvents(rows).joins).toEqual([
+      { rule: "external-id", ids: ["a", "b"] },
+    ]);
+  });
+});
+
+describe("what the rules refuse to join", () => {
+  it("leaves two Events at one minute in one city apart when their titles disagree", () => {
+    const rows = [
+      row("a", {
+        name: "Agentics Foundation Meetup",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Series A Fundraising Workshop",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+        url: "https://luma.com/two",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("leaves a stated start time and a missing one apart", () => {
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        startTime: null,
+        location: "San Francisco, CA",
+        url: "https://example.com/two",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+  });
+
+  it("leaves a stated venue and a missing one apart", () => {
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: null,
+        url: "https://example.com/two",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+  });
+
+  it("joins two rows that both state no venue and the same day, titles agreeing", () => {
+    const rows = [
+      row("a", { name: "Sprocket Summit", startDate: "2026-12-01" }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        url: "https://example.com/elsewhere",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
+  });
+
+  it("counts a row nothing joined as an Event of one", () => {
+    expect(resolveEvents([row("a", {})]).groups).toEqual([["a"]]);
+    expect(resolveEvents([]).groups).toEqual([]);
+    expect(countDuplicateEvents([row("a", {})])).toEqual({
+      groups: 0,
+      rows: 0,
+    });
+  });
+});
+
+describe("the Listing a group is shown as", () => {
+  it("prefers a luma.com page, then the most Attendances, then the lowest id", () => {
+    const luma = listing("z", { url: "https://luma.com/skwlv4im" });
+    const aws = listing("a", {
+      url: "https://builder.aws.com/connect/event/f75e5fdf",
+      attendances: 3,
+    });
+
+    expect(preferredListing([aws, luma]).id).toBe("z");
+    expect(preferredListing([luma, aws]).id).toBe("z");
+
+    const popular = listing("y", {
+      url: "https://example.com/y",
+      attendances: 2,
+    });
+    const quiet = listing("b", { url: "https://example.com/b" });
+
+    expect(preferredListing([quiet, popular]).id).toBe("y");
+    expect(
+      preferredListing([
+        listing("b", { url: "https://example.com/b" }),
+        listing("a", { url: "https://example.com/a" }),
+      ]).id,
+    ).toBe("a");
+  });
+
+  it("fills a blank field from a sibling Listing and never overwrites a stated one", () => {
+    const chosen = listing("z", {
+      url: "https://luma.com/skwlv4im",
+      name: "How to train LLMs to beat frontier models",
+      startTime: "18:00",
+      endDate: null,
+      location: null,
+    });
+    const sibling = listing("a", {
+      url: "https://builder.aws.com/connect/event/f75e5fdf",
+      name: "LLM workshop",
+      startTime: "19:00",
+      endDate: "2026-12-02",
+      location: "San Francisco, CA",
+    });
+
+    expect(collapseEventGroup([chosen, sibling])).toMatchObject({
+      id: "z",
+      name: "How to train LLMs to beat frontier models",
+      url: "https://luma.com/skwlv4im",
+      // Stated, so the sibling's 19:00 does not reach it.
+      startTime: "18:00",
+      // Blank on the chosen Listing, stated on the sibling.
+      endDate: "2026-12-02",
+      location: "San Francisco, CA",
+    });
+  });
+
+  it("fills from the next Listing in preference order", () => {
+    const chosen = listing("z", { url: "https://luma.com/one" });
+    const second = listing("m", {
+      url: "https://example.com/m",
+      attendances: 4,
+      location: "Menlo Park, CA",
+    });
+    const third = listing("a", {
+      url: "https://example.com/a",
+      location: "Oakland, CA",
+    });
+
+    expect(collapseEventGroup([third, chosen, second]).location).toBe(
+      "Menlo Park, CA",
+    );
+  });
+
+  it("hands a group of one straight back", () => {
+    const only = listing("a", { location: null });
+    expect(collapseEventGroup([only])).toBe(only);
+  });
+});
