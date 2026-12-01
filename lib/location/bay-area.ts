@@ -15,8 +15,14 @@
  * Sonoma — rather than every unincorporated place; a real Source naming somewhere this list
  * is missing is a reason to add a line here, not to fall back to fuzzy matching. The region's
  * own name is a member too, for the one Source (Afore) that states that rather than a city.
+ *
+ * Exported for one reader beyond this file: `reducedEventTitle` in
+ * `lib/ingest/event-identity.ts` drops a trailing place name from an Event's title, so that
+ * "Agentics Foundation San Francisco" and "Agentics Foundation Meetup" are one Event
+ * (docs/adr/0033). It reads this list rather than keeping a second one, for the reason the list
+ * exists at all: there is one answer in this codebase to "is that a Bay Area place".
  */
-const BAY_AREA_CITIES: ReadonlySet<string> = new Set([
+export const BAY_AREA_CITIES: ReadonlySet<string> = new Set([
   // A Source's own name for the region, rather than a city within it — Afore's portfolio page
   // states "Bay Area" itself, not a city, for a little over half its companies. Ticket #403.
   "bay area",

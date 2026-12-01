@@ -124,7 +124,7 @@ stated.
 Computed once, not per persona: the Diary filters by area and title and never by Sector or Stage,
 so every persona reads the same Events.
 
-For weeks k = 0..3, the number of Events whose `start_date` falls in
+For weeks k = 0..3, the number of **Events** — not rows — whose `start_date` falls in
 `[today + 7k, today + 7k + 7)`, where `today = diaryToday(now)`, passing the same area and title
 filters `readDiary` applies for area `"Bay Area"` to a reader with no Keeps — `isOnlineLocation`,
 `matchesAreaCity` and `excludedByTitle`, exported from `db/events.ts` and reused rather than
@@ -132,6 +132,15 @@ restated. With no Keeps, the "unless a Kept company attends it" half of the titl
 fire, so what is left is "not an excluded title". Each week also reports how many of those Events
 state a `location` with a field naming a Bay Area city; an Event with no location at all is
 counted in the week and not in that column.
+
+The Listings in the window are grouped by `resolveEvents` and each group counted once, with the
+same preference and the same blank-filling `readDiary` applies, so an Event two Sources
+cross-listed is one Event in its week rather than two or three (ADR 0033). It is counted in
+TypeScript for that reason: the identity rules are a pure function over rows, and a second
+description of them in SQL could only drift from the one the Diary reads. The week is the shown
+Listing's `start_date`, and the Bay Area column asks `eventCitiesOf` about the shown `location`,
+which can have been filled from a sibling Listing — `db/events.test.ts` holds that function and
+`matchesAreaCity` to the same answers.
 
 The four weeks tile `[today, today + 28)` **by `start_date`**. An Event already under way on
 `today` — one that started earlier and has not ended — is in the Diary and in none of these
@@ -156,6 +165,15 @@ Computed once.
   by two or more distinct `name_key`s. A host is the `website` with its scheme and path dropped,
   lower-cased, and a leading `www.` stripped; a null `website` is ignored. Two Siblings sharing a
   website are one `name_key` and so are not one of these.
+- **`duplicate_event_groups`** — the events-side counterpart of `sibling_groups`: groups of two or
+  more `events` rows that `resolveEvents` joins, which the Diary and a card's Events tab collapse
+  on read (ADR 0033). One Event two Sources listed is one group; so is one Source listing it twice
+  under two URLs, which is what `db/fixtures/cerebral-valley-sf.html` does.
+- **`duplicate_event_rows`** — how many extra rows those groups hold: the sum of their sizes less
+  their number. Three Listings of one Event and two of another is 2 groups and 3 rows.
+  Counted over the whole `events` table, with none of the Diary's filters, so it says how much
+  cross-listing the Sources are doing rather than how much of it a reader would have met.
+  Both figures are two numbers and nothing else: no Event name, URL or id reaches the report.
 - **`growth_stage`** — Company Profiles at Stage `growth`, labelled in the output as a proxy for a
   public or acquired company, because exit status is not stored. Recording one is Ticket #385.
 
@@ -165,5 +183,7 @@ Computed once.
   a different kind of tool.
 - It does not read or act on a Source's stated exit status (Ticket #385).
 - It writes nothing, migrates nothing, and changes neither how the Deck ranks nor how the Diary
-  filters. `readDeckPage` and `readDiary` behave exactly as they did; what this Ticket added to
-  `db/deck.ts` and `db/events.ts` is the word `export`.
+  filters. `readDeckPage` and `readDiary` behave exactly as they did; what the Ticket that added
+  this report added to `db/deck.ts` and `db/events.ts` is the word `export`, and ADR 0033 added
+  one more — `attendanceCount`, so the report chooses the same Listing of an Event the Diary
+  shows.

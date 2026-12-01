@@ -140,28 +140,36 @@ async function company(spec: CompanySpec): Promise<string> {
 async function event({
   name,
   startDate,
+  startTime = null,
   endDate = null,
   location = null,
   attendees = [],
   source = "techmeme-events",
+  url = `https://events.example/${encodeURIComponent(name)}`,
+  externalId = `${source}:${url}`,
 }: {
   name: string;
   startDate: string;
+  startTime?: string | null;
   endDate?: string | null;
   location?: string | null;
   attendees?: readonly string[];
   source?: string;
+  /** The page the Source listed. Stated where a fixture needs two Listings of one Event. */
+  url?: string;
+  externalId?: string;
 }): Promise<string> {
   const [row] = await scratch.db
     .insert(events)
     .values({
       source,
-      externalId: `${source}:${name}`,
+      externalId,
       name,
       startDate,
+      startTime,
       endDate,
       location,
-      url: `https://events.example/${encodeURIComponent(name)}`,
+      url,
     })
     .returning({ id: events.id });
 
@@ -734,6 +742,41 @@ describe("the Bay Area Events per week", () => {
     ]);
   });
 
+  /**
+   * docs/adr/0033: a cross-listed Event inflated these weeks, which is the number this report
+   * exists to be trusted about. Counted after the same collapse the Diary applies, so three
+   * Listings of one evening are one Event in its week — and `readDiary` below agrees.
+   */
+  it("counts an Event three Sources listed once, in the week it starts", async () => {
+    const listed = {
+      name: "How to train LLMs to beat frontier models",
+      startDate: addDays(TODAY, 1),
+      startTime: "18:00",
+      location: "San Francisco, CA",
+    };
+
+    await event({
+      ...listed,
+      source: "luma-bond-ai-sf",
+      url: "https://luma.example/skwlv4im",
+    });
+    await event({
+      ...listed,
+      source: "cerebral-valley-sf",
+      url: "https://luma.example/skwlv4im?utm_source=cerebralvalley",
+    });
+    await event({
+      ...listed,
+      source: "luma-ai-events-sf",
+      url: "https://builder.example/connect/event/f75e5fdf",
+    });
+
+    const weeks = await readEventsPerWeek(scratch.db, CLOCK);
+
+    // Week 0 held two Events before this; the three Listings add one, not three.
+    expect(weeks[0]).toMatchObject({ events: 3, bayAreaLocation: 2 });
+  });
+
   it("is the Diary's own next four weeks, for a reader in the Bay Area with no Keeps", async () => {
     await writeUserProfile(scratch.db, JACK, {
       sectors: [],
@@ -822,9 +865,43 @@ describe("Catalogue health", () => {
       website: "https://seven.example",
       minute: 8,
     });
+
+    // One Event, three Listings: two Sources stating the same page under different tracking
+    // parameters, and a third stating another page for the same title, minute and venue. The
+    // kind of duplicate docs/adr/0033 collapses on read.
+    await event({
+      name: "How to train LLMs to beat frontier models",
+      startDate: addDays(TODAY, 1),
+      startTime: "18:00",
+      location: "San Francisco, CA",
+      source: "luma-bond-ai-sf",
+      url: "https://luma.example/skwlv4im",
+    });
+    await event({
+      name: "How to train LLMs to beat frontier models",
+      startDate: addDays(TODAY, 1),
+      startTime: "18:00",
+      location: "San Francisco, CA",
+      source: "cerebral-valley-sf",
+      url: "https://luma.example/skwlv4im?utm_source=cerebralvalley",
+    });
+    await event({
+      name: "How to train LLMs to beat frontier models",
+      startDate: addDays(TODAY, 1),
+      startTime: "18:00",
+      location: "San Francisco, CA",
+      source: "cerebral-valley-sf",
+      url: "https://builder.example/connect/event/f75e5fdf",
+    });
+    // An Event of its own, which is not a group.
+    await event({
+      name: "A Bay Area demo day",
+      startDate: addDays(TODAY, 2),
+      location: "Oakland, CA",
+    });
   });
 
-  it("counts the Catalogue, its Sources, and both kinds of likely duplicate", async () => {
+  it("counts the Catalogue, its Sources, and every kind of likely duplicate", async () => {
     expect(await readCatalogueHealth(scratch.db)).toEqual({
       profiles: 8,
       nameKeys: 6,
@@ -837,12 +914,18 @@ describe("Catalogue health", () => {
       // `shared.example`, under the `name_key`s "two" and "three". `seven.example` is one
       // `name_key` under two Sources, which is a Sibling group and not this.
       sharedWebsiteGroups: 1,
+      // The three Listings of the LLM workshop: one group, two rows more than the Events the
+      // Sources between them hold.
+      duplicateEventGroups: 1,
+      duplicateEventRows: 2,
       // "Five".
       growthStage: 1,
     });
   });
 
   it("counts an empty Catalogue as empty rather than failing", async () => {
+    await scratch.db.delete(eventAttendances);
+    await scratch.db.delete(events);
     await scratch.db.delete(profiles);
 
     expect(await readCatalogueHealth(scratch.db)).toEqual({
@@ -851,6 +934,8 @@ describe("Catalogue health", () => {
       perSource: [],
       siblingGroups: 0,
       sharedWebsiteGroups: 0,
+      duplicateEventGroups: 0,
+      duplicateEventRows: 0,
       growthStage: 0,
     });
   });
@@ -885,6 +970,16 @@ describe("the whole report", () => {
       startDate: addDays(TODAY, 2),
       location: "San Francisco, CA",
       attendees: [acme],
+      url: "https://events.example/a-bay-area-demo-day",
+    });
+    // A second Listing of that Event, so the duplicate-Event figures are measured against a
+    // Catalogue that holds one — and so the no-names test below covers them.
+    await event({
+      name: "A Bay Area demo day",
+      startDate: addDays(TODAY, 2),
+      location: "San Francisco, CA",
+      source: "cerebral-valley-sf",
+      url: "https://events.example/a-bay-area-demo-day?utm_source=cerebralvalley",
     });
   });
 
@@ -902,6 +997,10 @@ describe("the whole report", () => {
     expect(report.generatedAt).toBe(NOW.toISOString());
     expect(report.eventsPerWeek).toHaveLength(COVERAGE_EVENT_WEEKS);
     expect(report.catalogue.profiles).toBe(2);
+    // The two Listings of the demo day: one group, one extra row, one Event in its week.
+    expect(report.catalogue.duplicateEventGroups).toBe(1);
+    expect(report.catalogue.duplicateEventRows).toBe(1);
+    expect(report.eventsPerWeek[0]?.events).toBe(1);
   });
 
   /** What `--json <path>` writes, read back: the file is the contract, not the object. */
@@ -930,8 +1029,11 @@ describe("the whole report", () => {
    * The output carries counts, percentages, persona ids and descriptions, Source slugs and
    * dates, and nothing else. Asserted against the seeded Catalogue rather than left as an
    * intention, in both outputs, because the JSON is what a later Ticket will keep.
+   *
+   * Events are held to it too, since docs/adr/0033 added two figures counted from them: a
+   * duplicate group is two numbers, never a title or a page.
    */
-  it("names no company, website or Founder, in the Markdown or the JSON", async () => {
+  it("names no company, website, Founder or Event, in the Markdown or the JSON", async () => {
     const report = await readCoverageReport(scratch.db, {
       personas: COVERAGE_PERSONAS,
       clock: CLOCK,
@@ -950,7 +1052,20 @@ describe("the whole report", () => {
       })
       .from(profiles);
 
+    const listed = await scratch.db
+      .select({ name: events.name, url: events.url, id: events.id })
+      .from(events);
+
     expect(seeded).not.toHaveLength(0);
+    expect(listed).not.toHaveLength(0);
+
+    for (const listing of listed) {
+      for (const output of rendered) {
+        for (const value of [listing.name, listing.url, listing.id]) {
+          expect(output).not.toContain(value.toLowerCase());
+        }
+      }
+    }
 
     for (const row of seeded) {
       const forbidden = [

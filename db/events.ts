@@ -12,6 +12,11 @@ import {
 import { z } from "zod";
 
 import {
+  collapseEventGroup,
+  resolveEvents,
+  type ShownEventListing,
+} from "../lib/ingest/event-identity";
+import {
   isLumaSource,
   reduceLumaOrganizerName,
 } from "../lib/ingest/luma-calendar";
@@ -317,6 +322,11 @@ export const DIARY_DEFAULT_AREA: Area = BAY_AREA;
  * How many past Events `readDiary` returns with `includePast`. The Ticket's own choice: about
  * a fortnight of Events at the current rate, which answers "what did I just miss" without
  * returning the whole archive.
+ *
+ * A limit on rows, applied in Postgres, and so a ceiling rather than a count: the past group is
+ * then collapsed to one entry per Event (docs/adr/0033), so thirty Listings of twenty-eight
+ * Events read as twenty-eight. Paging is the alternative and the Diary has none; "about a
+ * fortnight" survives either reading.
  */
 export const DIARY_PAST_LIMIT = 30;
 
@@ -330,9 +340,62 @@ const hoursAndMinutes = (time: string | null): string | null =>
   time === null ? null : time.slice(0, 5);
 
 /**
+ * Every Attendance stated at the Event on the current row, Kept or not. Not shown anywhere: it
+ * is the tie-break `preferredListing` reads when an Event's Listings hold no Luma page between
+ * them, so the Listing a reader is shown is the one this product can say most about. See
+ * docs/adr/0033.
+ *
+ * Exported for `db/coverage.ts`, which groups the same rows and so has to choose the same
+ * Listing of each Event; a second expression for the same count is a second chance to disagree.
+ */
+export const attendanceCount = sql<number>`(select count(*) from ${eventAttendances} where ${eventAttendances.eventId} = ${events.id})`;
+
+/**
+ * One Event per group of Listings, in the order the rows arrived.
+ *
+ * The Listings of an Event are the `events` rows docs/adr/0033's identity rules join: the same
+ * canonical page, or the same start with a compatible title and the same venue. Each group is
+ * shown as one entry — the preferred Listing, with a blank field filled from a sibling Listing,
+ * exactly as a dealt card fills from its Company Siblings — and `shown` turns that into whatever
+ * shape the reader wants.
+ *
+ * The collapse is over the rows the query returned and no others, which is what keeps the entry
+ * a reader sees one that passed the Diary's own area and title filters. A Listing those filters
+ * left out is not a Listing of the Event in this Diary.
+ *
+ * Order is Postgres's. The entries come back in the position of the Listing each group is shown
+ * as, rather than being re-sorted here: the shown `start_date` and `name` are that Listing's own,
+ * so the result is in the same `order by` the statement asked for, without this file having to
+ * reproduce the database's collation in TypeScript.
+ */
+function collapseListings<Row extends ShownEventListing, Shown>(
+  rows: readonly Row[],
+  shown: (event: Row, listings: readonly Row[]) => Shown,
+): Shown[] {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const entries = new Map<string, Shown>();
+
+  for (const group of resolveEvents(rows).groups) {
+    // Every id in a group came from `rows`, so every lookup answers.
+    const listings = group.map((id) => byId.get(id)!);
+    const event = collapseEventGroup(listings);
+    entries.set(event.id, shown(event, listings));
+  }
+
+  return rows.flatMap((row) => entries.get(row.id) ?? []);
+}
+
+/**
  * The Events in the reader's area, with past ones left out unless asked for. An Event is past
  * once its last day is before `today`, so a three-day conference stays in the Diary until it
  * is over; every `DiaryEvent` carries that same boundary back as `past`.
+ *
+ * **One entry per Event, not per row.** An Event two Sources both listed — or one Source listed
+ * twice under two URLs, which Cerebral Valley's list does — is several `events` rows, because
+ * ingest is idempotent on `(source, external_id)` and nothing merges rows (docs/adr/0008). The
+ * rows of one Event are its **Listings**, joined by `resolveEvents` in
+ * `lib/ingest/event-identity.ts`, and the Diary shows each group once: see `collapseListings`
+ * below and docs/adr/0033, which is the decision the `LUMA_CALENDARS` comment deferred.
  *
  * Without `includePast`, the result is every upcoming Event, soonest first, exactly as before.
  * With `includePast`, the result is two groups in one list: first at most
@@ -419,6 +482,12 @@ export async function readDiary(
 
   const columns = {
     id: events.id,
+    // Three columns a reader never sees, selected because the identity rules read them: the
+    // Source, its own identifier for the Event, and how many Attendances this Listing holds.
+    // See `collapseListings` and docs/adr/0033.
+    source: events.source,
+    externalId: events.externalId,
+    attendances: attendanceCount.mapWith(Number),
     name: events.name,
     startDate: events.startDate,
     startTime: events.startTime,
@@ -442,17 +511,40 @@ export async function readDiary(
     .where(and(sql`${coalescedEnd} >= ${today}::date`, sharedFilters))
     .orderBy(asc(events.startDate), asc(events.name), asc(events.id));
 
-  const shown = (
-    event: Awaited<typeof upcoming>[number],
-    past: boolean,
-  ): DiaryEvent => ({
-    ...event,
-    startTime: hoursAndMinutes(event.startTime),
-    past,
-  });
+  type DiaryRow = Awaited<typeof upcoming>[number];
+
+  /**
+   * One entry per Event rather than per row, per docs/adr/0033: an Event two Sources listed, or
+   * one Source listed twice under two URLs, is one entry here.
+   *
+   * `important` holds of the Event where it holds of any of its Listings — a Kept company stated
+   * to attend by one Source is attending — and the Kept companies are the union of every
+   * Listing's. Each Listing's names were already de-duplicated by Company and ordered inside
+   * Postgres by `keptAttendees`, which stays the authority for the common group of one; a union
+   * across several Listings is de-duplicated and ordered here, since two lists Postgres sorted
+   * cannot be merged without a comparator.
+   */
+  const shown = (rows: readonly DiaryRow[], past: boolean): DiaryEvent[] =>
+    collapseListings(rows, (event, listings) => ({
+      id: event.id,
+      name: event.name,
+      startDate: event.startDate,
+      startTime: hoursAndMinutes(event.startTime),
+      endDate: event.endDate,
+      location: event.location,
+      url: event.url,
+      important: listings.some((listing) => listing.important),
+      keptCompanies:
+        listings.length === 1
+          ? listings[0]!.keptCompanies
+          : [
+              ...new Set(listings.flatMap((listing) => listing.keptCompanies)),
+            ].sort((first, second) => first.localeCompare(second)),
+      past,
+    }));
 
   if (!includePast) {
-    return (await upcoming).map((event) => shown(event, false));
+    return shown(await upcoming, false);
   }
 
   const past = await db
@@ -467,10 +559,12 @@ export async function readDiary(
     )
     .limit(DIARY_PAST_LIMIT);
 
-  return [
-    ...past.map((event) => shown(event, true)),
-    ...(await upcoming).map((event) => shown(event, false)),
-  ];
+  // Each half collapsed on its own, because they are two lists with two orders and two meanings
+  // rather than one list of rows. Two Listings that disagree about the day can therefore straddle
+  // the boundary and be shown in both halves — which is the honest reading of two Sources
+  // disagreeing about when an Event is: the reader is told both days, under the heading each
+  // belongs to, rather than one of them being dropped by whichever Listing won the preference.
+  return [...shown(past, true), ...shown(await upcoming, false)];
 }
 
 /** An Event as the Watchlist card's Events tab shows it: no `important` or `keptCompanies`,
@@ -499,6 +593,12 @@ export type ProfileEvent = {
  * No sibling join is needed the way `readNewsForProfile` needs one for News: `persistEvents`
  * already links an Attendance to every Company Profile sharing the attendee's `name_key`, so
  * each sibling's own row already carries it. See docs/adr/0024.
+ *
+ * Collapsed to one entry per Event, the same way and by the same rules as `readDiary`: a company
+ * two Sources both state at one evening is at one evening, and the tab said so twice until
+ * docs/adr/0033. The Listings grouped here are the ones this company has an Attendance at, which
+ * is the whole of what this tab is about — a Listing of the same Event that names nobody is not
+ * one of this company's Events.
  */
 export async function readEventsForProfile(
   db: Database,
@@ -507,6 +607,9 @@ export async function readEventsForProfile(
   const rows = await db
     .select({
       id: events.id,
+      source: events.source,
+      externalId: events.externalId,
+      attendances: attendanceCount.mapWith(Number),
       name: events.name,
       startDate: events.startDate,
       startTime: events.startTime,
@@ -524,9 +627,14 @@ export async function readEventsForProfile(
     )
     .orderBy(asc(events.startDate), asc(events.name), asc(events.id));
 
-  return rows.map((row) => ({
-    ...row,
-    startTime: hoursAndMinutes(row.startTime),
+  return collapseListings(rows, (event) => ({
+    id: event.id,
+    name: event.name,
+    startDate: event.startDate,
+    startTime: hoursAndMinutes(event.startTime),
+    endDate: event.endDate,
+    location: event.location,
+    url: event.url,
   }));
 }
 

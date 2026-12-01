@@ -60,11 +60,13 @@ export type LumaCalendar = {
  * does work, and records the one amendment to it — Cerebral Valley's curated cross-host list,
  * `lib/ingest/cerebral-valley.ts`, which is not a Luma calendar and is not in the list below.
  *
- * Two calendars cross-listing one Event is two Events in the Diary, because `persistEvents` is
- * idempotent on `(source, external_id)` and the Source differs. That is the same cost
- * ADR 0008 already accepts for a company two Sources both found, and for the same reason:
- * reconciling two Sources' accounts of one thing is its own decision, not a thing to do inside
- * "write the row". As captured, exactly one of the 69 Events across these four calendars is
+ * Two calendars cross-listing one Event is still two rows, because `persistEvents` is idempotent
+ * on `(source, external_id)` and the Source differs — and it is **one Event in the Diary**, which
+ * is docs/adr/0033. That ADR is the decision this comment deferred: reconciling two Sources'
+ * accounts of one thing was its own decision rather than a thing to do inside "write the row",
+ * and it is now taken, on the read side, by `resolveEvents` in `lib/ingest/event-identity.ts`.
+ * Each calendar keeps its own row, its own provenance and its own re-runs; what changed is what a
+ * reader is shown. As captured, exactly one of the 69 Events across these four calendars is
  * cross-listed.
  *
  * A note on yield, which the rule deliberately does not make a condition: a calendar that
