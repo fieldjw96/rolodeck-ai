@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended-by: 0033
 ---
 
 # A curated cross-host event list may be an events Source
@@ -130,11 +131,13 @@ The robots positions, re-checked with `curl` on 2026-11-30 before either capture
   names the hosting companies in prose — "Akkar, OMNI Ventures and OPTIM will host…". Reading it
   would roughly triple the Attendances and would be exactly the inference CONTEXT.md rules out,
   with no Source standing behind it.
-- **De-duplicating an Event this Source and a Luma calendar both list.** Out of scope, and the
-  cost `lib/ingest/luma-calendar.ts` already accepts for two calendars cross-listing one Event:
-  `persistEvents` is idempotent on `(source, external_id)`, the Source differs, so it is two
-  Events in the Diary. Reconciling two Sources' accounts of one thing is its own decision; see
-  docs/adr/0008 and Ticket #399.
+- **De-duplicating an Event this Source and a Luma calendar both list.** Out of scope here, and
+  the cost `lib/ingest/luma-calendar.ts` accepted for two calendars cross-listing one Event:
+  `persistEvents` is idempotent on `(source, external_id)`, the Source differs, so it was two
+  Events in the Diary. **Decided since, by docs/adr/0033**, which amends this bullet and nothing
+  else here: the rows are still two, and the Diary and the Events tab show one Event. Reconciling
+  two Sources' accounts of one thing was its own decision, and that ADR is it; see docs/adr/0008
+  and Ticket #424.
 
 ## What this amends
 

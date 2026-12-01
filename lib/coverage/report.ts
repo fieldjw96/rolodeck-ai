@@ -149,6 +149,13 @@ export const catalogueHealthSchema = z.strictObject({
   siblingGroups: wholeNumber,
   /** Website hosts shared by two or more `name_key`s: likely duplicates that are not. */
   sharedWebsiteGroups: wholeNumber,
+  /**
+   * `events` rows that are one Event: groups of two or more that `resolveEvents` joins, and the
+   * extra rows those groups hold. Collapsed where they are read, per docs/adr/0033 — so this is
+   * how much work that collapse is doing, not a count of anything a reader sees twice.
+   */
+  duplicateEventGroups: wholeNumber,
+  duplicateEventRows: wholeNumber,
   /** Company Profiles at Stage `growth`, a proxy for public or acquired. */
   growthStage: wholeNumber,
 });
@@ -264,6 +271,14 @@ export function formatCoverageMarkdown(report: CoverageReport): string {
         [
           "Shared website hosts across `name_key`s (likely duplicates, not collapsed)",
           String(report.catalogue.sharedWebsiteGroups),
+        ],
+        [
+          "Duplicate Event groups (one Event, more than one listing; collapsed on read)",
+          String(report.catalogue.duplicateEventGroups),
+        ],
+        [
+          "Duplicate Event rows (the extra rows those groups hold)",
+          String(report.catalogue.duplicateEventRows),
         ],
         [
           "Stage `growth` (a proxy for public or acquired; exit status is not stored)",

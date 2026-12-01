@@ -69,6 +69,8 @@ const REPORT: CoverageReport = {
     ],
     siblingGroups: 18,
     sharedWebsiteGroups: 4,
+    duplicateEventGroups: 6,
+    duplicateEventRows: 7,
     growthStage: 11,
   },
 };
@@ -185,6 +187,8 @@ describe("formatting the report as Markdown", () => {
     expect(markdown).toContain("| Distinct `name_key`s | 400 |");
     expect(markdown).toMatch(/Sibling groups[^|]*\| 18 \|/);
     expect(markdown).toMatch(/Shared website hosts[^|]*\| 4 \|/);
+    expect(markdown).toMatch(/Duplicate Event groups[^|]*\| 6 \|/);
+    expect(markdown).toMatch(/Duplicate Event rows[^|]*\| 7 \|/);
     expect(markdown).toMatch(/proxy for public or acquired[^|]*\| 11 \|/);
     expect(markdown).toContain("| `yc` | 200 |");
   });

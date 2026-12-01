@@ -821,6 +821,285 @@ describe("the Diary's newest decision about a company", () => {
   });
 });
 
+/**
+ * docs/adr/0033: an Event is one entry in the Diary however many Sources listed it. The
+ * fixtures are the rows Jack met on 1 December 2026, as the Sources state them — the two
+ * listings `db/fixtures/cerebral-valley-sf.html` holds of each pair, plus the Luma calendar
+ * listing that made the LLM workshop a triple.
+ */
+describe("collapsing the Listings of one Event in the Diary", () => {
+  const LLM_TITLE = "How to train LLMs to beat frontier models";
+  const LUMA_PAGE = "https://luma.com/skwlv4im";
+  const AWS_PAGE =
+    "https://builder.aws.com/connect/event/f75e5fdf-9e5a-3c10-9057-2592e9919a60";
+
+  /** Cerebral Valley's listing of the workshop's own Luma page. */
+  const LLM_ON_LUMA: EventInput = {
+    externalId: LUMA_PAGE,
+    name: LLM_TITLE,
+    startDate: "2026-12-01",
+    startTime: "18:00",
+    location: "San Francisco, CA",
+    url: LUMA_PAGE,
+    attendees: [],
+  };
+
+  /** The same evening, listed again by the same Source under AWS's page for it. */
+  const LLM_ON_AWS: EventInput = {
+    ...LLM_ON_LUMA,
+    externalId: AWS_PAGE,
+    url: AWS_PAGE,
+  };
+
+  /** Luma's own calendar listing, keyed on the JSON-LD `@id`: the Event's own page again. */
+  const LLM_ON_CALENDAR: EventInput = { ...LLM_ON_LUMA };
+
+  const AGENTICS_ON_LUMA: EventInput = {
+    externalId: "https://luma.com/agentics-pg1r",
+    name: "Agentics Foundation San Francisco",
+    startDate: "2026-12-01",
+    startTime: "17:30",
+    location: "San Francisco, CA",
+    url: "https://luma.com/agentics-pg1r",
+    attendees: [],
+  };
+
+  const AGENTICS_ON_MEETUP: EventInput = {
+    ...AGENTICS_ON_LUMA,
+    externalId:
+      "https://www.meetup.com/san-francisco-agentics-foundation-meetups/events/317300969",
+    name: "Agentics Foundation Meetup",
+    url: "https://www.meetup.com/san-francisco-agentics-foundation-meetups/events/317300969?utm_source=cerebralvalley",
+  };
+
+  it("shows one Event where one Source listed it twice under two URLs", async () => {
+    await persistEvents(scratch.db, {
+      source: "cerebral-valley-sf",
+      events: [LLM_ON_LUMA, LLM_ON_AWS],
+    });
+
+    const read = await diary();
+
+    expect(await eventRowCount()).toBe(2);
+    expect(read).toHaveLength(1);
+    expect(read[0]).toMatchObject({
+      name: LLM_TITLE,
+      startTime: "18:00",
+      // The Luma page is preferred: it is the Event's own page, not a list's copy of it.
+      url: LUMA_PAGE,
+    });
+  });
+
+  it("still shows one Event when a Luma calendar lists the same page", async () => {
+    await persistEvents(scratch.db, {
+      source: "cerebral-valley-sf",
+      events: [LLM_ON_LUMA, LLM_ON_AWS],
+    });
+    await persistEvents(scratch.db, {
+      source: "luma-bond-ai-sf",
+      events: [LLM_ON_CALENDAR],
+    });
+
+    // The three rows Jack saw as three 6:00 PM Events, and the write key is untouched: each
+    // Source keeps its own row, and re-running one updates it rather than adding a fourth.
+    expect(await eventRowCount()).toBe(3);
+    expect(await diary()).toHaveLength(1);
+
+    await persistEvents(scratch.db, {
+      source: "luma-bond-ai-sf",
+      events: [LLM_ON_CALENDAR],
+    });
+
+    expect(await eventRowCount()).toBe(3);
+    expect(await diary()).toHaveLength(1);
+  });
+
+  it("shows one Event for two listings that share no URL and no exact title", async () => {
+    await persistEvents(scratch.db, {
+      source: "cerebral-valley-sf",
+      events: [AGENTICS_ON_LUMA, AGENTICS_ON_MEETUP],
+    });
+
+    const read = await diary();
+
+    expect(await eventRowCount()).toBe(2);
+    expect(read).toHaveLength(1);
+    expect(read[0]).toMatchObject({
+      name: "Agentics Foundation San Francisco",
+      url: "https://luma.com/agentics-pg1r",
+    });
+  });
+
+  it("shows one Event for a Luma calendar and Cerebral Valley sharing only a URL", async () => {
+    await persistEvents(scratch.db, {
+      source: "luma-ai-events-sf",
+      events: [
+        {
+          externalId: "https://luma.com/cross-listed",
+          name: "Frontier Tower Open House",
+          startDate: "2026-12-04",
+          startTime: "17:30",
+          location: "995 Market Street, San Francisco",
+          url: "https://luma.com/cross-listed",
+          attendees: [],
+        },
+      ],
+    });
+    await persistEvents(scratch.db, {
+      source: "cerebral-valley-sf",
+      events: [
+        {
+          // The curated list's own title, venue and tracking parameters for the same page.
+          externalId: "https://luma.com/cross-listed",
+          name: "Open House at the Tower",
+          startDate: "2026-12-04",
+          startTime: "17:30",
+          location: "San Francisco, CA",
+          url: "https://luma.com/cross-listed?utm_source=cerebralvalley",
+          attendees: [],
+        },
+      ],
+    });
+
+    expect(await eventRowCount()).toBe(2);
+    expect(await diary()).toHaveLength(1);
+  });
+
+  it("leaves two Events at one minute in one city apart when their titles disagree", async () => {
+    await persistEvents(scratch.db, {
+      source: "cerebral-valley-sf",
+      events: [
+        AGENTICS_ON_LUMA,
+        {
+          ...AGENTICS_ON_LUMA,
+          externalId: "https://luma.com/fundraising-101",
+          name: "Series A Fundraising Workshop",
+          url: "https://luma.com/fundraising-101",
+        },
+      ],
+    });
+
+    expect(await diary()).toHaveLength(2);
+  });
+
+  it("marks the Event important from any Listing, and names every Listing's Kept companies", async () => {
+    const sprocket = await company("Sprocket");
+    const quietCo = await company("Quiet Co");
+
+    await persistEvents(scratch.db, {
+      source: "cerebral-valley-sf",
+      events: [
+        { ...LLM_ON_LUMA, attendees: ["Quiet Co"] },
+        { ...LLM_ON_AWS, attendees: ["Sprocket"] },
+      ],
+    });
+    await keep(sprocket);
+    await keep(quietCo);
+
+    const read = await diary();
+
+    expect(read).toHaveLength(1);
+    expect(read[0]?.important).toBe(true);
+    expect(read[0]?.keptCompanies).toEqual(["Quiet Co", "Sprocket"]);
+  });
+
+  it("is important where only the Listing it is not shown as names a Kept company", async () => {
+    const sprocket = await company("Sprocket");
+
+    await persistEvents(scratch.db, {
+      source: "cerebral-valley-sf",
+      events: [LLM_ON_LUMA, { ...LLM_ON_AWS, attendees: ["Sprocket"] }],
+    });
+    await keep(sprocket);
+
+    const read = await diary();
+
+    expect(read).toHaveLength(1);
+    expect(read[0]?.url).toBe(LUMA_PAGE);
+    expect(read[0]?.important).toBe(true);
+    expect(read[0]?.keptCompanies).toEqual(["Sprocket"]);
+  });
+
+  it("fills a field the shown Listing leaves blank from a sibling Listing", async () => {
+    await persistEvents(scratch.db, {
+      source: "luma-ai-events-sf",
+      events: [
+        {
+          externalId: LUMA_PAGE,
+          name: LLM_TITLE,
+          startDate: "2026-12-01",
+          // The calendar states the page and the day and nothing else.
+          url: LUMA_PAGE,
+          attendees: [],
+        },
+      ],
+    });
+    await persistEvents(scratch.db, {
+      // The list states the AWS page for the same Event and keys on the Luma one, so the
+      // Listing shown is the Luma row — the one with the blanks — and not this row.
+      source: "cerebral-valley-sf",
+      events: [{ ...LLM_ON_AWS, externalId: LUMA_PAGE }],
+    });
+
+    const read = await diary();
+
+    expect(read).toHaveLength(1);
+    expect(read[0]).toMatchObject({
+      url: LUMA_PAGE,
+      startTime: "18:00",
+      location: "San Francisco, CA",
+    });
+  });
+
+  /**
+   * Techmeme states `URL:https://www.techmeme.com/` on every `VEVENT` and identifies an Event by
+   * its iCalendar `UID`, so its whole feed shares one URL. That is a link to a news site, not a
+   * claim that 148 conferences are one Event — see `namesOneEvent` in
+   * `lib/ingest/event-identity.ts`.
+   */
+  it("keeps a Source's Events apart when every one of them links its front page", async () => {
+    await persistEvents(scratch.db, {
+      source: "techmeme-events",
+      events: [
+        {
+          externalId: "20261201T170000Z-1@techmeme.com",
+          name: "Sprocket Summit",
+          startDate: "2026-12-01",
+          url: "https://www.techmeme.com/",
+          attendees: [],
+        },
+        {
+          externalId: "20261201T170000Z-2@techmeme.com",
+          name: "Quiet Co Demo Day",
+          // The same day as well, so nothing but the title is left to tell them apart.
+          startDate: "2026-12-01",
+          url: "https://www.techmeme.com/",
+          attendees: [],
+        },
+      ],
+    });
+
+    expect(await diary()).toHaveLength(2);
+  });
+
+  it("collapses the past group the same way", async () => {
+    await persistEvents(scratch.db, {
+      source: "cerebral-valley-sf",
+      events: [
+        { ...LLM_ON_LUMA, startDate: "2026-09-01" },
+        { ...LLM_ON_AWS, startDate: "2026-09-01" },
+      ],
+    });
+
+    expect(await diary()).toEqual([]);
+
+    const read = await diary({ includePast: true });
+
+    expect(read).toHaveLength(1);
+    expect(read[0]).toMatchObject({ url: LUMA_PAGE, past: true });
+  });
+});
+
 describe("the Diary's past group", () => {
   const daysBefore = (days: number): string => {
     const date = new Date(`${TODAY}T00:00:00Z`);
@@ -1067,7 +1346,10 @@ describe("matching an Event's location to the area in Postgres", () => {
         name: `Located ${index}`,
         startDate: "2026-10-01",
         location,
-        url: "https://example.com/located",
+        // A URL of its own each, because one URL under nineteen rows is one Event by the
+        // identity rules (docs/adr/0033) and the Diary would rightly show it once. What is
+        // under test here is the area filter, so each row is its own Event.
+        url: `https://example.com/located-${index}`,
         attendees: [],
       })),
     });
@@ -1247,6 +1529,50 @@ describe("readEventsForProfile", () => {
 
     expect(forShowHn.map((item) => item.name)).toEqual(["Robotics Meetup"]);
     expect(forSecFormD.map((item) => item.name)).toEqual(["Robotics Meetup"]);
+  });
+
+  // docs/adr/0033: the tab showed the same evening twice for a company two Sources both
+  // stated at it, which is the same duplicate the Diary showed.
+  it("lists an Event once, however many Sources listed it", async () => {
+    const sprocket = await company("Sprocket");
+    const workshop: EventInput = {
+      externalId: "https://luma.com/skwlv4im",
+      name: "How to train LLMs to beat frontier models",
+      startDate: "2026-12-01",
+      startTime: "18:00",
+      location: "San Francisco, CA",
+      url: "https://luma.com/skwlv4im",
+      attendees: ["Sprocket"],
+    };
+
+    await persistEvents(scratch.db, {
+      source: "cerebral-valley-sf",
+      events: [
+        workshop,
+        {
+          ...workshop,
+          externalId: "https://builder.aws.com/connect/event/f75e5fdf",
+          url: "https://builder.aws.com/connect/event/f75e5fdf",
+        },
+      ],
+    });
+    await persistEvents(scratch.db, {
+      source: "luma-bond-ai-sf",
+      events: [workshop],
+    });
+
+    const items = await readEventsForProfile(scratch.db, {
+      profileId: sprocket,
+      today: TODAY,
+    });
+
+    expect(await eventRowCount()).toBe(3);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      name: "How to train LLMs to beat frontier models",
+      startTime: "18:00",
+      url: "https://luma.com/skwlv4im",
+    });
   });
 });
 

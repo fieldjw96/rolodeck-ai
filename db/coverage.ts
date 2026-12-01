@@ -29,14 +29,24 @@ import {
   type PersonaCoverage,
 } from "../lib/coverage/report";
 import {
+  collapseEventGroup,
+  countDuplicateEvents,
+  resolveEvents,
+} from "../lib/ingest/event-identity";
+import {
   measureProfileDuplicates,
   readOnly,
 } from "../lib/ingest/measure-profile-duplicates";
-import { BAY_AREA, citiesInArea } from "../lib/location/bay-area";
+import {
+  BAY_AREA,
+  citiesInArea,
+  eventCitiesOf,
+} from "../lib/location/bay-area";
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
 import type { Database } from "./connection";
 import { companyPartition, deckScore, locationCity } from "./deck";
 import {
+  attendanceCount,
   diaryToday,
   excludedByTitle,
   isOnlineLocation,
@@ -359,6 +369,13 @@ export function addDays(date: string, days: number): string {
  * `today` — one whose `start_date` is in the past and whose `end_date` is not — is in the Diary
  * and in none of these weeks. That is deliberate: these are weeks of Events starting, which is
  * what "is there anything to go to next week" asks.
+ *
+ * **Events, not rows.** The Listings in the window are grouped by `resolveEvents` and each group
+ * counted once, with the same preference and the same fill `readDiary` applies, so an Event two
+ * Sources cross-listed is one Event in its week rather than two or three. That is docs/adr/0033,
+ * and it is why this counts in TypeScript rather than in a `group by`: the identity rules are a
+ * pure function over rows, and a second description of them in SQL is the drift this report is
+ * written to avoid everywhere else.
  */
 export async function readEventsPerWeek(
   db: Database,
@@ -369,17 +386,23 @@ export async function readEventsPerWeek(
   const weekOf = sql<number>`floor((${events.startDate} - ${today}::date) / 7)`;
 
   /**
-   * The Events in the window, each labelled with the week it starts in and whether its venue is
-   * in the area. A subquery rather than a grouped scan of `events` directly, because `today` is
-   * a bound parameter and so the week expression in a `group by` would not be the same
-   * expression Postgres saw in the select list — different parameter, different node, and
-   * "column must appear in the GROUP BY clause". Grouping on a subquery's own column is a plain
-   * column reference, which cannot drift.
+   * The Listings in the window, each labelled with the week it starts in, and each carrying what
+   * the identity rules and the fill rule read. The filters are `readDiary`'s own, for a reader
+   * with no Keeps.
    */
-  const dated = db
+  const listings = await db
     .select({
-      week: weekOf.mapWith(Number).as("week"),
-      inTheArea: sql<boolean>`${inTheArea}`.as("in_the_area"),
+      id: events.id,
+      source: events.source,
+      externalId: events.externalId,
+      attendances: attendanceCount.mapWith(Number),
+      name: events.name,
+      startDate: events.startDate,
+      startTime: events.startTime,
+      endDate: events.endDate,
+      location: events.location,
+      url: events.url,
+      week: weekOf.mapWith(Number),
     })
     .from(events)
     .where(
@@ -391,32 +414,46 @@ export async function readEventsPerWeek(
         or(isNull(events.location), isOnlineLocation, inTheArea),
         sql`not (${excludedByTitle})`,
       ),
-    )
-    .as("dated");
+    );
 
-  const counted = await db
-    .select({
-      week: dated.week,
-      events: count(),
+  /**
+   * Whether a shown `location` names a Bay Area city, read with `eventCitiesOf` rather than with
+   * `matchesAreaCity` in Postgres: the location a group is shown with can be filled from a
+   * sibling Listing, so the question is asked of the collapsed Event and not of a row. The two
+   * are the same rule — `db/events.test.ts` holds the SQL and `eventCitiesOf` to the same
+   * answers for every location in the fixture — so reading it here measures the same Diary.
+   */
+  const statesAreaCity = (location: string | null): boolean =>
+    location !== null &&
+    eventCitiesOf(location).some((city) => bayAreaCities.includes(city));
+
+  const byId = new Map(listings.map((listing) => [listing.id, listing]));
+  const counted = new Map<
+    number,
+    { events: number; bayAreaLocation: number }
+  >();
+
+  for (const group of resolveEvents(listings).groups) {
+    // Every id in a group came from `listings`, so every lookup answers.
+    const event = collapseEventGroup(group.map((id) => byId.get(id)!));
+    const tally = counted.get(event.week) ?? { events: 0, bayAreaLocation: 0 };
+
+    counted.set(event.week, {
+      events: tally.events + 1,
       bayAreaLocation:
-        sql<number>`count(*) filter (where ${dated.inTheArea})`.mapWith(Number),
-    })
-    .from(dated)
-    .groupBy(dated.week);
+        tally.bayAreaLocation + (statesAreaCity(event.location) ? 1 : 0),
+    });
+  }
 
   // Every week is reported, including the empty ones: "nothing is happening in three weeks" is
   // a finding, and a table with a row missing reads as a bug in the report.
-  return Array.from({ length: COVERAGE_EVENT_WEEKS }, (_unused, week) => {
-    const row = counted.find((candidate) => Number(candidate.week) === week);
-
-    return {
-      week,
-      start: addDays(today, week * 7),
-      end: addDays(today, week * 7 + 7),
-      events: row?.events ?? 0,
-      bayAreaLocation: row?.bayAreaLocation ?? 0,
-    };
-  });
+  return Array.from({ length: COVERAGE_EVENT_WEEKS }, (_unused, week) => ({
+    week,
+    start: addDays(today, week * 7),
+    end: addDays(today, week * 7 + 7),
+    events: counted.get(week)?.events ?? 0,
+    bayAreaLocation: counted.get(week)?.bayAreaLocation ?? 0,
+  }));
 }
 
 /**
@@ -492,12 +529,39 @@ export async function readCatalogueHealth(
 
   const [sharedWebsites] = await db.select({ groups: count() }).from(shared);
 
+  /**
+   * The third kind of duplicate, and the only one on the events side: `events` rows that are one
+   * Event, which the Diary and the Events tab collapse on read per docs/adr/0033.
+   *
+   * Counted over the whole table, with none of the Diary's filters — this says how much
+   * cross-listing the Sources are doing, not how much of it a reader would have met — and in
+   * TypeScript, by the same `resolveEvents` those readers run, because the rules are a pure
+   * function over rows and a second description of them in SQL could only drift from it. The
+   * answer is two numbers: no Event's name, URL or id reaches the report.
+   */
+  const listings = await db
+    .select({
+      id: events.id,
+      source: events.source,
+      externalId: events.externalId,
+      name: events.name,
+      startDate: events.startDate,
+      startTime: events.startTime,
+      location: events.location,
+      url: events.url,
+    })
+    .from(events);
+
+  const duplicateEvents = countDuplicateEvents(listings);
+
   return {
     profiles: counts?.profiles ?? 0,
     nameKeys: counts?.nameKeys ?? 0,
     perSource,
     siblingGroups: duplicates.worstOffenders.length,
     sharedWebsiteGroups: sharedWebsites?.groups ?? 0,
+    duplicateEventGroups: duplicateEvents.groups,
+    duplicateEventRows: duplicateEvents.rows,
     growthStage: growth?.profiles ?? 0,
   };
 }

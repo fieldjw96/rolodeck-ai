@@ -184,8 +184,18 @@ _Avoid_: calendar, agenda
 A startup event with a name, date, location and link, and the start time its Source stated where
 it stated one. The date and the time are both the Event's own local clock, never converted to the
 reader's zone: an Event in Austin at 4pm shows 4:00 PM. Exists independently of any company;
-companies may attend it.
+companies may attend it. One Event is one entry in the Diary and one row on an Events tab,
+however many Sources listed it — see Listing below and `docs/adr/0033`.
 _Avoid_: meetup, conference
+
+**Listing**:
+One Source's own `events` row for an Event: what that Source called it, where and when it said it
+was, and the page it linked. An Event two Sources both list has two Listings, and one Source
+listing it under two URLs gives two as well; the rows are never merged, and the Listings of an
+Event are the rows `resolveEvents` joins by canonical page, or by start, title and venue. A
+reader is shown one of them, with a blank field filled from another, the way a dealt card fills
+from its Siblings. See `docs/adr/0033`.
+_Avoid_: duplicate, copy, entry
 
 **Attendance**:
 A Source's own statement that a Company Profile takes part in an Event — hosting it, presenting
