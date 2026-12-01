@@ -30,6 +30,7 @@ import {
   swipes,
   userProfiles,
 } from "./schema";
+import { assignCompanyIds } from "./company-identity";
 import { createScratchDb, type ScratchDb } from "./testing/scratch-db";
 import { SEEDED_PROVENANCE } from "./testing/seed-profiles";
 import { writeUserProfile } from "./user-profile";
@@ -205,6 +206,10 @@ async function company(
       provenance: SEEDED_PROVENANCE,
     })
     .returning({ id: profiles.id });
+
+  // Siblings are the rows sharing a `company_id`, so the identity rules have to run before two
+  // rows with one name are one company at all. See docs/adr/0028.
+  await assignCompanyIds(scratch.db);
 
   return row!.id;
 }

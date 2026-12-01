@@ -16,6 +16,7 @@ import {
 } from "./deck";
 import { asUser } from "./rls";
 import { profiles, swipes, userProfiles } from "./schema";
+import { assignCompanyIds } from "./company-identity";
 import { createScratchDb, type ScratchDb } from "./testing/scratch-db";
 import {
   FIRST_CREATED_AT,
@@ -685,8 +686,11 @@ describe("filling a dealt card's blanks from its Siblings", () => {
   });
 
   it("deals the newer Sibling's website when the dealt row states none and two others disagree", async () => {
-    const OLDER_WEBSITE = "https://older.example.com";
-    const NEWER_WEBSITE = "https://newer.example.com";
+    // Two spellings of one host, not two hosts: rows at two different hosts are not Siblings at
+    // all since docs/adr/0028, so a disagreement the fill rule has to settle is a disagreement
+    // about the page rather than about the domain.
+    const OLDER_WEBSITE = "https://sprocket.example.com";
+    const NEWER_WEBSITE = "https://sprocket.example.com/home";
 
     // Given oldest to newest: the last, stating no website, is the newest and so the one
     // dealt; between the other two, the one given second is the newer.
@@ -808,6 +812,10 @@ describe("a Retired Source's Company Profiles", () => {
         createdAt: new Date(FIRST_CREATED_AT + 60_000),
       })
       .returning({ id: profiles.id });
+
+    // The row above is written straight to the table, so it has no `company_id` until the rules
+    // run: a Sibling is a row sharing one, not a row sharing a name. See docs/adr/0028.
+    await assignCompanyIds(scratch.db);
 
     await writeUserProfile(scratch.db, JACK, {
       sectors: ["ai-ml"],

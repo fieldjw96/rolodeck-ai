@@ -50,6 +50,7 @@ import {
   swipes,
   userProfiles,
 } from "./schema";
+import { assignCompanyIds } from "./company-identity";
 import { createScratchDb, type ScratchDb } from "./testing/scratch-db";
 import { writeUserProfile } from "./user-profile";
 
@@ -126,6 +127,11 @@ async function company(spec: CompanySpec): Promise<string> {
       createdAt: new Date(EPOCH + (spec.minute ?? 0) * 60_000),
     })
     .returning({ id: profiles.id });
+
+  // Written straight to the table, so the identity rules have to run before these rows are
+  // Siblings of anything: that is what `company_id` means since docs/adr/0028, and it is what
+  // `persistProfiles` does after every write in the app.
+  await assignCompanyIds(scratch.db);
 
   return row!.id;
 }

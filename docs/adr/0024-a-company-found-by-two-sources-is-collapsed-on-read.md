@@ -1,9 +1,15 @@
 ---
 status: accepted
-amended-by: 0025
+amended-by: 0025, 0028
 ---
 
 # A company found by two Sources is collapsed where it is read, not where it is written
+
+_Amended by docs/adr/0028, 2026-11-30: the Siblings of a Company Profile are the rows sharing its
+`company_id`, assigned by that ADR's identity rules, rather than the rows sharing its `name_key`.
+Everything else here stands — the rows are still not merged, the fill rule is unchanged, and the
+newest decision across Siblings still counts — but every sentence below that says "the rows
+sharing one `name_key`" now means that group._
 
 _Amended by docs/adr/0025, 2026-11-30: a Retired Source's Sibling joins the Siblings an excluded
 Sector removes, and is treated the same way. The Deck ranks the Siblings that a Sector exclusion

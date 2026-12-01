@@ -35,7 +35,7 @@ import {
 import { BAY_AREA, citiesInArea } from "../lib/location/bay-area";
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
 import type { Database } from "./connection";
-import { deckScore, locationCity } from "./deck";
+import { companyPartition, deckScore, locationCity } from "./deck";
 import {
   diaryToday,
   excludedByTitle,
@@ -126,7 +126,7 @@ export type CoverageDeckRow = {
  *
  * The Deck is `readDeckPage`'s, minus the paging and minus the swipe clause: every Company
  * Profile not in an excluded Sector and not from a Retired Source, ranked by `deckScore` — the
- * Deck's own exported scoring function, not a copy of it — and one row per `name_key`, the
+ * Deck's own exported scoring function, not a copy of it — and one row per `company_id`, the
  * Sibling the same
  * `(score, created_at, id)` window picks. The outer order is the same three columns again, so
  * `top50` below is the first 50 cards the app would deal.
@@ -150,14 +150,17 @@ export async function readPersonaDeck(
   const dealable = db
     .select({
       id: profiles.id,
-      nameKey: profiles.nameKey,
+      // Four subqueries in this statement key on a company, so each names its key differently:
+      // Drizzle writes a subquery's selected expression unqualified in a join condition, and
+      // four columns called `company_key` would be ambiguous rather than joined.
+      companyKey: companyPartition.as("company_key"),
       createdAt: profiles.createdAt,
       sector: profiles.sector,
       stage: profiles.stage,
       ownCity: locationCity.as("own_city"),
       score: score.as("score"),
       siblingRank:
-        sql<number>`row_number() over (partition by ${profiles.nameKey} order by ${score} desc, ${profiles.createdAt} desc, ${profiles.id} desc)`.as(
+        sql<number>`row_number() over (partition by ${companyPartition} order by ${score} desc, ${profiles.createdAt} desc, ${profiles.id} desc)`.as(
           "sibling_rank",
         ),
     })
@@ -175,8 +178,8 @@ export async function readPersonaDeck(
 
   /**
    * What the dealt card's fill rule can reach, per company rather than per row: whether any of
-   * a `name_key`'s Company Profiles states each fillable field, and the city of the location the
-   * newest of them that states one carries.
+   * a `company_id`'s Company Profiles states each fillable field, and the city of the location
+   * the newest of them that states one carries.
    *
    * Grouped over every Company Profile, with neither the Sector exclusion nor `fromLiveSource`,
    * because `filled` in `db/deck.ts` fills from a Sibling without consulting either — two
@@ -187,7 +190,7 @@ export async function readPersonaDeck(
    */
   const perCompany = db
     .select({
-      nameKey: profiles.nameKey,
+      companyKey: companyPartition.as("per_company_key"),
       website: sql<boolean>`bool_or(${profiles.website} is not null)`.as(
         "website",
       ),
@@ -204,7 +207,7 @@ export async function readPersonaDeck(
       ),
     })
     .from(profiles)
-    .groupBy(profiles.nameKey)
+    .groupBy(companyPartition)
     .as("per_company");
 
   // The News window: the `RECENT_NEWS_DAYS` before `now`, both ends inclusive. An article
@@ -215,13 +218,14 @@ export async function readPersonaDeck(
   );
 
   /**
-   * The companies, by `name_key`, that have News the News page would show and that is recent;
-   * and the companies with an Attendance at an Event still to come. Joined below on `name_key`
+   * The companies, by `company_id`, that have News the News page would show and that is recent;
+   * and the companies with an Attendance at an Event still to come. Joined below on `company_id`
    * rather than asked per row, so a Sibling's Attribution or Attendance answers for the company
-   * — the same collapsing `readNewsForProfile` and `persistEvents` arrange, per docs/adr/0024.
+   * — the same collapsing `readNewsForProfile` and `persistEvents` arrange, per docs/adr/0024
+   * and docs/adr/0028.
    */
   const withRecentNews = db
-    .selectDistinct({ nameKey: profiles.nameKey })
+    .selectDistinct({ companyKey: companyPartition.as("news_company_key") })
     .from(newsItems)
     .innerJoin(profiles, eq(profiles.id, newsItems.profileId))
     .where(
@@ -234,7 +238,7 @@ export async function readPersonaDeck(
     .as("with_recent_news");
 
   const withUpcomingEvent = db
-    .selectDistinct({ nameKey: profiles.nameKey })
+    .selectDistinct({ companyKey: companyPartition.as("event_company_key") })
     .from(eventAttendances)
     .innerJoin(profiles, eq(profiles.id, eventAttendances.profileId))
     .innerJoin(events, eq(events.id, eventAttendances.eventId))
@@ -261,15 +265,18 @@ export async function readPersonaDeck(
       bay_area_location: inArray(dealtCity, [...citiesInArea(BAY_AREA)]),
       sector_known: sql<boolean>`${dealable.sector} <> ${UNSTATED_SECTOR}`,
       stage_known: sql<boolean>`${dealable.stage} <> ${UNSTATED_STAGE}`,
-      recent_news: sql<boolean>`${withRecentNews.nameKey} is not null`,
-      upcoming_event: sql<boolean>`${withUpcomingEvent.nameKey} is not null`,
+      recent_news: sql<boolean>`${withRecentNews.companyKey} is not null`,
+      upcoming_event: sql<boolean>`${withUpcomingEvent.companyKey} is not null`,
     })
     .from(dealable)
-    .innerJoin(perCompany, eq(perCompany.nameKey, dealable.nameKey))
-    .leftJoin(withRecentNews, eq(withRecentNews.nameKey, dealable.nameKey))
+    .innerJoin(perCompany, eq(perCompany.companyKey, dealable.companyKey))
+    .leftJoin(
+      withRecentNews,
+      eq(withRecentNews.companyKey, dealable.companyKey),
+    )
     .leftJoin(
       withUpcomingEvent,
-      eq(withUpcomingEvent.nameKey, dealable.nameKey),
+      eq(withUpcomingEvent.companyKey, dealable.companyKey),
     )
     .where(sql`${dealable.siblingRank} = 1`)
     .orderBy(desc(dealable.score), desc(dealable.createdAt), desc(dealable.id));
@@ -415,18 +422,21 @@ export async function readEventsPerWeek(
 /**
  * The Catalogue's own shape, computed once: how much of it there is, how it is split by Source,
  * and the two kinds of likely duplicate — the Siblings the Deck collapses on read, and the
- * companies sharing a website host under different `name_key`s, which nothing collapses.
+ * companies sharing a website host under different `company_id`s, which nothing collapses.
  *
  * Every count here is of the whole Catalogue, Retired Sources included, and `perSource` still
  * names them. That is the point of the section: retiring a Source stops the Deck dealing its
  * rows and leaves them in the Catalogue, so a report that hid them would stop saying how much of
  * the Catalogue is not dealt. See docs/adr/0025.
  *
- * `siblingGroups` reuses `measureProfileDuplicates`: its `worstOffenders` are the `name_key`s
- * held under more than one Source, which is the same set as the `name_key`s held by more than
- * one Company Profile, because `profiles_source_name_key_idx` makes `(source, name_key)` unique
- * — two rows with one `name_key` cannot share a Source. Only the length of that list is used;
- * a `name_key` is a company's name, so none of it reaches the output.
+ * `siblingGroups` reuses `measureProfileDuplicates`: its `worstOffenders` are the Companies
+ * held under more than one Source, which is what a Sibling group is since docs/adr/0028. Only
+ * the length of that list is used; the names in it are a company's, so none of them reaches the
+ * output.
+ *
+ * `nameKeys` stays a count of distinct `name_key`s, and is not a count of Companies: it says how
+ * many different names the Catalogue holds, which is worth knowing beside `profiles` whatever
+ * identity those rows resolve to.
  */
 export async function readCatalogueHealth(
   db: Database,
@@ -452,36 +462,32 @@ export async function readCatalogueHealth(
     .where(eq(profiles.stage, GROWTH_STAGE));
 
   /**
-   * A `website`'s host: the scheme dropped, everything from the first `/` dropped, lower-cased,
-   * and a leading `www.` stripped. Two levels, so the `www.` test and the strip read the host
-   * once each rather than recomputing the whole expression three times.
+   * A `website`'s host, read off `profiles.website_host` rather than reduced here: the column is
+   * generated by the expression `websiteHostOf` in `db/schema.ts` holds, so the Catalogue is
+   * described one way and this report cannot drift from what the identity rules compare. It is
+   * null exactly when `website` is. See docs/adr/0028.
    */
   const hosts = db
     .select({
-      host: sql<string>`split_part(regexp_replace(lower(${profiles.website}), '^[a-z]+://', ''), '/', 1)`.as(
-        "host",
-      ),
-      nameKey: profiles.nameKey,
+      host: profiles.websiteHost,
+      companyKey: companyPartition.as("host_company_key"),
     })
     .from(profiles)
-    .where(isNotNull(profiles.website))
+    .where(isNotNull(profiles.websiteHost))
     .as("hosts");
 
-  const stripped = db
-    .select({
-      host: sql<string>`case when ${hosts.host} like 'www.%' then substring(${hosts.host} from 5) else ${hosts.host} end`.as(
-        "host",
-      ),
-      nameKey: hosts.nameKey,
-    })
-    .from(hosts)
-    .as("stripped");
-
+  /**
+   * The hosts more than one Company holds, which is the kind of likely duplicate nothing
+   * collapses: an acquisition whose acquirer's site it now redirects to, say, which
+   * docs/adr/0028's rules report as `probable` and deliberately leave apart. Counted by
+   * `company_id` rather than by `name_key`, so the Siblings those rules did join — "Cambio" and
+   * "Cambio AI" at one host — are one company here and not a group to go and look at.
+   */
   const shared = db
-    .select({ host: stripped.host })
-    .from(stripped)
-    .groupBy(stripped.host)
-    .having(sql`count(distinct ${stripped.nameKey}) > 1`)
+    .select({ host: hosts.host })
+    .from(hosts)
+    .groupBy(hosts.host)
+    .having(sql`count(distinct ${hosts.companyKey}) > 1`)
     .as("shared");
 
   const [sharedWebsites] = await db.select({ groups: count() }).from(shared);
