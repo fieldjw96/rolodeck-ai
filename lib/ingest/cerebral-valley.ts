@@ -34,6 +34,12 @@ import {
  * `lib/ingest/luma-event-hosts.ts` and matched by `matchHostsToProfiles` there — never inferred
  * from a title or a description, per CONTEXT.md.
  *
+ * **It lists some Events twice**, under two URLs: the workshop that runs on Luma and on AWS's own
+ * builder site is two `ListItem`s with one title, one minute and one venue, and a Luma calendar
+ * may list a third. Every one of those is written — they are one Source's two statements, or two
+ * Sources', and `persistEvents` is idempotent on `(source, external_id)` — and they are one
+ * Event where they are read, by docs/adr/0033's rules in `lib/ingest/event-identity.ts`.
+ *
  * `robots.txt` (`cerebralvalley.ai/robots.txt`), checked with `curl` on 2026-11-30 before the
  * capture: the `User-agent: *` group allows `/` and disallows `/auth/`, `/api/`,
  * `/profile/create`, `/events/~/`, `/showcase/~/`, `/*.json$` and a list of URLs carrying
