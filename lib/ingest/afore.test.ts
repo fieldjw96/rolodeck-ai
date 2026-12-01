@@ -109,29 +109,22 @@ describe("parseAforePortfolio, against the captured page", () => {
     }
   });
 
-  it("maps every tag in the fixture to a real Sector, except B2B, Web3 and the one blank tag", () => {
+  it("maps every tag in the fixture to a real Sector, except Web3 and the one blank tag", () => {
     const { profiles } = parseAforePortfolio(fixture.html, fixture.capture);
 
     const others = profiles.filter(
       (profile) => profile.input.sector === "other",
     );
     expect(others.map((profile) => profile.input.name).sort()).toEqual(
-      [
-        "Florida St.",
-        "Iterative.ai",
-        "Smile API",
-        "Stag",
-        "The New Club",
-      ].sort(),
+      ["Florida St.", "Stag"].sort(),
     );
   });
 
-  it("tallies the page's own fallthrough exactly: three B2B, one Web3, one blank", () => {
+  it("tallies the page's own fallthrough exactly: one Web3, one blank", () => {
     const batch = parseAforePortfolio(fixture.html, fixture.capture);
 
     expect(batch.fallthrough).toEqual({
       unmapped: new Map([
-        ["b2b", 3],
         ["web3", 1],
         ["", 1],
       ]),
