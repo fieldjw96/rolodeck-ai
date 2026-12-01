@@ -32,6 +32,24 @@
   color: var(--color-on-canvas-muted);
 }
 
+/* The "Hiring now" and "Internships" toggles, beside the count rather than below it, so both
+   read as describing the same list. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-inline-start: auto;
+}
+
+.filterToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-on-canvas);
+}
+
 /* `min(16rem, 100%)` rather than a bare `16rem`: on a 390px phone the column tracks down to
    the container's own width instead of overflowing it. */
 .grid {

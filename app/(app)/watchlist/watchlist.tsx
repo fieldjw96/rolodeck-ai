@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import type { CompanyLinks, Founder } from "../../../db/profile-input";
@@ -8,6 +9,7 @@ import {
   ProfileCard,
   type EventsTabEvent,
   type EventsTabState,
+  type HiringBadgeData,
   type NewsTabArticle,
   type NewsTabState,
 } from "../../../lib/ui/profile-card";
@@ -26,6 +28,7 @@ type KeptProfile = {
   founders?: Founder[] | null;
   links?: CompanyLinks | null;
   sources?: string[];
+  hiring: HiringBadgeData;
 };
 
 type ProfilesPage = {
@@ -158,9 +161,56 @@ async function recordPass(id: string): Promise<void> {
  * open card's Pass button sends the same `POST /api/profiles/:id/pass` the Deck does, which
  * `recordSwipe` (`db/deck.ts`) treats as the newer decision overwriting the old one.
  */
+/** The two filter toggles' own query keys, each "1" when on and absent when off — present
+ * in `searchParams` so a reload keeps the reader's choice. */
+const HIRING_FILTER_PARAM = "hiring";
+const INTERNSHIPS_FILTER_PARAM = "internships";
+
+export const EMPTY_FILTERED_WATCHLIST_MESSAGE =
+  "No Kept Profiles match these filters.";
+const EMPTY_FILTERED_WATCHLIST_DETAIL =
+  "Turn off a filter above to see the rest of your Watchlist.";
+
 export function Watchlist() {
   const [state, setState] = useState<WatchlistState>({ status: "loading" });
   const [openId, setOpenId] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  // Read once, from whatever the URL already stated on this mount — a reload — and from then
+  // on held as the Watchlist's own state, rather than re-read from `searchParams` every
+  // render: the grid has to update the instant a toggle is clicked, and nothing here makes
+  // the URL change itself cause a re-render, so the state driving the UI and the query string
+  // are kept in sync by `setFilter` instead of one deriving the other.
+  const [hiringOnly, setHiringOnly] = useState(
+    () => searchParams.get(HIRING_FILTER_PARAM) === "1",
+  );
+  const [internshipsOnly, setInternshipsOnly] = useState(
+    () => searchParams.get(INTERNSHIPS_FILTER_PARAM) === "1",
+  );
+
+  /** Flips one of the two filters on or off, immediately and in the URL's query, so a reload
+   * keeps the reader's choice. */
+  function setFilter(param: string, on: boolean) {
+    if (param === HIRING_FILTER_PARAM) {
+      setHiringOnly(on);
+    } else {
+      setInternshipsOnly(on);
+    }
+
+    const next = new URLSearchParams(searchParams.toString());
+
+    if (on) {
+      next.set(param, "1");
+    } else {
+      next.delete(param);
+    }
+
+    const query = next.toString();
+    router.replace(query.length === 0 ? pathname : `${pathname}?${query}`, {
+      scroll: false,
+    });
+  }
   // The row button that opened the card, which the Dialog returns focus to on close.
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   // Keyed by Profile id rather than held as one Watchlist-wide value, so a Pass that lands
@@ -247,7 +297,14 @@ export function Watchlist() {
     );
   }
 
-  const count = state.profiles.length;
+  // Client-side, since the Watchlist already holds every Kept Profile unpaged: a round trip
+  // for a filter toggle would be slower than the filter itself.
+  const filtered = state.profiles.filter(
+    (profile) =>
+      (!hiringOnly || profile.hiring.open > 0) &&
+      (!internshipsOnly || profile.hiring.internships > 0),
+  );
+  const count = filtered.length;
   const open = state.profiles.find((profile) => profile.id === openId);
 
   async function pass(profile: KeptProfile) {
@@ -300,46 +357,77 @@ export function Watchlist() {
         <p className={styles.count}>
           {count} Kept {count === 1 ? "Profile" : "Profiles"}
         </p>
-      </div>
-      <ul className={styles.grid}>
-        {state.profiles.map((profile) => (
-          <li key={profile.id} className={styles.row}>
-            <ProfileCard
-              compact
-              headingLevel={2}
-              name={profile.name}
-              sector={profile.sector}
-              stage={profile.stage}
-              location={profile.location}
+        <div className={styles.filters}>
+          <label className={styles.filterToggle}>
+            <input
+              type="checkbox"
+              checked={hiringOnly}
+              onChange={(event) =>
+                setFilter(HIRING_FILTER_PARAM, event.target.checked)
+              }
             />
-            {/* The row's way in: a button stretched over the compact card, so the card keeps
+            Hiring now
+          </label>
+          <label className={styles.filterToggle}>
+            <input
+              type="checkbox"
+              checked={internshipsOnly}
+              onChange={(event) =>
+                setFilter(INTERNSHIPS_FILTER_PARAM, event.target.checked)
+              }
+            />
+            Internships
+          </label>
+        </div>
+      </div>
+      {filtered.length === 0 ? (
+        <StateNotice
+          title={EMPTY_FILTERED_WATCHLIST_MESSAGE}
+          body={EMPTY_FILTERED_WATCHLIST_DETAIL}
+        />
+      ) : (
+        <ul className={styles.grid}>
+          {filtered.map((profile) => (
+            <li key={profile.id} className={styles.row}>
+              <ProfileCard
+                id={profile.id}
+                compact
+                headingLevel={2}
+                name={profile.name}
+                sector={profile.sector}
+                stage={profile.stage}
+                location={profile.location}
+                hiring={profile.hiring}
+              />
+              {/* The row's way in: a button stretched over the compact card, so the card keeps
                 showing exactly what it did and the control is a real one. */}
-            <button
-              type="button"
-              className={styles.open}
-              aria-haspopup="dialog"
-              onClick={(event) => {
-                setOpener(event.currentTarget);
-                setOpenId(profile.id);
-                // Clear a stale error from a previous attempt so the reopened Dialog starts
-                // clean; a request already in flight for this Profile is left alone, so the
-                // Pass button stays disabled rather than inviting a second POST.
-                setPassStatuses((statuses) => {
-                  if (statuses.get(profile.id) !== "error") {
-                    return statuses;
-                  }
+              <button
+                type="button"
+                className={styles.open}
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  setOpener(event.currentTarget);
+                  setOpenId(profile.id);
+                  // Clear a stale error from a previous attempt so the reopened Dialog starts
+                  // clean; a request already in flight for this Profile is left alone, so the
+                  // Pass button stays disabled rather than inviting a second POST.
+                  setPassStatuses((statuses) => {
+                    if (statuses.get(profile.id) !== "error") {
+                      return statuses;
+                    }
 
-                  const next = new Map(statuses);
-                  next.delete(profile.id);
-                  return next;
-                });
-              }}
-            >
-              <span className={styles.openLabel}>Open {profile.name}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+                    const next = new Map(statuses);
+                    next.delete(profile.id);
+                    return next;
+                  });
+                }}
+              >
+                <span className={styles.openLabel}>Open {profile.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {open === undefined ? null : (
         <Dialog
           label={open.name}
@@ -425,6 +513,7 @@ function OpenCard({
   return (
     <>
       <ProfileCard
+        id={profile.id}
         headingLevel={2}
         name={profile.name}
         description={profile.description}
@@ -435,6 +524,7 @@ function OpenCard({
         founders={profile.founders}
         links={profile.links}
         sources={profile.sources}
+        hiring={profile.hiring}
         news={newsState}
         events={eventsState}
       />

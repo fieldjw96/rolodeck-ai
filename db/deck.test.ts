@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import {
   DEFAULT_PAGE_SIZE,
@@ -15,7 +23,7 @@ import {
   type DeckProfile,
 } from "./deck";
 import { asUser } from "./rls";
-import { profiles, swipes, userProfiles } from "./schema";
+import { jobPostings, profiles, swipes, userProfiles } from "./schema";
 import { assignCompanyIds } from "./company-identity";
 import { createScratchDb, type ScratchDb } from "./testing/scratch-db";
 import {
@@ -37,6 +45,26 @@ const seed = (count: number) => seedProfiles(scratch.db, { count });
 
 const names = (page: { profiles: DeckProfile[] }) =>
   page.profiles.map((profile) => profile.name);
+
+/** One open posting on `profileId`'s board, for the hiring-badge tests. */
+async function addOpenPosting(
+  profileId: string,
+  title: string,
+  overrides: Partial<{ isInternship: boolean; isBayArea: boolean }> = {},
+) {
+  await scratch.db.insert(jobPostings).values({
+    profileId,
+    provider: "lever",
+    externalId: `${profileId}-${title.toLowerCase().replace(/\s+/g, "-")}`,
+    title,
+    location: "San Francisco, CA",
+    employmentType: overrides.isInternship ? "internship" : "full-time",
+    isInternship: overrides.isInternship ?? false,
+    isBayArea: overrides.isBayArea ?? true,
+    url: "https://jobs.lever.co/acme/role",
+    postedAt: null,
+  });
+}
 
 /**
  * What Postgres said about a write it refused. Drizzle wraps driver errors, so the message
@@ -201,6 +229,59 @@ describe("reading a page of the Deck", () => {
 
     expect(names(jacks)).toEqual(["Startup 1", "Startup 0"]);
     expect(names(theirs)).toEqual(names(jacks));
+  });
+
+  it("carries each dealt Profile's hiring counts, from readHiringSummary", async () => {
+    const [onlyOpenRole, onlyInternship, noOpenRoles] = await seed(3);
+    await addOpenPosting(onlyOpenRole!, "Engineer");
+    await addOpenPosting(onlyInternship!, "Intern", { isInternship: true });
+
+    const page = await asUser(scratch.db, JACK, (tx) =>
+      readDeckPage(tx, { userId: JACK, limit: DEFAULT_PAGE_SIZE }),
+    );
+
+    const hiringByName = new Map(
+      page.profiles.map((profile) => [profile.name, profile.hiring]),
+    );
+
+    expect(hiringByName.get("Startup 0")).toEqual({
+      open: 1,
+      internships: 0,
+      bayArea: 1,
+    });
+    expect(hiringByName.get("Startup 1")).toEqual({
+      open: 1,
+      internships: 1,
+      bayArea: 1,
+    });
+    expect(hiringByName.get("Startup 2")).toEqual({
+      open: 0,
+      internships: 0,
+      bayArea: 0,
+    });
+    // Variable names above read oldest-first; `noOpenRoles` is Startup 2 either way.
+    expect(noOpenRoles).toBeDefined();
+  });
+
+  it("reads hiring in one query, however many Profiles are on the page", async () => {
+    const seeded = await seed(5);
+    for (const profileId of seeded) {
+      await addOpenPosting(profileId, "Engineer");
+    }
+
+    // Called directly against the superuser connection rather than through `asUser`: RLS is
+    // not what this test is about, and `readDeckPage` is not itself transactional, so the
+    // queries it issues land on `scratch.client` either way.
+    const spy = vi.spyOn(scratch.client, "query");
+
+    await readDeckPage(scratch.db, { userId: JACK, limit: DEFAULT_PAGE_SIZE });
+
+    const jobPostingsQueries = spy.mock.calls.filter(([queryText]) =>
+      String(queryText).includes("job_postings"),
+    );
+
+    expect(jobPostingsQueries).toHaveLength(1);
+    spy.mockRestore();
   });
 });
 
@@ -444,6 +525,51 @@ describe("reading the Watchlist", () => {
     );
 
     expect(kept).toEqual([]);
+  });
+
+  it("carries each Kept company's hiring counts", async () => {
+    const [hiring, notHiring] = await seed(2);
+    await addOpenPosting(hiring!, "Engineer", { isInternship: true });
+    await scratch.db.insert(swipes).values([
+      { userId: JACK, profileId: hiring!, decision: "keep" },
+      { userId: JACK, profileId: notHiring!, decision: "keep" },
+    ]);
+
+    const kept = await asUser(scratch.db, JACK, (tx) =>
+      readKeptProfiles(tx, JACK),
+    );
+
+    expect(kept.find((profile) => profile.id === hiring)?.hiring).toEqual({
+      open: 1,
+      internships: 1,
+      bayArea: 1,
+    });
+    expect(kept.find((profile) => profile.id === notHiring)?.hiring).toEqual({
+      open: 0,
+      internships: 0,
+      bayArea: 0,
+    });
+  });
+
+  it("reads hiring for the whole Watchlist in one query", async () => {
+    const seeded = await seed(5);
+    for (const profileId of seeded) {
+      await addOpenPosting(profileId, "Engineer");
+      await scratch.db
+        .insert(swipes)
+        .values({ userId: JACK, profileId, decision: "keep" });
+    }
+
+    const spy = vi.spyOn(scratch.client, "query");
+
+    await readKeptProfiles(scratch.db, JACK);
+
+    const jobPostingsQueries = spy.mock.calls.filter(([queryText]) =>
+      String(queryText).includes("job_postings"),
+    );
+
+    expect(jobPostingsQueries).toHaveLength(1);
+    spy.mockRestore();
   });
 });
 
