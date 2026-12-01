@@ -127,6 +127,31 @@ export async function readShowHnFixture(slug: string): Promise<ShowHnFixture> {
   };
 }
 
+export type SpeedrunListFixture = {
+  readonly html: string;
+  readonly capture: Capture;
+};
+
+/** The whole a16z speedrun companies list page, as `/companies` served it. */
+export async function readSpeedrunListFixture(): Promise<SpeedrunListFixture> {
+  const { text, capture } = await readFixture("speedrun-companies", "html");
+  return { html: text, capture };
+}
+
+export type SpeedrunCompanyFixture = {
+  readonly slug: string;
+  readonly html: string;
+  readonly capture: Capture;
+};
+
+/** One captured a16z speedrun company page: `db/fixtures/speedrun-<slug>.html`. */
+export async function readSpeedrunCompanyFixture(
+  slug: string,
+): Promise<SpeedrunCompanyFixture> {
+  const { text, capture } = await readFixture(slug, "html");
+  return { slug, html: text, capture };
+}
+
 export type EventSourceFixture = {
   readonly slug: string;
   readonly text: string;
