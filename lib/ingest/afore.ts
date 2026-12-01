@@ -39,10 +39,10 @@ const ENTRY_PATTERN =
 
 const NAME_PATTERN = /<h3 class="t-48">([^<]*)<\/h3>/;
 const AQUIRE_TAG_PATTERN = /<h3 class="t-48 aquire_tag[^"]*">([^<]*)<\/h3>/;
-const SECTOR_TAG_PATTERN =
-  /<div fs-cmsfilter-field="tag"[^>]*>([^<]*)<\/div>/;
+const SECTOR_TAG_PATTERN = /<div fs-cmsfilter-field="tag"[^>]*>([^<]*)<\/div>/;
 const DESCRIPTION_PATTERN = /<p class="t-16">([^<]*)<\/p>/;
-const LOCATION_PATTERN = /<div class="[^"]*\btext-all-caps\b[^"]*">([^<]*)<\/div>/;
+const LOCATION_PATTERN =
+  /<div class="[^"]*\btext-all-caps\b[^"]*">([^<]*)<\/div>/;
 const STAGE_PATTERN =
   /<div class="portfolio__company-stage ([^"]+)"><div class="t-12">([^<]*)<\/div><\/div>/g;
 
@@ -97,7 +97,11 @@ function rejected(
   return { success: false, rejection: { field, reason, raw } };
 }
 
-function parseEntry(entryHref: string, entryBody: string, capture: Capture): AforeEntryResult {
+function parseEntry(
+  entryHref: string,
+  entryBody: string,
+  capture: Capture,
+): AforeEntryResult {
   // A Source's own statement that a company has exited is rejected rather than written, whether
   // the exit was an acquisition (`.aquire_tag` carries the acquirer's name) or an IPO (the one
   // visible `.portfolio__company-stage` is `ipo`) — neither is an ordinary Company Profile, and
@@ -105,13 +109,13 @@ function parseEntry(entryHref: string, entryBody: string, capture: Capture): Afo
   // `stage: not-stated` below.
   const aquireTagText = trimmedText(AQUIRE_TAG_PATTERN.exec(entryBody)?.[1]);
   if (aquireTagText !== undefined) {
-    return rejected("aquire_tag", aquireTagText, aquireTagText);
+    return rejected("aquire_tag", aquireTagText, entryBody);
   }
 
   const visibleStage = visibleStageOf(entryBody);
   if (visibleStage?.slug === IPO_SLUG) {
     const text = trimmedText(visibleStage.text) ?? visibleStage.text;
-    return rejected("aquire_tag", text, visibleStage);
+    return rejected("aquire_tag", text, entryBody);
   }
 
   const name = trimmedText(NAME_PATTERN.exec(entryBody)?.[1]);
@@ -145,7 +149,7 @@ function parseEntry(entryHref: string, entryBody: string, capture: Capture): Afo
   const stage =
     visibleStage === undefined
       ? NOT_STATED_STAGE
-      : stageFromRoundName(visibleStage.text) ?? NOT_STATED_STAGE;
+      : (stageFromRoundName(visibleStage.text) ?? NOT_STATED_STAGE);
 
   const input = parseProfileInput({
     name,
@@ -173,7 +177,8 @@ function parseEntry(entryHref: string, entryBody: string, capture: Capture): Afo
         sector: scraped,
         // A round the page itself names is `scraped`; `not-stated`, like every Source that can
         // derive no stage, is `enriched`. See docs/adr/0009 and docs/adr/0015.
-        stage: stage === NOT_STATED_STAGE ? attribute(capture, "enriched") : scraped,
+        stage:
+          stage === NOT_STATED_STAGE ? attribute(capture, "enriched") : scraped,
         website: scraped,
         location: input.data.location === undefined ? null : scraped,
         // This Source states no team and no company links, and must not guess at either.
@@ -198,7 +203,10 @@ export type AforeBatch = {
  * being this layout entirely — is one rejection naming `link-block-2` rather than a batch that
  * silently came back empty.
  */
-export function parseAforePortfolio(html: string, capture: Capture): AforeBatch {
+export function parseAforePortfolio(
+  html: string,
+  capture: Capture,
+): AforeBatch {
   const profiles: ScrapedProfile[] = [];
   const rejections: IngestRejection[] = [];
   const sectorOutcomes: SectorRecordOutcome[] = [];
