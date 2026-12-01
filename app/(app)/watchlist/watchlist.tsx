@@ -25,6 +25,7 @@ type KeptProfile = {
   website?: string | null;
   founders?: Founder[] | null;
   links?: CompanyLinks | null;
+  sources?: string[];
 };
 
 type ProfilesPage = {
@@ -433,6 +434,7 @@ function OpenCard({
         website={profile.website}
         founders={profile.founders}
         links={profile.links}
+        sources={profile.sources}
         news={newsState}
         events={eventsState}
       />

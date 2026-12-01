@@ -12,7 +12,8 @@ import { unprocessable } from "../../../lib/api/responses";
 
 /**
  * A Profile on the wire. Keys are the column names, which is also where `next_cursor` gets
- * its shape. The Deck sends no owner because a Company Profile has none: it is Catalogue, the
+ * its shape; `sources` is the one key that is not a column, because a company's Sources are a
+ * fact about its Siblings rather than about the row. The Deck sends no owner because a Company Profile has none: it is Catalogue, the
  * same row for every User. See docs/adr/0019.
  */
 function toJson(profile: DeckProfile) {
@@ -26,6 +27,9 @@ function toJson(profile: DeckProfile) {
     location: profile.location,
     founders: profile.founders,
     links: profile.links,
+    // Every Source that found the company, not the one Source whose row won the Deck's order:
+    // `source` is still left out for the reason the comment above gives. See docs/adr/0028.
+    sources: profile.sources,
     provenance: profile.provenance,
     created_at: profile.createdAt.toISOString(),
   };
