@@ -112,25 +112,28 @@ with a `db/fixtures/show-hn-<slug>.meta.json` beside it recording `query` and `c
 part of `npm test` or CI for that reason: it needs `ROLODECK_INGEST_DATABASE_URL`, and it exits
 non-zero if it inserts nothing.
 
-`scripts/ingest-accelerator-batches.ts` runs three further Sources, each a single server-rendered
+`scripts/ingest-accelerator-batches.ts` runs four further Sources, each a single server-rendered
 page parsed and nothing else: South Park Commons (`lib/ingest/south-park-commons.ts`), AngelPad
-(`lib/ingest/angelpad.ts`), and Pear VC (`lib/ingest/pear.ts`, Ticket #401). South Park Commons
-and AngelPad admit every company at the same point — a fellowship pick, a batch's demo day —
-so both record `stage: "pre-seed"` for everything and attribute it `enriched` rather than read
-it off the page. Pear is different: its own page states the round it entered at _and_ every
-later round a company has since raised, so `parsePearPortfolio` reads the most advanced one
-through `stageFromRoundName` and attributes it `scraped`, falling back to `not-stated`
-(`enriched`) only for an entry that names none. An entry whose page states it has exited —
-AngelPad's `data-filter` carrying `exited`, Pear's `.stages-area` carrying `Acquired` or `IPO`
-— is a rejection, not a Profile, naming the field that said so. `npm run ingest:accelerators`
-runs all three live and writes through `ROLODECK_INGEST_DATABASE_URL`; their fixtures are
-captured the same way as YC's own page:
+(`lib/ingest/angelpad.ts`), Pear VC (`lib/ingest/pear.ts`, Ticket #401) and Afore Capital
+(`lib/ingest/afore.ts`, Ticket #403). South Park Commons and AngelPad admit every company at
+the same point — a fellowship pick, a batch's demo day — so both record `stage: "pre-seed"` for
+everything and attribute it `enriched` rather than read it off the page. Pear and Afore are
+different: each page states the round a company entered at, so `parsePearPortfolio` and
+`parseAforePortfolio` read it through `stageFromRoundName` and attribute it `scraped`, falling
+back to `not-stated` (`enriched`) only for an entry that names none — which, in the 30 Nov 2026
+Afore capture, is every entry, because every one of its stage badges carries
+`w-condition-invisible`. An entry whose page states it has exited — AngelPad's `data-filter`
+carrying `exited`, Pear's `.stages-area` carrying `Acquired` or `IPO`, Afore's `.aquire_tag`
+carrying the acquirer's name or a visible `ipo` stage — is a rejection, not a Profile, naming
+the field that said so. `npm run ingest:accelerators` runs all four live and writes through
+`ROLODECK_INGEST_DATABASE_URL`; their fixtures are captured the same way as YC's own page:
 
 ```
 curl https://pear.vc/companies/ -o db/fixtures/pear-companies.html
+curl https://www.afore.vc/portfolio -o db/fixtures/afore-portfolio.html
 ```
 
-with a `db/fixtures/pear-companies.meta.json` beside it recording `sourceUrl` and `capturedAt`.
+with a `.meta.json` beside each recording `sourceUrl` and `capturedAt`.
 
 ## Writing what a Source parsed
 
@@ -279,12 +282,13 @@ a calendar naming companies nobody has Kept reads differently from one naming no
 ## Scheduled runs
 
 The seven live Sources above are on a schedule in `.github/workflows/`, not run by hand.
-`ingest-accelerator-batches.yml` (South Park Commons, AngelPad and Pear VC — AngelPad's own
-`data-filter` carries the token `exited` for a company it says has left the portfolio, and
-Pear's own `.stages-area` carries `Acquired` or `IPO` for one that has, both rejected the same
-way a YC page stating a non-Active status is) and `ingest-speedrun.yml` (a16z speedrun, thirty
-minutes after the other two so the four accelerator-shaped Sources do not all start at once)
-run
+`ingest-accelerator-batches.yml` (South Park Commons, AngelPad, Pear VC and Afore Capital —
+AngelPad's own `data-filter` carries the token `exited` for a company it says has left the
+portfolio, rejected naming `status` the same as a YC page stating one; Pear's own
+`.stages-area` carries `Acquired` or `IPO` for one that has, rejected the same way; and Afore's
+own `.aquire_tag` carries the acquirer's name for the same reason, rejected naming
+`aquire_tag`) and `ingest-speedrun.yml` (a16z speedrun, thirty minutes after the other four so
+the five accelerator-shaped Sources do not all start at once) run
 weekly, Monday mornings UTC: company Sources change slowly, and those are sites
 `lib/ingest/throttle.ts` already asks this project to be polite to. `ingest-events.yml`
 and `ingest-news.yml` run daily, since the Diary and News go stale by definition.

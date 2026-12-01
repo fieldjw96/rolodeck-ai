@@ -65,6 +65,7 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["finance", "fintech"], // 51 YC page-visits, Nov 2026
   ["payments", "fintech"], // 25 YC page-visits, Nov 2026
   ["insurance", "fintech"], // 20 YC page-visits, Nov 2026
+  ["insurtech", "fintech"], // Afore's own tag, Nov 2026
 
   // health-bio
   ["health tech", "health-bio"],
@@ -158,7 +159,8 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   // a16z speedrun's own industries (lib/ingest/speedrun.ts), every one of the 42 the list
   // fixture's own `options.industries` states that is not already covered above. Several read
   // like a YC tag joined to a second word by a slash; those are kept as speedrun states them,
-  // as one key, rather than split. "ai" and "cybersecurity" are already mapped above.
+  // as one key, rather than split. "ai", "cybersecurity" and "insurtech" are already mapped
+  // above.
   ["adtech / marketing tech", "saas-enterprise"],
   ["ai agents", "ai-ml"],
   ["ai generative media", "ai-ml"],
@@ -178,7 +180,6 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["gov tech / defense", "vertical-saas"],
   ["hr tech / talent", "vertical-saas"],
   ["infra", "data-infrastructure"],
-  ["insurtech", "fintech"],
   ["legal tech", "vertical-saas"],
   ["manufacturing / industrials", "hardware-robotics"],
   ["media / entertainment / creator economy", "consumer-marketplace"],
@@ -194,12 +195,15 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   // they fall through to other. `mobile` and `hard tech` are deliberately not mapped either:
   // they name a platform or a stage descriptor, not an industry, so they also fall through —
   // `sectorFromTags` below is what lets a later, real tag win instead. `crypto / web3` and
-  // `defi` are crypto, for the same reason `crypto` itself is left unmapped. speedrun's own
-  // "B2B", "B2C" and "Blockchain / Crypto" are the same three judgements again, under speedrun's
-  // own spelling, and are left unmapped for the same reasons. `b2b` above (not speedrun's own
-  // "B2B") is mapped to a real Sector rather than left unmapped the way `mobile` and `hard tech`
-  // are, because Pear VC states it as a company's only tag (Ticket #401), where falling through
-  // would lose the one sector signal Pear gives.
+  // `defi` are crypto, for the same reason `crypto` itself is left unmapped. Afore's own `Web3`
+  // tag falls through for that same reason — `afore.ts` has no second tag to fall back to, so it
+  // lands on `other`, which `afore.test.ts` names as deliberate rather than a gap in this table.
+  // speedrun's own "B2B", "B2C" and "Blockchain / Crypto" are the same three judgements again,
+  // under speedrun's own spelling, and are left unmapped for the same reasons. `b2b` above (not
+  // speedrun's own "B2B") is mapped to a real Sector rather than left unmapped the way `mobile`
+  // and `hard tech` are, because Pear VC states it as a company's only tag (Ticket #401), where
+  // falling through would lose the one sector signal Pear gives — and because `mapSector`
+  // lowercases before lookup, that same mapping now also catches Afore's own `B2B` tag.
 ]);
 
 /**
