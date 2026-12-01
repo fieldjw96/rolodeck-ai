@@ -271,12 +271,12 @@ describe("the two alarm prefixes", () => {
   });
 });
 
-describe("no other workflow may hold the deploy's credentials", () => {
-  const CREDENTIALS = [
-    "MIGRATION_DATABASE_URL",
-    "SUPABASE_POOLER_URL",
-    "VERCEL_TOKEN",
-  ];
+describe("no other workflow may hold the deploy's database credentials", () => {
+  // VERCEL_TOKEN used to be exclusive to deploy.yml too, but Ticket #422's amendment to ADR
+  // 0014 lets production-runtime-errors.yml name it as well; that exclusivity is checked in
+  // scripts/deploy-workflow.test.ts instead, against the pair it is now allowed to be. The two
+  // database credentials stay deploy.yml's alone.
+  const CREDENTIALS = ["MIGRATION_DATABASE_URL", "SUPABASE_POOLER_URL"];
 
   const files = readdirSync(WORKFLOW_DIRECTORY).filter((name) =>
     /\.ya?ml$/.test(name),

@@ -212,3 +212,16 @@ redacted check summary as its body; a passing run closes that issue itself. That
 is deliberately not a prefix of `deploy.yml`'s `Deploy to production failed`, or the reverse,
 so the two alarms can never match each other's issues — a breakage both catch produces two
 issues, one per alarm, closed independently.
+
+## Production runtime error alarm
+
+`.github/workflows/production-runtime-errors.yml` is this repository's stand-in for #378's
+parked Sentry integration. Every hour it reads production's own runtime error logs and 5xx
+request records through the Vercel CLI already used above, in the same `production`
+environment, naming only the existing `VERCEL_TOKEN` — no new secret. An hourly cron because
+Vercel's Hobby plan keeps runtime logs for one hour, so waiting longer would miss a window
+entirely. A window with any error-or-fatal log line or any 5xx request opens or comments on an
+issue titled `Production runtime errors`; a clean window closes it. Because the repository is
+public, the issue body is an aggregate only — counts, the window, a table of route and status
+with query strings stripped, and a handful of redacted sample messages — never a raw log line,
+an email address, or a user id; see `lib/runtime-alarm`.

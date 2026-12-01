@@ -1,0 +1,191 @@
+# Ticket #422: #378 would have sent production's server errors to a new Sentry account. Jack
+# would rather not open one, and asked whether this repo's own tools already cover it. They do:
+# Vercel keeps runtime logs and request records for every deployment, and this repo already
+# ships the Vercel CLI as a pinned devDependency and already runs a scheduled alarm the same
+# shape as this one, `production-smoke.yml`. This reads those logs on a timer and raises or
+# clears a GitHub issue, the same way `deploy.yml` and `production-smoke.yml` already do.
+#
+# Hobby keeps runtime logs for one hour and Pro for one day; the schedule assumes Hobby, so it
+# has to run at least hourly to see every window, off the hour for the reason
+# `ingest-freshness.yml` and `production-smoke.yml` both give: the scheduler's own queue is
+# deepest on the hour.
+#
+# `read_logs` only ever calls `vercel logs`, a read, and only as `./node_modules/.bin/vercel`,
+# the pinned devDependency `deploy.yml` already installs from the lockfile — never
+# `npx vercel@<version>`, whose unlocked dependencies would install inside a step holding the
+# token. `vercel deploy`, `vercel env` and `vercel link` do not appear in this file.
+# `scripts/production-runtime-errors-workflow.test.ts` asserts all three of those directly
+# against this file, not just against this comment.
+#
+# `VERCEL_TOKEN` is the only secret named here, and it is the same project-scoped token
+# `deploy.yml` already reads from the `production` environment; see the amendment to ADR 0014
+# this Ticket adds. That token can also deploy and change Vercel's own environment variables,
+# which is exactly why this workflow is forbidden from doing either and tested that way, rather
+# than trusted not to.
+#
+# `aggregate` (`lib/runtime-alarm`, unit tested on its own) turns both windows into a redacted
+# aggregate before anything reaches `gh issue create`: counts, the window, a table of route and
+# status with query strings already stripped, and at most a handful of redacted, truncated
+# sample messages. No raw log line, no email, no user id. The repository is public, so the body
+# is too.
+#
+# Finding errors is a successful run of this check, not a failed one: `aggregate` always exits
+# 0 when it manages to read both files, so `report_errors` and `close_alarm` below choose
+# between opening/commenting and closing based on what it found, never on whether the job
+# failed. Only a transport failure — `read_logs`'s `vercel logs` calls exiting non-zero, on an
+# auth problem or a 429 — fails the job, and it fails loudly by step name; it does not open the
+# runtime-errors issue for that, since a transport failure says nothing about whether production
+# itself is erroring.
+
+name: Production runtime errors
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-runtime-errors
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Named once here; `report_errors` and `close_alarm` both read it rather than each
+      # holding their own copy. Distinct from `DEPLOY_ALARM_TITLE_PREFIX` and
+      # `SMOKE_ALARM_TITLE_PREFIX`, and from `lateSourceIssueTitle`'s and `ingest-run.yml`'s own
+      # prefixes, so no two of this repo's alarms can ever match the same issue.
+      ALARM_TITLE_PREFIX: Production runtime errors
+    steps:
+      - id: checkout
+        name: Check out main
+        uses: actions/checkout@v6
+        with:
+          # Nothing after checkout needs git credentials, and leaving the job token persisted
+          # makes it readable to `npm ci`'s install scripts.
+          persist-credentials: false
+
+      - id: setup_node
+        name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - id: install
+        name: Install dependencies
+        run: npm ci
+
+      # Read-only, and only this: two `vercel logs` calls, each capturing one window of JSON to
+      # a file for `aggregate` to parse. Nothing here writes to Vercel, and nothing here calls
+      # `gh`.
+      - id: read_logs
+        name: Read production runtime error and 5xx request logs
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "window_end=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "window_start=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+          ./node_modules/.bin/vercel logs runtime --environment production \
+            --project rolodeck-ai --query 'level:error OR level:fatal' --since 1h --json \
+            --limit 1000 > "$RUNNER_TEMP/runtime-log.jsonl"
+
+          ./node_modules/.bin/vercel logs requests --environment production \
+            --project rolodeck-ai --query 'httpStatus >= 500' --since 1h --json \
+            --limit 1000 > "$RUNNER_TEMP/request-log.jsonl"
+
+      # Pure parsing and formatting, in TypeScript this repo's own tests cover
+      # (`lib/runtime-alarm`). Never fails because production has errors; only a file this step
+      # itself cannot read, or cannot write, throws.
+      - id: aggregate
+        name: Aggregate the logs into a redacted summary
+        env:
+          RUNTIME_LOG_FILE: ${{ runner.temp }}/runtime-log.jsonl
+          REQUEST_LOG_FILE: ${{ runner.temp }}/request-log.jsonl
+          WINDOW_START: ${{ steps.read_logs.outputs.window_start }}
+          WINDOW_END: ${{ steps.read_logs.outputs.window_end }}
+          RUNTIME_ERRORS_REPORT: ${{ runner.temp }}/runtime-errors-report.md
+        run: npm run runtime-errors:aggregate
+
+      # One open issue for found errors, commented on rather than duplicated while it stays
+      # open — the same convention `production-smoke.yml`'s `report` step uses.
+      - id: report_errors
+        name: Open or comment on the alarm for found errors
+        if: steps.aggregate.outputs.has_errors == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prefix="$ALARM_TITLE_PREFIX"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          report_file="$RUNNER_TEMP/runtime-errors-report.md"
+          body="$RUNNER_TEMP/runtime-errors-alarm.md"
+
+          # This step only runs when `aggregate` reported has_errors=true, which it only sets
+          # after writing this file, so it is always present here; checked anyway, the same way
+          # production-smoke.yml's own report step does, rather than letting a missing file
+          # turn into an empty issue body.
+          if [ -s "$report_file" ]; then
+            content=$(cat "$report_file")
+          else
+            content="aggregate reported errors but wrote no report file; see the run log."
+          fi
+          printf '%s\n\nRun: %s\n' "$content" "$run_url" > "$body"
+
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+                       --json number,title \
+                     | jq -r --arg prefix "$prefix" \
+                         '[.[] | select(.title | startswith($prefix))][0].number // empty')
+
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+            echo "Commented on the open issue #$existing rather than opening a second."
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$prefix" --body-file "$body"
+          fi
+
+      # Mirrors `production-smoke.yml`'s `close_alarm`: every `gh` call guarded and the step
+      # always exits 0, because a clean window must never fail a run over a stale alarm it
+      # could not close.
+      - id: close_alarm
+        name: Close the alarm on a clean run
+        if: steps.aggregate.outputs.has_errors == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          prefix="$ALARM_TITLE_PREFIX"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+                       --json number,title \
+                     | jq -r --arg prefix "$prefix" \
+                         '[.[] | select(.title | startswith($prefix))] | .[].number')
+
+          for number in $existing; do
+            body="$RUNNER_TEMP/runtime-errors-recovered-$number.md"
+            printf 'Production emitted no runtime errors and no 5xx requests in the scheduled window.\n\nRun: %s\n' \
+              "$run_url" > "$body"
+
+            if ! gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"; then
+              echo "::warning::Could not comment on issue #$number to close the runtime errors alarm."
+              continue
+            fi
+            if ! gh issue close "$number" --repo "$GITHUB_REPOSITORY" --reason completed; then
+              echo "::warning::Could not close issue #$number, the runtime errors alarm."
+              continue
+            fi
+            echo "Closed issue #$number, the runtime errors alarm."
+          done
+
+          exit 0
