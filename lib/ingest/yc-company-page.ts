@@ -4,7 +4,6 @@ import {
   NOT_STATED_STAGE,
   parseProfileInput,
   type IngestRejection,
-  type Sector,
 } from "../../db/profile-input";
 import { logLine } from "../observability/log";
 import { issueField } from "../zod/issues";
@@ -16,8 +15,7 @@ import {
   type ScrapedProfile,
 } from "./scraped-profile";
 import {
-  mapSector,
-  sectorFromRawText,
+  sectorFromTags,
   tallySectorFallthrough,
   type SectorFallthrough,
   type SectorRecordOutcome,
@@ -158,13 +156,13 @@ function rejected(
 /**
  * A page that lists no industry tag at all still needs a sector: `other` is what
  * `SECTOR_VALUES` carries for exactly this, per its own comment in `db/profile-input.ts`. This
- * is not the same event `sectorFromRawText` logs for a raw value it does not recognise — a
- * company that stated nothing is not evidence the taxonomy is missing a member, and counting it
- * the same way would pollute the signal that decides when `SECTOR_VALUES` should grow.
+ * is not the same event `sectorFromTags` logs for tags it does not recognise — a company that
+ * stated nothing is not evidence the taxonomy is missing a member, and counting it the same way
+ * would pollute the signal that decides when `SECTOR_VALUES` should grow. Called only for this
+ * log line: `sectorFromTags` has already chosen `other` by the time a caller reaches here.
  */
-function sectorForAbsentTag(): Sector {
+function logSectorAbsent(): void {
   logLine({ level: "info", event: "sector_absent" });
-  return "other";
 }
 
 /**
@@ -223,13 +221,10 @@ export function parseCompanyPage(
     );
   }
 
-  const rawSector = trimmed(company.tags[0]);
-  const sectorOutcome: SectorRecordOutcome =
-    rawSector === undefined
-      ? { kind: "absent" }
-      : mapSector(rawSector).fellThrough
-        ? { kind: "fellThrough", raw: rawSector }
-        : { kind: "mapped" };
+  const { sector, outcome: sectorOutcome } = sectorFromTags(company.tags);
+  if (sectorOutcome.kind === "absent") {
+    logSectorAbsent();
+  }
   const candidate: Record<string, unknown> = {
     name: trimmed(company.name),
     // The long description is the page's own prose about the company; the one-liner is the
@@ -237,14 +232,12 @@ export function parseCompanyPage(
     // rather than being rejected for a field the page does carry in another slot.
     description:
       trimmed(company.long_description) ?? trimmed(company.one_liner),
-    // YC's `tags` are its industry labels, most general first, which is what `sector` means
-    // here. One that states a tag is mapped onto the controlled vocabulary; one that lists none
-    // is kept with sector `other` rather than thrown away. See `lib/ingest/sector.ts` and
-    // `sectorForAbsentTag` above.
-    sector:
-      rawSector === undefined
-        ? sectorForAbsentTag()
-        : sectorFromRawText(rawSector),
+    // YC's `tags` are its industry labels, but ordered by what YC puts first, not by how well a
+    // tag reads as an industry — a common first tag, `Hard Tech`, is a stage descriptor, not one.
+    // `sectorFromTags` walks every tag and takes the Sector of the first the table actually
+    // maps, rather than reading tags[0] alone; a page that lists none is kept with sector
+    // `other` rather than thrown away. See `lib/ingest/sector.ts`.
+    sector,
     // Derived from headcount, never stated by the page: a YC page carries batch, founding
     // year, status and team size, and no funding round at all. A page with no usable team
     // size yields no stage to derive, and the company is kept with its stage `not-stated`
@@ -283,10 +276,10 @@ export function parseCompanyPage(
   }
 
   const scraped = attribute(capture, "scraped");
-  // The page stated a tag and it was mapped onto the vocabulary: `scraped`. The page stated
-  // none and the pipeline chose `other`: `enriched`, same reasoning as `stage` below.
+  // The page stated at least one tag, however it was mapped: `scraped`. The page stated none
+  // and the pipeline chose `other`: `enriched`, same reasoning as `stage` below.
   const sectorProvenance: FieldProvenance =
-    rawSector === undefined ? attribute(capture, "enriched") : scraped;
+    sectorOutcome.kind === "absent" ? attribute(capture, "enriched") : scraped;
 
   return {
     success: true,

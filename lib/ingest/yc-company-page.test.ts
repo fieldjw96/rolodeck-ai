@@ -143,6 +143,21 @@ describe("parseCompanyPage, against captured pages", () => {
     }
   });
 
+  it.each([
+    ["yc-stripe", "fintech"],
+    ["yc-razorpay", "fintech"],
+    ["yc-buxfer", "fintech"],
+    ["yc-lawdingo", "vertical-saas"],
+  ] as const)(
+    "reads %s's sector %s, scraped, the same as reading tags[0] alone did",
+    (slug, sector) => {
+      const { input, attribution } = parsed(slug);
+
+      expect(input.sector).toBe(sector);
+      expect(toProfileProvenance(attribution).sector).toBe("scraped");
+    },
+  );
+
   it("carries a description several thousand characters long without truncating it", () => {
     const { description } = parsed("yc-razorpay").input;
 
@@ -226,6 +241,87 @@ describe("parseCompanyPage, against captured pages", () => {
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.profile.input.stage).toBe("not-stated");
+  });
+});
+
+describe("sector, read from every tag rather than tags[0] alone", () => {
+  const sectorOf = (tags: string[]) => {
+    const result = parseCompanyPage(
+      pageWith({
+        name: "Sprocket",
+        one_liner: "Developer tooling for warehouse robotics.",
+        tags,
+        team_size: 10,
+      }),
+      CAPTURE,
+    );
+
+    if (!result.success) {
+      throw new Error(
+        `rejected on ${result.rejection.field}: ${result.rejection.reason}`,
+      );
+    }
+
+    return result;
+  };
+
+  it("walks past a first tag that is a stage descriptor to a later tag the table maps", () => {
+    const result = sectorOf(["Hard Tech", "Fintech"]);
+
+    expect(result.profile.input.sector).toBe("fintech");
+    expect(result.sectorOutcome).toEqual({ kind: "mapped" });
+    expect(toProfileProvenance(result.profile.attribution).sector).toBe(
+      "scraped",
+    );
+  });
+
+  it("falls through on the first tag, naming it, when no tag maps", () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const result = sectorOf(["Crypto", "Hard Tech"]);
+
+    expect(result.profile.input.sector).toBe("other");
+    expect(result.sectorOutcome).toEqual({
+      kind: "fellThrough",
+      raw: "Crypto",
+    });
+
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    const line = JSON.parse(logSpy.mock.calls[0]![0] as string) as {
+      event: string;
+      raw: string;
+      tags: string[];
+    };
+    expect(line.event).toBe("sector_mapped_to_other");
+    expect(line.raw).toBe("Crypto");
+    expect(line.tags).toEqual(["Crypto", "Hard Tech"]);
+  });
+
+  it("reads past a tag the table maps to other on purpose, to a later real tag", () => {
+    const result = sectorOf(["Nonprofit", "Education"]);
+
+    expect(result.profile.input.sector).toBe("vertical-saas");
+    expect(result.sectorOutcome).toEqual({ kind: "mapped" });
+  });
+
+  it("lands on other, outcome mapped, when every tag is the table's deliberate other", () => {
+    const result = sectorOf(["Nonprofit", "Deep Tech"]);
+
+    expect(result.profile.input.sector).toBe("other");
+    expect(result.sectorOutcome).toEqual({ kind: "mapped" });
+  });
+
+  it.each([
+    ["an empty list", []],
+    ["a list of only blank strings", ["  "]],
+  ])("gives other, outcome absent, provenance enriched, for %s", (_, tags) => {
+    const result = sectorOf(tags);
+
+    expect(result.profile.input.sector).toBe("other");
+    expect(result.sectorOutcome).toEqual({ kind: "absent" });
+    expect(toProfileProvenance(result.profile.attribution).sector).toBe(
+      "enriched",
+    );
   });
 });
 
