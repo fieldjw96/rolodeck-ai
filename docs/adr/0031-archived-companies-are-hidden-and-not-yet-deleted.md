@@ -50,7 +50,8 @@ recoverable at all.
 
 ## What Archived means on each surface
 
-Hidden from the Deck, the Watchlist, News, the Diary and every company list a User can reach.
+Hidden from the Deck, the Watchlist, News, the Diary, the card's Events and Roles tabs, and every
+company list a User can reach.
 One predicate does it — `notArchived` in `db/archived.ts`, which is `archived_at is null` — and
 it is the only place the rule is stated, for the reason `fromLiveSource` is the only place
 retirement is stated.
@@ -87,6 +88,19 @@ that Sibling and therefore its record.
   written against one — which ADR 0025 deliberately did not do for a Retired Source, on the
   argument that a reader who Kept it still had it on their Watchlist. That argument is what this
   ADR withdraws.
+- **The card's own tabs**, which are reached by Profile id rather than by a list and so are the
+  surfaces most easily missed. `readEventsForProfile` answers with no Events for an Archived
+  Company Profile; `readOpenRoles` and `readHasJobBoard` answer with no roles and no board, and
+  `GET /api/profiles/:id/roles` answers **404** for one — the answer it already gave for an id
+  the Catalogue does not have, which is what hidden means here, rather than a 200 saying the
+  company exists and its board lists nothing. Both pairs apply the clause to the **Archived
+  Sibling** as well as to the requested row, so a live company's tab does not show the archived
+  row's postings or Events; `readHiringSummary`'s "Hiring" badge leaves the same Sibling out, so
+  the badge never promises roles the tab then hides. That costs a live company nothing it should
+  show, because `readBoardCandidates` has never sought a board for a Retired Source's row and now
+  seeks none for an Archived one, so no posting of a live company is owned by a row this hides.
+  Neither tab is Keep-gated (ADR 0019), so neither is protected by the Watchlist's re-pointing
+  the way `readNewsForProfile` is.
 - **The ingest queues.** `selectTeamPageCandidates` and `selectOpeningsCandidates` skip an
   Archived row, by ADR 0025's own cost argument: a model reading a website and a request to
   somebody else's board both cost something, and a card no reader will see is not worth either.
