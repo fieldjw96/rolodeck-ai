@@ -76,10 +76,10 @@ would make the product's own central claim — "this is a Bay Area Deck" — wro
 incomplete.
 
 **Exclude unknown-location companies too, so a Bay Area Deck only ever contains confirmed Bay
-Area cards.** Rejected per the Notes above: null is not a claim of absence, and plenty of honest
-Catalogue rows simply have no stated location yet. Excluding them punishes a missing field the
-same as a known miss, and does so on a scale — most of the "11 companies with no location" the
-finding itself called out — that a deliberate decision, not a side effect, should draw.
+Area cards.** Rejected for the reason given above: null is not a claim of absence, and plenty of
+honest Catalogue rows simply have no stated location yet. Excluding them punishes a missing field
+the same as a known miss, and does so on a scale — most of the "11 companies with no location"
+the finding itself called out — that a deliberate decision, not a side effect, should draw.
 
 **Filter on the row's own `location` rather than the filled one.** Rejected: it is not what the
 card shows, and `deckColumns`'s comment on `filled` already says a filled field never moves a
@@ -103,8 +103,8 @@ A Bay Area Deck is shorter than it was: every company a Source states a non-Bay-
 no longer appears at all, where it used to appear last. `db/coverage.test.ts`'s parity tests, and
 the coverage report's persona Deck counts, drop by the same companies for the same reason. Nothing
 else changes: the Watchlist, News, the Diary, search and ingest all read `profiles` directly or
-through predicates this ADR does not touch, and a company already Kept stays Kept regardless of
-where later testing of the Area filter finds it.
+through predicates this ADR does not touch, and a company already Kept stays on the Watchlist
+however this filter now treats its Deck card.
 
 A cursor issued before this change still decodes and still orders correctly: the cursor's
 `(score, created_at, id)` tuple does not change shape, and `deckScore`'s area term returns the
