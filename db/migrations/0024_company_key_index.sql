@@ -1,0 +1,1 @@
+CREATE INDEX "profiles_company_key_idx" ON "profiles" USING btree ((coalesce('company:' || company_id::text, 'profile:' || id::text)),"created_at" DESC NULLS LAST,"id" DESC NULLS LAST);
