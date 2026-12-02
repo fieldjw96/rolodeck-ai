@@ -72,6 +72,14 @@ const REPORT: CoverageReport = {
     duplicateEventGroups: 6,
     duplicateEventRows: 7,
     growthStage: 11,
+    archived: 230,
+    // Below `archived` on purpose: ten of the archived rows are a Retired Source's Sibling of a
+    // company a live Source also found, which keeps its record. See docs/adr/0031.
+    archivedCompanies: 220,
+    archivedPerReason: [
+      { reason: "retired-source", profiles: 228, companies: 219 },
+      { reason: "source-stated-exit", profiles: 2, companies: 2 },
+    ],
   },
 };
 
@@ -191,6 +199,23 @@ describe("formatting the report as Markdown", () => {
     expect(markdown).toMatch(/Duplicate Event rows[^|]*\| 7 \|/);
     expect(markdown).toMatch(/proxy for public or acquired[^|]*\| 11 \|/);
     expect(markdown).toContain("| `yc` | 200 |");
+  });
+
+  it("tabulates the Archived counts, and each reason's share of both", () => {
+    expect(markdown).toMatch(/Archived Company Profiles \(hidden[^|]*\| 230 \|/);
+    expect(markdown).toMatch(/Archived Companies \(every Sibling[^|]*\| 220 \|/);
+    expect(markdown).toContain(
+      "| Archived Company Profiles, `retired-source` | 228 |",
+    );
+    expect(markdown).toContain(
+      "| Archived Companies, `retired-source` | 219 |",
+    );
+    expect(markdown).toContain(
+      "| Archived Company Profiles, `source-stated-exit` | 2 |",
+    );
+    expect(markdown).toContain(
+      "| Archived Companies, `source-stated-exit` | 2 |",
+    );
   });
 
   it("says when it was taken and which day its date measures are relative to", () => {

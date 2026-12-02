@@ -19,6 +19,7 @@ import {
 import { authUid, authUsers, authenticatedRole } from "drizzle-orm/supabase";
 
 import { AREA_VALUES, type Area } from "../lib/location/bay-area";
+import { ARCHIVED_REASONS, type ArchivedReason } from "./archived-reasons";
 import {
   EMPLOYMENT_TYPES,
   JOB_BOARD_PROVIDERS,
@@ -55,6 +56,8 @@ const provenanceLiterals = literals(PROVENANCE_VALUES);
 const sectorLiterals = literals(SECTOR_VALUES);
 
 const areaLiterals = literals(AREA_VALUES);
+
+const archivedReasonLiterals = literals(ARCHIVED_REASONS);
 
 /**
  * A company name reduced to what identity actually depends on: case-folded, with runs of
@@ -269,12 +272,42 @@ export const profiles = pgTable(
      * Siblings reads this column; see docs/adr/0028.
      */
     companyId: uuid("company_id").references(() => companies.id),
+    /**
+     * When this Company Profile was Archived, or null — the common case — for one the app still
+     * shows. Not a Profile field and so not provenanced, like `created_at`: it says what the
+     * product does with the record, not what the company is.
+     *
+     * Archived means hidden from every signed-in read and not deleted: the row stays, and so do
+     * the Keeps, Passes, News Attributions and Attendances pointing at it. See docs/adr/0031,
+     * `notArchived` in `db/archived.ts` — the one predicate every read path uses — and
+     * CONTEXT.md for the term.
+     */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /**
+     * Why, from the closed list in `ARCHIVED_REASONS`, and null exactly when `archived_at` is.
+     * Held to both by `profiles_archived_reason_matches_archived_at` below, so neither "archived
+     * for no stated reason" nor "a reason for a row that is not archived" is representable.
+     */
+    archivedReason: text("archived_reason").$type<ArchivedReason>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (table) => [
     check("profiles_provenance_covers_every_field", provenanceCoversEveryField),
+    /**
+     * An Archived Company Profile states why it is archived, and one that is not states
+     * nothing. The database's own half of `ARCHIVED_REASONS` being closed, matching
+     * `profiles_sector_is_controlled`: the ingest role may set these two columns and bypasses
+     * RLS on this table, so this is what stops `archived_reason` drifting into free text or a
+     * row being hidden with no decision recorded against it. See docs/adr/0031.
+     */
+    check(
+      "profiles_archived_reason_matches_archived_at",
+      sql.raw(
+        `(archived_at is null) = (archived_reason is null)\n  and (archived_reason is null or archived_reason in (${archivedReasonLiterals}))`,
+      ),
+    ),
     /**
      * The database's own half of the Sector vocabulary being closed. Zod guards the boundary
      * in TypeScript; this guards it for the ingest role, which bypasses RLS on this table but
@@ -307,6 +340,14 @@ export const profiles = pgTable(
      * read it over the whole Catalogue. See docs/adr/0028.
      */
     index("profiles_company_id_idx").on(table.companyId),
+    /**
+     * Every read path in the app now carries `notArchived`, which is `archived_at is null`, so
+     * the column is indexed: the Deck, the Watchlist, News, the Diary and the coverage report
+     * each apply it over the whole Catalogue. A plain btree rather than a partial index on
+     * `archived_at is null` deliberately — the coverage report counts the Archived rows too, and
+     * one index answers both questions. See docs/adr/0031.
+     */
+    index("profiles_archived_at_idx").on(table.archivedAt),
     /**
      * A Company Profile is Catalogue, so any signed-in User reads it and nobody owns it — see
      * docs/adr/0019. Defining any policy makes Drizzle enable RLS on the table, so the

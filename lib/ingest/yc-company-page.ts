@@ -154,6 +154,29 @@ function rejected(
 }
 
 /**
+ * A rejection stating that the Source itself says this company has exited, carrying the name the
+ * Source gave it. Separate from `rejected` above so the one kind of rejection ingest acts on
+ * rather than only counts is written out by name at each place it is decided. The company is
+ * archived if a Company Profile for it already exists, and never inserted. See docs/adr/0031.
+ */
+function rejectedAsExited(
+  field: string,
+  reason: string,
+  raw: unknown,
+  name: string | undefined,
+): CompanyPageResult {
+  return {
+    success: false,
+    rejection: {
+      field,
+      reason,
+      raw,
+      ...(name === undefined ? {} : { exited: name }),
+    },
+  };
+}
+
+/**
  * A page that lists no industry tag at all still needs a sector: `other` is what
  * `SECTOR_VALUES` carries for exactly this, per its own comment in `db/profile-input.ts`. This
  * is not the same event `sectorFromTags` logs for tags it does not recognise — a company that
@@ -214,10 +237,14 @@ export function parseCompanyPage(
   const status = company.ycdc_status.trim();
 
   if (status.toLowerCase() !== "active") {
-    return rejected(
+    // Public, Acquired or Inactive: YC's own statement that this company has exited. The name
+    // goes on the rejection so that a company already in the Catalogue is archived rather than
+    // only counted, and nothing new is inserted. See docs/adr/0031.
+    return rejectedAsExited(
       "status",
       `"${trimmed(company.name) ?? company.name}" states status "${status}", not Active`,
       payload,
+      trimmed(company.name),
     );
   }
 

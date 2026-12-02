@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { notArchived, rowNotArchived } from "./archived";
 import type { Database } from "./connection";
 import { sameCompany } from "./deck";
 import type { EmploymentType } from "./opening-input";
@@ -44,6 +45,17 @@ const sibling = alias(profiles, "role_sibling");
  * what lets this reuse that expression rather than re-deriving it. An id that is not a Company
  * Profile's matches no row here, so this answers `[]` for one exactly as it does for a Profile
  * with no open postings; the route tells the two apart itself.
+ *
+ * Archived twice over, because this reads `profiles` twice and the rule is about both rows.
+ * `notArchived` is the requested row: an Archived Company Profile is hidden from the app, so it
+ * answers with no roles, the way `readEventsForProfile` answers with no Events. `rowNotArchived`
+ * is the Sibling whose board the posting sits on, by the argument `readNews` makes for an
+ * Attribution — an Archived row's data is hidden with it, even where a live Sibling still shows
+ * the company. Nothing is deleted: the `job_postings` rows stay exactly as the board stated
+ * them. This costs a live company no roles it should show, because `readBoardCandidates`
+ * (`db/openings.ts`) has never sought a board for a Retired Source's row and now seeks none for
+ * an Archived one either, so no posting of a live company is owned by a row this hides. See
+ * docs/adr/0031 and docs/adr/0029.
  */
 export async function readOpenRoles(
   db: Database,
@@ -61,7 +73,14 @@ export async function readOpenRoles(
     .from(profiles)
     .innerJoin(sibling, sameCompany(sibling))
     .innerJoin(jobPostings, eq(jobPostings.profileId, sibling.id))
-    .where(and(eq(profiles.id, profileId), isNull(jobPostings.closedAt)))
+    .where(
+      and(
+        eq(profiles.id, profileId),
+        notArchived,
+        rowNotArchived(sibling),
+        isNull(jobPostings.closedAt),
+      ),
+    )
     .orderBy(
       sql`${jobPostings.postedAt} desc nulls last`,
       sql`${jobPostings.id} asc`,
@@ -74,6 +93,12 @@ export async function readOpenRoles(
  * site that links no board at all. Reuses the same join `readOpenRoles` does, rather than
  * `profiles.board_sought_at`, which only ever says a site was read and never that a board was
  * found; see docs/adr/0029.
+ *
+ * Archived on both rows, exactly as `readOpenRoles` has it and for the same reasons: false for
+ * an Archived Company Profile, and a board on an Archived Sibling is not a board this company
+ * links. The two have to agree — a `true` here with no roles above is the tab's "this board
+ * lists nothing open", which would be the wrong thing to say about roles that were hidden
+ * rather than absent. See docs/adr/0031.
  */
 export async function readHasJobBoard(
   db: Database,
@@ -84,7 +109,9 @@ export async function readHasJobBoard(
     .from(profiles)
     .innerJoin(sibling, sameCompany(sibling))
     .innerJoin(jobBoards, eq(jobBoards.profileId, sibling.id))
-    .where(eq(profiles.id, profileId))
+    .where(
+      and(eq(profiles.id, profileId), notArchived, rowNotArchived(sibling)),
+    )
     .limit(1);
 
   return found !== undefined;
@@ -124,6 +151,14 @@ const hiringSibling = alias(profiles, "hiring_sibling");
  * answers for a Profile (a company of one, if nothing else), so the left join below always
  * matches at least the row itself, and `count` of a column with nothing to count is `0`, not a
  * missing row.
+ *
+ * An Archived Sibling is left out of that join, so this badge counts what `readOpenRoles` would
+ * list and never more: a "Hiring" badge over a tab showing nothing is worse than no badge. The
+ * predicate goes in the join condition rather than the `where`, because this join is a left one
+ * and a `where` on the joined row is what would turn it back into an inner join. The requested
+ * rows themselves need no such clause — `readDeckPage` and `readKeptProfiles` are the callers
+ * and neither hands out an Archived row — and leaving it off keeps the "every id gets an entry"
+ * promise above literal. See docs/adr/0031.
  */
 export async function readHiringSummary(
   db: Database,
@@ -149,7 +184,10 @@ export async function readHiringSummary(
         ),
     })
     .from(profiles)
-    .leftJoin(hiringSibling, sameCompany(hiringSibling))
+    .leftJoin(
+      hiringSibling,
+      and(sameCompany(hiringSibling), rowNotArchived(hiringSibling)),
+    )
     .leftJoin(jobPostings, eq(jobPostings.profileId, hiringSibling.id))
     .where(inArray(profiles.id, [...profileIds]))
     .groupBy(profiles.id);

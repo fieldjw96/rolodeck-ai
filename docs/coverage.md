@@ -176,12 +176,35 @@ Computed once.
   Both figures are two numbers and nothing else: no Event name, URL or id reaches the report.
 - **`growth_stage`** — Company Profiles at Stage `growth`, labelled in the output as a proxy for a
   public or acquired company, because exit status is not stored. Recording one is Ticket #385.
+  Still a proxy, and still not an exit flag, after ADR 0031: `archived_reason` says the app hides
+  a row and why that was decided, which is a different fact from "this company has exited", and
+  nothing reads `growth` as an exit.
+- **`archived`** — Company Profiles with `archived_at` set: hidden from every signed-in read and
+  not deleted (ADR 0031).
+- **`archived_companies`** — of the Companies, by the same `company_id` grouping the Deck
+  collapses Siblings on, how many have _every_ one of their Company Profiles archived, and so are
+  hidden as companies. Always at most `archived`, and the gap between the two is the number worth
+  reading: it is the companies that kept their record because a live Source had also found them
+  and lost only their Retired Source's row.
+- **Both of those by `archived_reason`**, one pair of rows per reason in the vocabulary's own
+  order, zeroes included — a reason missing from the table would read as a bug in the report. A
+  reason slug names a decision, not a company, exactly as a Source slug names a pipeline.
+  `profiles` per reason sums to `archived`, because a row holds one reason. **Companies per
+  reason can sum to more than `archived_companies`**, because a Company whose Retired Source's
+  Sibling the migration archived and whose live Sibling a Source later stated had exited is
+  counted under each of the two.
+
+The Archived counts are the only ones here that are _about_ what the app hides. Every other count
+in this section is of the whole Catalogue, Archived rows included, for the reason the first bullet
+gives.
 
 ## What this does not do
 
 - It does not check whether a website resolves. That needs a network fetch per company, which is
   a different kind of tool.
-- It does not read or act on a Source's stated exit status (Ticket #385).
+- It does not read or act on a Source's stated exit status. Rejecting one at ingest is Ticket
+  #389's, and archiving a company already stored when a Source states one is ADR 0031's; this
+  report counts the result and decides nothing.
 - It writes nothing, migrates nothing, and changes neither how the Deck ranks nor how the Diary
   filters. `readDeckPage` and `readDiary` behave exactly as they did; what the Ticket that added
   this report added to `db/deck.ts` and `db/events.ts` is the word `export`, and ADR 0033 added

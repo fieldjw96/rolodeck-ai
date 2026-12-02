@@ -173,6 +173,41 @@ describe("readOpenRoles", () => {
     ).toEqual([]);
   });
 
+  /**
+   * Archived, on both rows this reads. Hiding a company from the app has to hide its Roles tab
+   * too, or the one surface that never applied the marker answers with live data about a company
+   * every other read path has stopped naming. See docs/adr/0031.
+   */
+  it("answers [] for an Archived Company Profile that has open postings", async () => {
+    const [showHn] = await seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: [{ source: "show-hn", archived: "retired-source" }],
+    });
+    await addPostings(posting(showHn!, "Platform Engineer"));
+
+    expect(await readOpenRoles(scratch.db, showHn!)).toEqual([]);
+  });
+
+  it("leaves out a posting owned by an Archived Sibling, and keeps the live Sibling's own", async () => {
+    const [yc, showHn] = await seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: [
+        "ycombinator",
+        { source: "show-hn", archived: "retired-source" },
+      ],
+    });
+    await addPostings(
+      posting(yc!, "Backend Engineer"),
+      posting(showHn!, "Platform Engineer", { externalId: "platform-eng" }),
+    );
+
+    // The live Sibling still answers — archiving the retired row costs the company its record
+    // nowhere — but it answers with its own roles and not the Archived row's.
+    expect(
+      (await readOpenRoles(scratch.db, yc!)).map((role) => role.title),
+    ).toEqual(["Backend Engineer"]);
+  });
+
   it("hands back each field a role card reads", async () => {
     const acme = await profile("Acme");
     const postedAt = new Date(NOW - DAY);
@@ -220,6 +255,32 @@ describe("readHasJobBoard", () => {
     const acme = await profile("Acme");
 
     expect(await readHasJobBoard(scratch.db, acme)).toBe(false);
+  });
+
+  it("is false for an Archived Company Profile that has a board", async () => {
+    const [showHn] = await seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: [{ source: "show-hn", archived: "retired-source" }],
+    });
+    await addBoard(showHn!);
+
+    expect(await readHasJobBoard(scratch.db, showHn!)).toBe(false);
+  });
+
+  /** Agreeing with `readOpenRoles` above, which hides that Sibling's postings: `true` here with
+   * nothing listed there is the tab saying "this board lists nothing open" about roles that were
+   * hidden rather than absent. */
+  it("is false when only an Archived Sibling has the board", async () => {
+    const [yc, showHn] = await seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: [
+        "ycombinator",
+        { source: "show-hn", archived: "retired-source" },
+      ],
+    });
+    await addBoard(showHn!);
+
+    expect(await readHasJobBoard(scratch.db, yc!)).toBe(false);
   });
 });
 
@@ -275,5 +336,23 @@ describe("readHiringSummary", () => {
 
   it("answers an empty Map for no ids, without a query", async () => {
     expect(await readHiringSummary(scratch.db, [])).toEqual(new Map());
+  });
+
+  /** The badge counts what the tab lists: an Archived Sibling's postings are hidden from
+   * `readOpenRoles`, so counting them here would badge "Hiring" over an empty tab. The left
+   * join still gives the live row its entry, at zero. See docs/adr/0031. */
+  it("does not count an Archived Sibling's postings under the live Sibling", async () => {
+    const [yc, showHn] = await seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: [
+        "ycombinator",
+        { source: "show-hn", archived: "retired-source" },
+      ],
+    });
+    await addPostings(posting(showHn!, "Platform Engineer"));
+
+    expect(await readHiringSummary(scratch.db, [yc!])).toEqual(
+      new Map([[yc!, { open: 0, internships: 0, bayArea: 0 }]]),
+    );
   });
 });

@@ -11,6 +11,7 @@ import {
 } from "vitest";
 
 import { jobBoards, jobPostings } from "../../../../../db/schema";
+import { seedSiblings } from "../../../../../db/testing/seed-profiles";
 import {
   startRouteHarness,
   type RouteHarness,
@@ -195,5 +196,47 @@ describe("GET /api/profiles/:id/roles", () => {
         posted_at: "2026-06-01T00:00:00.000Z",
       },
     ]);
+  });
+});
+
+/**
+ * docs/adr/0031: an Archived Company Profile is hidden from every signed-in read, and the Roles
+ * tab is one of them. Asserted at the wire as well as against `readOpenRoles` and
+ * `readHasJobBoard`, the way `GET /api/profiles` asserts it: this is what a browser can see,
+ * and an id survives in a bookmark or a stale card long after the migration archived its row.
+ */
+describe("GET /api/profiles/:id/roles and an Archived company", () => {
+  it("answers 404 for an Archived Company Profile, not 200 with its roles", async () => {
+    const [archived] = await seedSiblings(harness.scratch.db, {
+      name: "Gone Co",
+      sources: [{ source: "show-hn", archived: "retired-source" }],
+    });
+    await addBoard(archived!);
+    await addPosting(archived!, "Platform Engineer");
+
+    const response = await read(archived!);
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ error: "not found" });
+  });
+
+  it("answers for the live Sibling of a company whose other Sibling is Archived", async () => {
+    const [live, archived] = await seedSiblings(harness.scratch.db, {
+      name: "Paired Co",
+      sources: [
+        { source: "ycombinator" },
+        { source: "show-hn", archived: "retired-source" },
+      ],
+    });
+    await addBoard(live!);
+    await addPosting(live!, "Backend Engineer");
+    await addPosting(archived!, "Platform Engineer");
+
+    // 200, because the company is not Archived — it lost one Source's row and keeps its record
+    // — and with the live row's own roles rather than the Archived row's.
+    const body = await readOk(live!);
+
+    expect(body.roles.map((role) => role.title)).toEqual(["Backend Engineer"]);
+    expect(body.has_board).toBe(true);
   });
 });

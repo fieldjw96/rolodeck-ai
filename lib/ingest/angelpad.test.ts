@@ -135,6 +135,8 @@ describe("parseAngelPadPortfolio, against the captured page", () => {
       );
       expect(rejection?.field).toBe("status");
       expect(rejection?.reason).toContain('states status "exited"');
+      // And the name, which is what the archiving looks the company up by. See docs/adr/0031.
+      expect(rejection?.exited).toBeDefined();
     }
   });
 
