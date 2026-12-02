@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /** A real (if minimal) `URLSearchParams`, the same approach `watchlist.test.tsx` takes: `Search`'s
@@ -19,8 +25,10 @@ import {
   EMPTY_FILTERS_MESSAGE,
   EMPTY_RESULTS_MESSAGE,
   LOAD_ERROR_MESSAGE,
+  LOAD_MORE_ERROR_MESSAGE,
   RATE_LIMITED_DETAIL,
   Search,
+  SEARCH_FETCH_TIMEOUT_MS,
 } from "./search";
 
 function jsonResponse(
@@ -200,5 +208,95 @@ describe("the Search tab", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       RATE_LIMITED_DETAIL,
     );
+  });
+});
+
+/**
+ * The "never settles" half of what `deck.test.tsx`'s "a page of the Deck that never arrives"
+ * covers for the Deck, for both of Search's own fetches (first page and "Load more"). The
+ * "refused twice" half is already covered above, by the two `RATE_LIMITED_DETAIL` tests.
+ * Search's own `fetchWithTimeout` is the same `AbortController` guard, held to
+ * `SEARCH_FETCH_TIMEOUT_MS` rather than the Deck's ten seconds.
+ */
+describe("a page of Search that never arrives", () => {
+  /** A request that never answers but does honour its `AbortSignal`, as the browser's does: the
+   * request Search gives up on rejects the way an aborted fetch rejects. A stub that ignored the
+   * signal would hang past the timeout and prove nothing about it. */
+  const neverAnswers = (init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        reject(new DOMException("The operation was aborted.", "AbortError"));
+      });
+    });
+
+  function stubNeverAnswers(): ReturnType<typeof vi.fn> {
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+      neverAnswers(init),
+    );
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    return fetchMock;
+  }
+
+  /** Lets every promise already resolved settle, with the clock held still — the same helper
+   * `deck.test.tsx` uses so that an assertion right after doesn't race fake timers via
+   * `findBy*`'s own polling. */
+  const settle = () => act(async () => {});
+
+  it("abandons a first page that never settles and shows the load error", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubNeverAnswers();
+
+    render(<Search />);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_FETCH_TIMEOUT_MS);
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(LOAD_ERROR_MESSAGE);
+
+    vi.useRealTimers();
+  });
+
+  it("abandons a load-more page that never settles and shows the load-more error", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // The first page arrives with a next page behind it, so "Load more" is the fetch that is
+    // then left to never answer.
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({ profiles: [acme], next_cursor: "cursor-1" }),
+      )
+      .mockImplementation((_input: RequestInfo | URL, init?: RequestInit) =>
+        neverAnswers(init),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Search />);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
+    );
+
+    await settle();
+    expect(screen.getByText("Acme")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_FETCH_TIMEOUT_MS);
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      LOAD_MORE_ERROR_MESSAGE,
+    );
+
+    vi.useRealTimers();
   });
 });
