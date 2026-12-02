@@ -84,7 +84,11 @@ describe("the Search cursor", () => {
 
 describe("searching the Catalogue by Sector and Stage", () => {
   it("ORs within a Sector list: either Sector matches", async () => {
-    await seedProfiles(scratch.db, { count: 1, sector: "ai-ml", stage: "seed" });
+    await seedProfiles(scratch.db, {
+      count: 1,
+      sector: "ai-ml",
+      stage: "seed",
+    });
     await seedSiblings(scratch.db, {
       name: "Startup 1",
       sources: [{ source: "yc", sector: "fintech", stage: "seed" }],
@@ -154,7 +158,11 @@ describe("searching the Catalogue by Sector and Stage", () => {
   });
 
   it("constrains nothing when a filter is empty", async () => {
-    await seedProfiles(scratch.db, { count: 1, sector: "ai-ml", stage: "seed" });
+    await seedProfiles(scratch.db, {
+      count: 1,
+      sector: "ai-ml",
+      stage: "seed",
+    });
     await seedSiblings(scratch.db, {
       name: "Startup 1",
       sources: [{ source: "yc", sector: "fintech", stage: "growth" }],
@@ -211,7 +219,11 @@ describe("searching the Catalogue by Sector and Stage", () => {
   });
 
   it("lists a company nobody has swiped with no decision", async () => {
-    await seedProfiles(scratch.db, { count: 1, sector: "ai-ml", stage: "seed" });
+    await seedProfiles(scratch.db, {
+      count: 1,
+      sector: "ai-ml",
+      stage: "seed",
+    });
 
     const page = await search({ sectors: ["ai-ml"] });
 
@@ -270,7 +282,11 @@ describe("searching the Catalogue by Sector and Stage", () => {
   });
 
   it("pages results and ends with a null cursor", async () => {
-    await seedProfiles(scratch.db, { count: 3, sector: "ai-ml", stage: "seed" });
+    await seedProfiles(scratch.db, {
+      count: 3,
+      sector: "ai-ml",
+      stage: "seed",
+    });
 
     const first = await search({ sectors: ["ai-ml"], limit: 2 });
 

@@ -111,9 +111,10 @@ describe("GET /api/search?sector=", () => {
       minute: 2,
     });
 
-    expect(
-      names(await found("?sector=ai-ml&sector=fintech")),
-    ).toEqual(["Startup 1", "Startup 0"]);
+    expect(names(await found("?sector=ai-ml&sector=fintech"))).toEqual([
+      "Startup 1",
+      "Startup 0",
+    ]);
   });
 });
 
@@ -168,7 +169,10 @@ describe("GET /api/search and a company already swiped", () => {
 
     const body = await found("?sector=ai-ml");
 
-    expect(body.profiles[0]).toMatchObject({ name: "Startup 0", decision: "keep" });
+    expect(body.profiles[0]).toMatchObject({
+      name: "Startup 0",
+      decision: "keep",
+    });
   });
 });
 

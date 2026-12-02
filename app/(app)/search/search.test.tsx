@@ -23,7 +23,10 @@ import {
   Search,
 } from "./search";
 
-function jsonResponse(body: unknown, headers: Record<string, string> = {}): Response {
+function jsonResponse(
+  body: unknown,
+  headers: Record<string, string> = {},
+): Response {
   return {
     ok: true,
     status: 200,
@@ -66,7 +69,9 @@ describe("the Search tab", () => {
 
     render(<Search />);
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /Hardware & robotics/ }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
+    );
 
     expect(await screen.findByText("Acme")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
@@ -82,7 +87,9 @@ describe("the Search tab", () => {
     );
 
     render(<Search />);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Hardware & robotics/ }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
+    );
 
     expect(await screen.findByText(EMPTY_RESULTS_MESSAGE)).toBeInTheDocument();
   });
@@ -95,7 +102,9 @@ describe("the Search tab", () => {
     );
 
     render(<Search />);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Hardware & robotics/ }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
+    );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       LOAD_ERROR_MESSAGE,
@@ -114,7 +123,9 @@ describe("the Search tab", () => {
     );
 
     render(<Search />);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Hardware & robotics/ }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
+    );
 
     expect(await screen.findByText("Kept")).toBeInTheDocument();
   });
@@ -162,7 +173,9 @@ describe("the Search tab", () => {
     );
 
     render(<Search />);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Hardware & robotics/ }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
+    );
 
     await vi.advanceTimersByTimeAsync(1_000);
     expect(await screen.findByText("Acme")).toBeInTheDocument();
@@ -173,11 +186,16 @@ describe("the Search tab", () => {
   it("gives up with wait-and-retry copy on a second 429", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: false, status: 429, headers: new Headers() }) as Response),
+      vi.fn(
+        async () =>
+          ({ ok: false, status: 429, headers: new Headers() }) as Response,
+      ),
     );
 
     render(<Search />);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Hardware & robotics/ }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
+    );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       RATE_LIMITED_DETAIL,
