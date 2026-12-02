@@ -28,6 +28,13 @@ export function Nav() {
       </Link>
       <Link
         className={styles.navLink}
+        href="/search"
+        aria-current={isCurrentRoute("/search") ? "page" : undefined}
+      >
+        Search
+      </Link>
+      <Link
+        className={styles.navLink}
         href="/news"
         aria-current={isCurrentRoute("/news") ? "page" : undefined}
       >

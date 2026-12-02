@@ -11,6 +11,7 @@ import { Nav } from "./nav";
 const LINKS = [
   ["Deck", "/deck"],
   ["Watchlist", "/watchlist"],
+  ["Search", "/search"],
   ["News", "/news"],
   ["Diary", "/diary"],
   ["Settings", "/settings"],
@@ -34,7 +35,7 @@ function currentLinks(): string[] {
 }
 
 describe("Nav", () => {
-  it("links to the Deck, the Watchlist, News, the Diary and Settings, in that order", () => {
+  it("links to the Deck, the Watchlist, Search, News, the Diary and Settings, in that order", () => {
     vi.mocked(usePathname).mockReturnValue("/deck");
 
     render(<Nav />);
