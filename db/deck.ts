@@ -344,8 +344,12 @@ export type DeckPage = {
  * which is what lets this read the same as `cityOf` with no separate no-comma case. The ranking
  * tests hold this and `isBayArea` to the same answers.
  */
-function cityOfSql(location: SQL<string | null> | AnyPgColumn): SQL<string | null> {
-  return sql<string | null>`lower(regexp_replace(split_part(${location}, ',', 1), '^[[:space:]]+|[[:space:]]+$', '', 'g'))`;
+function cityOfSql(
+  location: SQL<string | null> | AnyPgColumn,
+): SQL<string | null> {
+  return sql<
+    string | null
+  >`lower(regexp_replace(split_part(${location}, ',', 1), '^[[:space:]]+|[[:space:]]+$', '', 'g'))`;
 }
 
 /** The row's own `location`'s city. See `filledLocationCity` for the value the Deck ranks and

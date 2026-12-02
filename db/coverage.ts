@@ -44,7 +44,12 @@ import {
 } from "../lib/location/bay-area";
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
 import type { Database } from "./connection";
-import { companyPartition, dealableByArea, deckScore, locationCity } from "./deck";
+import {
+  companyPartition,
+  dealableByArea,
+  deckScore,
+  locationCity,
+} from "./deck";
 import {
   attendanceCount,
   diaryToday,
