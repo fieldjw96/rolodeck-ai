@@ -192,9 +192,7 @@ describe("the production runtime errors workflow", () => {
     expect(run).not.toMatch(/vercel\s+logs\s+requests\b/);
     expect(run).not.toContain("--follow");
 
-    const calls = [...run.matchAll(/[^\s(]*vercel\s+logs\b/g)].map(
-      (m) => m[0],
-    );
+    const calls = [...run.matchAll(/[^\s(]*vercel\s+logs\b/g)].map((m) => m[0]);
     expect(calls.length).toBeGreaterThanOrEqual(2);
     for (const call of calls) {
       expect(call).toBe("./node_modules/.bin/vercel logs");
