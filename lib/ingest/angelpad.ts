@@ -120,19 +120,12 @@ type AngelPadEntryResult =
     }
   | { readonly success: false; readonly rejection: IngestRejection };
 
-function rejected(
-  field: string,
-  reason: string,
-  raw: unknown,
-): AngelPadEntryResult {
-  return { success: false, rejection: { field, reason, raw } };
-}
-
 /**
  * A rejection stating that the Source itself says this company has exited, carrying the name the
- * Source gave it. Separate from `rejected` above so the one kind of rejection ingest acts on
- * rather than only counts is written out by name at each place it is decided. The company is
- * archived if a Company Profile for it already exists, and never inserted. See docs/adr/0031.
+ * Source gave it. The one kind of rejection ingest acts on rather than only counts, and the only
+ * one this module decides for itself — every other rejection here comes back from
+ * `parseProfileInput`. The company is archived if a Company Profile for it already exists, and
+ * never inserted. See docs/adr/0031.
  */
 function rejectedAsExited(
   field: string,
