@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
 
 import { EMPLOYMENT_TYPE_LABELS } from "../../db/employment-type-labels";
 import { NOT_STATED_STAGE } from "../../db/not-stated-stage";
@@ -251,12 +251,23 @@ const TAB_LABELS: Record<Exclude<Tab, "roles">, string> = {
   events: "Events",
 };
 
-/** The open card's own fetch, unlike News and Events: see `RolesTabState`. */
+/**
+ * How long the Roles tab waits for `GET /api/profiles/:id/roles` before treating the request as
+ * failed. This route reads only this repo's own Postgres — no Ashby, Greenhouse or Lever call
+ * sits behind it — so a same-origin DB read that has not answered in five seconds is hung, not
+ * slow, and `fetchRoles` aborts it rather than leaving the tab on `LOADING_ROLES_TAB_MESSAGE`.
+ */
+export const ROLES_FETCH_TIMEOUT_MS = 5_000;
+
+/** The open card's own fetch, unlike News and Events: see `RolesTabState`. Aborted at
+ * `ROLES_FETCH_TIMEOUT_MS` by the caller's `AbortSignal`, so a `fetch` that never settles still
+ * rejects instead of hanging the tab forever. */
 async function fetchRoles(
   profileId: string,
+  signal: AbortSignal,
 ): Promise<{ items: RolesTabRole[]; hasBoard: boolean }> {
   const url = `/api/profiles/${profileId}/roles`;
-  const response = await fetch(url);
+  const response = await fetch(url, { signal });
 
   if (!response.ok) {
     throw new Error(`GET ${url} failed with ${response.status}`);
@@ -326,37 +337,52 @@ function FullCard({
   const [rolesState, setRolesState] = useState<RolesTabState>({
     status: "loading",
   });
-  const rolesRequested = useRef(false);
 
-  // Fetched once, the first time the Roles tab is selected, rather than on mount: the Deck
-  // never "opens" a card the way the Watchlist's Dialog does, so most dealt cards would spend
-  // a request on a tab nobody looks at. `profileCardId` is a dependency so a different
-  // Profile's card — a fresh mount, since every caller keys by id — starts its own fetch.
+  // Fetched the first time the Roles tab is selected, rather than on mount: the Deck never
+  // "opens" a card the way the Watchlist's Dialog does, so most dealt cards would spend a
+  // request on a tab nobody looks at. Gated on `rolesState.status` rather than a "has a fetch
+  // ever started" latch, which is what let a cancelled fetch stick the tab on
+  // `LOADING_ROLES_TAB_MESSAGE` forever: leaving Roles for another tab mid-fetch cancels this
+  // effect, but a latch never cleared on cancellation refused to let a later reselect start a
+  // second one, and cleanup never moved `rolesState` off `loading` either. Keying on the status
+  // instead means a reselect after a cancellation starts a fresh fetch, while a `ready` or
+  // `error` state reached by any attempt still skips every later reselect. `id` never actually
+  // changes under one mount — every caller keys the card by it — so this never straddles two
+  // Profiles.
   useEffect(() => {
-    if (selected !== "roles" || rolesRequested.current) {
+    if (selected !== "roles" || rolesState.status !== "loading") {
       return;
     }
 
-    rolesRequested.current = true;
-    let current = true;
+    let active = true;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(
+      () => controller.abort(),
+      ROLES_FETCH_TIMEOUT_MS,
+    );
 
-    fetchRoles(id)
+    fetchRoles(id, controller.signal)
       .then(({ items, hasBoard }) => {
-        if (current) {
+        if (active) {
           setRolesState({ status: "ready", items, hasBoard });
         }
       })
       .catch((error: unknown) => {
         console.error(error);
-        if (current) {
+        if (active) {
           setRolesState({ status: "error" });
         }
+      })
+      .finally(() => {
+        clearTimeout(timeoutId);
       });
 
     return () => {
-      current = false;
+      active = false;
+      controller.abort();
+      clearTimeout(timeoutId);
     };
-  }, [selected, id]);
+  }, [selected, id, rolesState.status]);
 
   // The WAI-ARIA tabs pattern: one stop in the tab order, the arrow keys (and Home and End)
   // moving between tabs, and selection following focus. `preventDefault` is also what tells
