@@ -1,0 +1,99 @@
+/* The Search tab: two filter groups above a grid of compact cards, the same card
+   `watchlist.module.css` grids, with a decision line under any row already Kept or Passed. */
+
+.search {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  max-width: var(--shell-width);
+  margin-inline: auto;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-4) var(--space-8);
+}
+
+.title {
+  font-size: var(--text-3xl);
+  color: var(--color-on-canvas);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--color-on-canvas-muted);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-on-canvas);
+}
+
+/* `min(16rem, 100%)` rather than a bare `16rem`, matching `watchlist.module.css`'s own grid: on
+   a 390px phone the column tracks down to the container's own width instead of overflowing it. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-4);
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Names the decision already on record for a company Search found already Kept or Passed, so
+   finding one is not mistaken for it being unjudged. */
+.decision {
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  color: var(--color-on-canvas-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+}
+
+.loadMore {
+  align-self: center;
+  min-height: var(--space-8);
+  padding: var(--space-3) var(--space-5);
+  border: var(--outline-width) solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-heavy);
+}
+
+.loadMore:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+.loadMoreError {
+  align-self: center;
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
