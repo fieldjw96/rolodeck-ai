@@ -1,6 +1,6 @@
 ---
 status: accepted
-amended-by: 0025
+amended-by: 0025, 0034
 ---
 
 # The Deck ranks by the User Profile rather than filtering, with excluded Sectors the one exception
@@ -12,6 +12,15 @@ own argument is about, stated by a User and ranking nothing because they asked f
 Retired Source is an exclusion by Source, the same for every reader, and nothing a User Profile
 can state or unstate. Everything below about ranking rather than filtering still holds for every
 Company Profile from a Source the pipeline runs._
+
+_Amended by docs/adr/0034, 2026-12-01: a stated area is now a third exception, and only a Bay
+Area area at that. Once a User Profile states `area: "Bay Area"`, a Company Profile known to be
+outside it — its filled `location` is non-null and not a Bay Area city — is not dealt either,
+rather than only ranked last as "its `location` names a city in the User Profile's `area`: +1"
+below describes. A company whose filled location is unknown is not a known miss and still ranks
+rather than being filtered, exactly as this ADR originally described for area. `area: null` still
+ranks nothing and filters nothing. This is a change to the Deck alone; see docs/adr/0034 for why
+and for what in `db/deck.ts` and `db/coverage.ts` changed._
 
 Until this decision the Deck dealt every Company Profile newest-first, which is how a company
 with a $50M Series A came to the top of a Deck whose brief is Bay Area startups. The User

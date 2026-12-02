@@ -280,9 +280,20 @@ const EXCLUDING_PERSONA: CoveragePersona = {
 
 describe("the Deck the report measures", () => {
   /**
+   * Which cycling index gets a known non-Bay-Area location: four of the 60, few enough that
+   * every persona's Deck (all four state `area: "Bay Area"`, per `COVERAGE_PERSONAS`) stays
+   * comfortably longer than `TOP_COHORT_SIZE` once docs/adr/0034's filter removes them, chosen
+   * (`% 15`) so none falls on a cycling Sector-6 ("security") index — 6, 18, 30, 42, 54 — which
+   * would otherwise make the sector- and area-exclusion counts below double-count a row.
+   */
+  const AUSTIN_INDEX_MODULUS = 15;
+  const AUSTIN_INDEX_REMAINDER = 7;
+
+  /**
    * Enough Company Profiles that `top50` is a real prefix of a longer Deck rather than the whole
    * of it, cycling through every Sector and Stage so scores differ and tie, with three Sibling
-   * groups and Company Profiles in the Sector `EXCLUDING_PERSONA` excludes.
+   * groups, Company Profiles in the Sector `EXCLUDING_PERSONA` excludes, and a few in a known
+   * non-Bay-Area city for docs/adr/0034's filter to measure.
    */
   beforeEach(async () => {
     for (let index = 0; index < 60; index += 1) {
@@ -290,7 +301,12 @@ describe("the Deck the report measures", () => {
         name: `Startup ${index}`,
         sector: SECTOR_VALUES[index % SECTOR_VALUES.length]!,
         stage: STAGE_VALUES[index % STAGE_VALUES.length]!,
-        location: ["San Francisco, CA", "Austin, TX", null][index % 3] ?? null,
+        location:
+          index % AUSTIN_INDEX_MODULUS === AUSTIN_INDEX_REMAINDER
+            ? "Austin, TX"
+            : index % 2 === 0
+              ? "San Francisco, CA"
+              : null,
         minute: index,
       });
     }
@@ -377,10 +393,12 @@ describe("the Deck the report measures", () => {
   it("deals one card per company however many Sources found it", async () => {
     await writeUserProfile(scratch.db, JACK, COVERAGE_PERSONAS[0]!.userProfile);
 
-    // 60 singletons, three Sibling groups and two security companies: 65 companies, 68 rows.
+    // 60 singletons, three Sibling groups and two security companies: 65 companies, 68 rows,
+    // less the four known non-Bay-Area ("Austin, TX") singletons docs/adr/0034's filter leaves
+    // out of this persona's Bay Area Deck. See `AUSTIN_INDEX_MODULUS` above.
     expect(
       await readPersonaDeck(scratch.db, COVERAGE_PERSONAS[0]!, CLOCK),
-    ).toHaveLength(65);
+    ).toHaveLength(61);
   });
 
   it("leaves out a Company Profile in a Sector the persona excludes", async () => {
@@ -392,9 +410,11 @@ describe("the Deck the report measures", () => {
       CLOCK,
     );
 
-    // 65 companies, less the two `security` ones above and the five the 60 cycling Company
-    // Profiles contribute.
-    expect(measured).toHaveLength(58);
+    // 65 companies, less the two `security` ones above, the five the 60 cycling Company
+    // Profiles contribute, and the four known non-Bay-Area singletons docs/adr/0034's filter
+    // also leaves out — none of which are also one of the five `security` ones, by
+    // construction. See `AUSTIN_INDEX_MODULUS` above.
+    expect(measured).toHaveLength(54);
 
     const excluded = await scratch.db
       .select({ id: profiles.id })
@@ -428,7 +448,8 @@ describe("the measures", () => {
         founders: [{ name: "Ada Alpha" }],
         minute: 1,
       }),
-      // A location, but not one the product claims.
+      // A location, but not one the product claims — so PERSONA's stated `area: "Bay Area"`
+      // leaves it out of the Deck entirely (docs/adr/0034), not merely scored `false`.
       beta: await company({
         name: "Beta Data",
         sector: "data-infrastructure",
@@ -544,13 +565,9 @@ describe("the measures", () => {
       upcoming_event: false,
     });
 
-    expect(rows.get(ids.beta!)).toMatchObject({
-      website: false,
-      location: true,
-      founders: false,
-      bay_area_location: false,
-      matching: true,
-    });
+    // A known non-Bay-Area location, under a persona stating Bay Area: left out of the Deck
+    // entirely, not dealt with `bay_area_location: false`. See docs/adr/0034.
+    expect(rows.has(ids.beta!)).toBe(false);
 
     expect(rows.get(ids.delta!)).toMatchObject({
       sector_known: false,
@@ -558,6 +575,9 @@ describe("the measures", () => {
       matching: false,
       website: false,
       location: false,
+      // No location at all, which is not a known miss: still dealt, reading `false` here rather
+      // than being left out the way `ids.beta` is. See docs/adr/0034.
+      bay_area_location: false,
       founders: false,
     });
 
@@ -597,49 +617,55 @@ describe("the measures", () => {
       await readPersonaDeck(scratch.db, PERSONA, CLOCK),
     );
 
-    // Ten companies, twelve rows: Gamma and Kappa are Siblings.
-    expect(summary.deck.count).toBe(10);
-    // Every one but Delta (`other`, `not-stated`) and Iota (`security`).
-    expect(summary.matching.count).toBe(8);
+    // Ten companies seeded, twelve rows, less Beta — its stated Austin, TX is a known
+    // non-Bay-Area location, which PERSONA's `area: "Bay Area"` now leaves out of the Deck
+    // entirely (docs/adr/0034) — so nine. Gamma and Kappa are Siblings.
+    expect(summary.deck.count).toBe(9);
+    // Every one but Delta (`other`, `not-stated`) and Iota (`security`); Beta, which would also
+    // have matched, is not in this denominator at all.
+    expect(summary.matching.count).toBe(7);
     // Fewer than fifty companies, so `top50` is the whole Deck.
-    expect(summary.top50.count).toBe(10);
+    expect(summary.top50.count).toBe(9);
 
-    expect(summary.deck.measures.website).toEqual({ count: 2, percentage: 20 });
+    expect(summary.deck.measures.website).toEqual({
+      count: 2,
+      percentage: 22.2,
+    });
     expect(summary.deck.measures.location).toEqual({
-      count: 3,
-      percentage: 30,
+      count: 2,
+      percentage: 22.2,
     });
     expect(summary.deck.measures.bay_area_location).toEqual({
       count: 2,
-      percentage: 20,
+      percentage: 22.2,
     });
     expect(summary.deck.measures.founders).toEqual({
       count: 2,
-      percentage: 20,
+      percentage: 22.2,
     });
     // Every one but Delta, which is `other` and `not-stated`.
     expect(summary.deck.measures.sector_known).toEqual({
-      count: 9,
-      percentage: 90,
+      count: 8,
+      percentage: 88.9,
     });
     expect(summary.deck.measures.stage_known).toEqual({
-      count: 9,
-      percentage: 90,
+      count: 8,
+      percentage: 88.9,
     });
     expect(summary.deck.measures.recent_news).toEqual({
       count: 2,
-      percentage: 20,
+      percentage: 22.2,
     });
     expect(summary.deck.measures.upcoming_event).toEqual({
       count: 2,
-      percentage: 20,
+      percentage: 22.2,
     });
 
     // Both of the companies with a website are in the matching cohort, so the same two
     // companies are a larger share of the smaller denominator.
     expect(summary.matching.measures.website).toEqual({
       count: 2,
-      percentage: 25,
+      percentage: 28.6,
     });
   });
 

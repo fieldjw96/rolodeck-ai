@@ -168,7 +168,10 @@ describe("ranking the Deck by the User Profile", () => {
       },
       { name: "Stage", minute: 3, stage: "series-a" },
       { name: "Area", minute: 4, location: "Palo Alto, CA" },
-      { name: "Nothing", minute: 5, location: "Los Angeles, CA" },
+      // Unknown location, not a known non-Bay-Area one: the latter would now be left out of
+      // the Deck entirely (docs/adr/0034) rather than demonstrate "matches nothing, dealt
+      // last". See Ticket #428.
+      { name: "Nothing", minute: 5, location: null },
     ]);
     await statePreferences({ sectors: ["ai-ml"], stages: ["series-a"] });
 
@@ -189,9 +192,12 @@ describe("ranking the Deck by the User Profile", () => {
       { name: "Swiped", minute: 2, location: "New York, NY" },
       { name: "Newest", minute: 3, sector: "security", stage: "seed" },
     ]);
+    // Area not set: this test is about Sector and Stage not filtering, and Los Angeles here
+    // would otherwise be left out of the Deck by the stated-area rule docs/adr/0034 adds.
     await statePreferences({
       sectors: ["fintech"],
       stages: ["series-b-plus"],
+      area: null,
     });
     await asUser(scratch.db, JACK, (tx) =>
       recordSwipe(tx, {
@@ -286,6 +292,24 @@ describe("ranking the Deck by the User Profile", () => {
     expect(pages.flat()).toEqual(["Matched", "Unmatched"]);
   });
 
+  it("omits a company known to be outside a stated Bay Area entirely, dealing a Bay Area company first and an unknown-location one after (docs/adr/0034)", async () => {
+    await seed([
+      { name: "San Francisco", minute: 0, location: "San Francisco, CA" },
+      { name: "No location", minute: 1, location: null },
+      { name: "New York", minute: 2, location: "New York, NY" },
+      { name: "Los Angeles", minute: 3, location: "Los Angeles, CA" },
+      { name: "Stockholm", minute: 4, location: "Stockholm, Sweden" },
+      { name: "Kitchener", minute: 5, location: "Kitchener, ON" },
+    ]);
+    await statePreferences({ area: "Bay Area" });
+
+    // Walked a row at a time, so "absent" means from the whole Deck, not merely ranked off the
+    // bottom of a first page.
+    const pages = await dealWholeDeck(1);
+
+    expect(pages.flat()).toEqual(["San Francisco", "No location"]);
+  });
+
   it("keeps an already-swiped Company Profile out, even the best-scoring one", async () => {
     const ids = await seed([
       { name: "Best", minute: 0, sector: "ai-ml" },
@@ -374,8 +398,11 @@ describe("ranking the Deck by the User Profile", () => {
       readDeckPage(tx, { userId: SOMEONE_ELSE, limit: 50 }),
     ).then((page) => page.profiles.map((profile) => profile.name));
 
-    // The property the screen promises: every Company Profile still appears, in a different
-    // order, because stating a preference ranks rather than filters. See docs/adr/0011.
+    // The property the screen promises for Sectors and Stages: every Company Profile still
+    // appears, in a different order, because stating one ranks rather than filters. Area is
+    // narrower since docs/adr/0034 — a stated Bay Area now does drop a known miss — but none of
+    // these fixtures state a location at all, so nothing here is dropped and the same-Deck
+    // property still holds. See docs/adr/0011 and docs/adr/0034.
     expect(stated).toHaveLength(none.length);
     expect(stated).not.toEqual(none);
     expect([...stated].sort()).toEqual([...none].sort());
@@ -426,6 +453,85 @@ describe("ranking the siblings of one company", () => {
     expect(await dealPageIds()).toEqual([remaining!.id]);
     expect(excluded!.id).not.toEqual(remaining!.id);
   });
+
+  it("deals the sibling that is left when a known non-Bay-Area location takes the best-scoring one out", async () => {
+    const [excluded, remaining] = await insertCompanies([
+      {
+        name: "Sprocket",
+        source: "yc",
+        minute: 1,
+        sector: "ai-ml",
+        location: "Los Angeles, CA",
+      },
+      {
+        name: "Sprocket",
+        source: "south-park-commons",
+        minute: 0,
+        location: "San Francisco, CA",
+      },
+    ]);
+    await statePreferences({ sectors: ["ai-ml"], area: "Bay Area" });
+
+    // The Los Angeles row is both newer and better-scoring (it also matches the stated Sector),
+    // and `dealableByArea` rules its own, non-null location out of `dealable` entirely — before
+    // the one-card-per-company window, the same position docs/adr/0024 and docs/adr/0025 give
+    // their own omissions — so the company is dealt under the Sibling that is left rather than
+    // not dealt at all. See docs/adr/0034.
+    expect(await dealPageIds()).toEqual([remaining!.id]);
+    expect(excluded!.id).not.toEqual(remaining!.id);
+  });
+
+  it("omits a company whose own location is null but whose newest Sibling states a known non-Bay-Area city", async () => {
+    await insertCompanies([
+      {
+        name: "Umlaut",
+        source: "yc",
+        minute: 0,
+        location: "Stockholm, Sweden",
+      },
+      {
+        name: "Umlaut",
+        source: "south-park-commons",
+        minute: 1,
+        location: null,
+      },
+    ]);
+    await statePreferences({ area: "Bay Area" });
+
+    // The newer row's own `location` is null, but `deckColumns`' `filled` reads its location as
+    // the older Sibling's stated Stockholm, and `dealableByArea` reads that same filled value —
+    // not the newer row's own null — so the company is left out entirely rather than kept as
+    // unknown-location. See docs/adr/0034.
+    await expect(dealPage()).resolves.toEqual([]);
+  });
+
+  it("deals a company whose own location is null but whose newest Sibling states a Bay Area city, outranking an unknown-location company", async () => {
+    const [stated, filled] = await insertCompanies([
+      {
+        name: "Sprocket",
+        source: "yc",
+        minute: 0,
+        location: "San Francisco, CA",
+      },
+      {
+        name: "Sprocket",
+        source: "south-park-commons",
+        minute: 1,
+        location: null,
+      },
+    ]);
+    const [unknown] = await insertCompanies([
+      { name: "Unrelated", minute: 2, location: null },
+    ]);
+    await statePreferences({ area: "Bay Area" });
+
+    // The newer Sibling (its own location null) wins the window on age, and is the one card
+    // dealt for the company. `filled` reads its shown location as the older Sibling's stated
+    // San Francisco, and `deckScore`'s area term reads that same filled value, so the pair
+    // outranks a company with no stated location of its own or a Sibling's. See docs/adr/0034.
+    await expect(dealPageIds()).resolves.toEqual([filled!.id, unknown!.id]);
+    expect(stated!.id).not.toEqual(filled!.id);
+  });
 });
 
 describe("paging a ranked Deck", () => {
@@ -442,7 +548,10 @@ describe("paging a ranked Deck", () => {
     { name: "C [4]", minute: 2, sector: "ai-ml" },
     { name: "D [1]", minute: 3, location: "Berkeley, CA" },
     { name: "E [4]", minute: 4, sector: "ai-ml" },
-    { name: "F [0]", minute: 5, location: "Austin, TX" },
+    // Unknown location, not a known non-Bay-Area one: this block states `area: "Bay Area"`
+    // below, and a stated location here would now leave this company out of the Deck entirely
+    // (docs/adr/0034) rather than scoring 0 like the other unmatched rows. See Ticket #428.
+    { name: "F [0]", minute: 5, location: null },
     { name: "G [2]", minute: 6, stage: "series-a" },
     { name: "H [4]", minute: 7, sector: "ai-ml" },
     { name: "I [0]", minute: 8 },
@@ -507,7 +616,7 @@ describe("matching a location to the area in Postgres", () => {
     null,
   ];
 
-  it("agrees with isBayArea on every location", async () => {
+  it("agrees with isBayArea on every location, keeping null and excluding a known miss", async () => {
     await seed(
       LOCATIONS.map((location, index) => ({
         name: `Located ${index}`,
@@ -517,15 +626,26 @@ describe("matching a location to the area in Postgres", () => {
     );
     await statePreferences({ area: "Bay Area" });
 
-    // What the Deck would deal if the SQL read `location` exactly as `isBayArea` does: the Bay
-    // Area rows first, each group newest first.
-    const expected = LOCATIONS.map((location, index) => ({
+    // What the Deck would deal if the SQL read `location` exactly as `isBayArea` and
+    // `dealableByArea` do: a row isBayArea calls true, or whose location is null, survives;
+    // every other row — a location isBayArea calls false, such as Los Angeles or New York — is
+    // left out of `dealPage()` entirely. The survivors are Bay Area rows first, each group
+    // newest first. See docs/adr/0034.
+    const rows = LOCATIONS.map((location, index) => ({
       name: `Located ${index}`,
       inArea: isBayArea(location),
+      unknown: location === null,
       index,
-    }))
+    }));
+    const expected = rows
+      .filter((row) => row.inArea || row.unknown)
       .sort((a, b) => Number(b.inArea) - Number(a.inArea) || b.index - a.index)
       .map((row) => row.name);
+
+    // The property that matters here is "every excluded row is a known miss", asserted
+    // separately from the ordering above so a change to `LOCATIONS` that added an all-isBayArea
+    // or all-unknown list would not make this test vacuous.
+    expect(rows.some((row) => !row.inArea && !row.unknown)).toBe(true);
 
     await expect(dealPage()).resolves.toEqual(expected);
   });
@@ -570,14 +690,10 @@ describe("a saved User Profile that states nothing", () => {
     ]);
   });
 
-  it("still ranks by area once a User actually states one", async () => {
+  it("still ranks by area once a User actually states one, and now also omits the out-of-area company (docs/adr/0034)", async () => {
     await seed(MIXED);
     await statePreferences({ area: "Bay Area" });
 
-    await expect(dealPage()).resolves.toEqual([
-      "In area",
-      "No location",
-      "Out of area",
-    ]);
+    await expect(dealPage()).resolves.toEqual(["In area", "No location"]);
   });
 });
