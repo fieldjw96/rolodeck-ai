@@ -207,9 +207,11 @@ async function explainDealtPage(): Promise<string> {
       limit: DEFAULT_PAGE_SIZE,
     });
 
-    const { rows } = await tx.execute<Record<string, string>>(
+    // `Database` is the shape every query in `db/` is written against, and its `execute` is
+    // not generic over the row, so the one column `EXPLAIN` answers with is narrowed here.
+    const { rows } = (await tx.execute(
       sql`explain (analyse, verbose) ${dealt.getSQL()}`,
-    );
+    )) as { rows: Record<string, string>[] };
 
     return rows.map((row) => String(Object.values(row)[0])).join("\n");
   });
