@@ -125,9 +125,9 @@ export type HiringSummary = {
   readonly bayArea: number;
 };
 
-/** What a Company Profile with no open postings carries — every requested id gets an entry, so
- * callers never need this as a fallback, but it is here for the one that would rather not say
- * so twice. */
+/** What a Company Profile with no open postings carries. Every requested id that the app may
+ * show gets an entry of its own, so a caller rarely needs this as a fallback; what it is for is
+ * the id this refuses to answer about — an Archived one — read as the zero it counts as. */
 export const EMPTY_HIRING_SUMMARY: HiringSummary = {
   open: 0,
   internships: 0,
@@ -150,15 +150,20 @@ const hiringSibling = alias(profiles, "hiring_sibling");
  * Every id in `profileIds` gets an entry, including one open to no roles: `sameCompany` always
  * answers for a Profile (a company of one, if nothing else), so the left join below always
  * matches at least the row itself, and `count` of a column with nothing to count is `0`, not a
- * missing row.
+ * missing row. The one id that gets none is an Archived one, below.
  *
- * An Archived Sibling is left out of that join, so this badge counts what `readOpenRoles` would
- * list and never more: a "Hiring" badge over a tab showing nothing is worse than no badge. The
- * predicate goes in the join condition rather than the `where`, because this join is a left one
- * and a `where` on the joined row is what would turn it back into an inner join. The requested
- * rows themselves need no such clause — `readDeckPage` and `readKeptProfiles` are the callers
- * and neither hands out an Archived row — and leaving it off keeps the "every id gets an entry"
- * promise above literal. See docs/adr/0031.
+ * Archived on both rows, as `readOpenRoles` and `readHasJobBoard` have it, and for the same two
+ * reasons. `rowNotArchived` leaves an Archived Sibling out of the join, so this badge counts
+ * what `readOpenRoles` would list and never more: a "Hiring" badge over a tab showing nothing is
+ * worse than no badge. That predicate goes in the join condition rather than the `where`,
+ * because this join is a left one and a `where` on the joined row is what would turn it back
+ * into an inner join. `notArchived` then drops an Archived *requested* row, which belongs in the
+ * `where` because that row is this query's own `from`. Neither caller hands one in —
+ * `readDeckPage` and `readKeptProfiles` both apply the marker before they get here — so the
+ * clause buys nothing today and states the rule anyway, the way the two functions above state it
+ * for a caller arriving another way: an Archived id reads as `EMPTY_HIRING_SUMMARY` rather than
+ * as its live Siblings' count, which is the one answer a hidden company must not give. See
+ * docs/adr/0031.
  */
 export async function readHiringSummary(
   db: Database,
@@ -189,7 +194,7 @@ export async function readHiringSummary(
       and(sameCompany(hiringSibling), rowNotArchived(hiringSibling)),
     )
     .leftJoin(jobPostings, eq(jobPostings.profileId, hiringSibling.id))
-    .where(inArray(profiles.id, [...profileIds]))
+    .where(and(inArray(profiles.id, [...profileIds]), notArchived))
     .groupBy(profiles.id);
 
   return new Map(

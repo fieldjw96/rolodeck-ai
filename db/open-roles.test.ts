@@ -355,4 +355,24 @@ describe("readHiringSummary", () => {
       new Map([[yc!, { open: 0, internships: 0, bayArea: 0 }]]),
     );
   });
+
+  /** The other half of the same rule: an Archived row handed in as a *requested* id. Neither
+   * caller does that — both apply the marker first — but answering with the live Sibling's count
+   * would be a hidden company's badge, so this refuses the id instead and `EMPTY_HIRING_SUMMARY`
+   * is what `withHiring` (`db/deck.ts`) reads the missing entry as. See docs/adr/0031. */
+  it("gives an Archived Company Profile no entry, not its live Sibling's count", async () => {
+    const [yc, showHn] = await seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: [
+        "ycombinator",
+        { source: "show-hn", archived: "retired-source" },
+      ],
+    });
+    await addPostings(posting(yc!, "Backend Engineer"));
+
+    const summary = await readHiringSummary(scratch.db, [yc!, showHn!]);
+
+    expect(summary.get(yc!)).toEqual({ open: 1, internships: 0, bayArea: 1 });
+    expect(summary.has(showHn!)).toBe(false);
+  });
 });
