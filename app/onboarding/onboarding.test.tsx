@@ -170,9 +170,9 @@ describe("Onboarding", () => {
  */
 describe("Onboarding, on Area", () => {
   const BAY_AREA_DESCRIPTION =
-    "Bay Area companies rank higher in your Deck. The Diary shows Bay Area Events.";
+    "Known non-Bay-Area companies are left out of your Deck; companies with no location still appear, after Bay Area ones. The Diary shows Bay Area Events.";
   const NOT_SET_DESCRIPTION =
-    "Your Deck is not ordered by place. The Diary still shows Bay Area Events.";
+    "Your Deck is not filtered or ordered by place. The Diary still shows Bay Area Events.";
 
   function stubPut() {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>

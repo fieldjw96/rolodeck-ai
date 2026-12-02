@@ -44,7 +44,12 @@ import {
 } from "../lib/location/bay-area";
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
 import type { Database } from "./connection";
-import { companyPartition, deckScore, locationCity } from "./deck";
+import {
+  companyPartition,
+  dealableByArea,
+  deckScore,
+  locationCity,
+} from "./deck";
 import {
   attendanceCount,
   diaryToday,
@@ -135,9 +140,10 @@ export type CoverageDeckRow = {
  * Every company in `persona`'s Deck, in Deck order, each carrying its measures.
  *
  * The Deck is `readDeckPage`'s, minus the paging and minus the swipe clause: every Company
- * Profile not in an excluded Sector and not from a Retired Source, ranked by `deckScore` — the
- * Deck's own exported scoring function, not a copy of it — and one row per `company_id`, the
- * Sibling the same
+ * Profile not in an excluded Sector, not from a Retired Source, and not ruled out by the
+ * persona's area (`dealableByArea`, docs/adr/0034), ranked by `deckScore` — the Deck's own
+ * exported scoring function, not a copy of it — and one row per `company_id`, the Sibling the
+ * same
  * `(score, created_at, id)` window picks. The outer order is the same three columns again, so
  * `top50` below is the first 50 cards the app would deal.
  */
@@ -147,7 +153,7 @@ export async function readPersonaDeck(
   { now, today }: CoverageClock,
 ): Promise<CoverageDeckRow[]> {
   const userProfile = personaUserProfile(persona.userProfile);
-  const score = deckScore(userProfile);
+  const score = deckScore(db, userProfile);
 
   /**
    * Every Company Profile the persona could be dealt, each carrying its score, its own
@@ -182,6 +188,10 @@ export async function readPersonaDeck(
         // Retired Source and a live one both found is counted under the live Source's row
         // rather than dropping out of the report. See docs/adr/0025.
         fromLiveSource,
+        // Same point, same reason, for the same predicate `readDeckPage` applies: a persona
+        // whose area rules a company out must count it as absent, not as present under a
+        // Sibling it outranks. See docs/adr/0034.
+        dealableByArea(db, userProfile),
       ),
     )
     .as("dealable");

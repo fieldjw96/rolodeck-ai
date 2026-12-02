@@ -59,8 +59,9 @@ const LOAD_ERROR_DETAIL = "Check your connection, then reload the page.";
  * The Area radios, in the order they are shown. Each carries the description the radio points
  * at with `aria-describedby`, so what the choice actually changes is read out with it rather
  * than left for the User to find out by swiping: the Deck and the Diary do different things
- * with `area`, and "Not set" is not the Diary showing nothing. See `readDeckPage` in
- * `db/deck.ts`, `readDiary` in `db/events.ts`, and docs/adr/0011.
+ * with `area`, and "Not set" is not the Diary showing nothing. Bay Area also leaves known
+ * non-Bay-Area companies out of the Deck, not merely last in it. See `readDeckPage` in
+ * `db/deck.ts`, `readDiary` in `db/events.ts`, docs/adr/0011 and docs/adr/0034.
  *
  * `value` is what `toBody` sends, so "Not set" is null here and nothing has to translate it.
  */
@@ -75,14 +76,14 @@ const AREA_CHOICES: {
     value: BAY_AREA,
     label: BAY_AREA,
     description:
-      "Bay Area companies rank higher in your Deck. The Diary shows Bay Area Events.",
+      "Known non-Bay-Area companies are left out of your Deck; companies with no location still appear, after Bay Area ones. The Diary shows Bay Area Events.",
   },
   {
     id: "area-not-set",
     value: null,
     label: "Not set",
     description:
-      "Your Deck is not ordered by place. The Diary still shows Bay Area Events.",
+      "Your Deck is not filtered or ordered by place. The Diary still shows Bay Area Events.",
   },
 ];
 
