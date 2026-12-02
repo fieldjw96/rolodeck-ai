@@ -11,10 +11,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ADVANCE_ERROR_MESSAGE,
   Deck,
+  DECK_FETCH_TIMEOUT_MS,
   EMPTY_DECK_MESSAGE,
   LOAD_ERROR_MESSAGE,
   LOADING_DECK_MESSAGE,
   PREFETCH_AT_REMAINING,
+  RATE_LIMITED_DETAIL,
   SWIPE_COMMIT_FRACTION,
   undoErrorMessage,
   undoLabel,
@@ -174,6 +176,10 @@ function nextPaint(container: Element): Promise<void> {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // Every test that reaches for the clock holds it still: `fetchPage`'s own timeout and its
+  // `Retry-After` wait are both `setTimeout`, so a fake clock left running would leak into
+  // the next test's render. No-op for the tests that never touched it.
+  vi.useRealTimers();
 });
 
 describe("the Deck", () => {
@@ -1479,6 +1485,204 @@ describe("the card's tabs in the Deck", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       `/api/profiles/${acme.id}/keep`,
       expect.objectContaining({ method: "POST" }),
+    );
+  });
+});
+
+/**
+ * Ticket #433. On 2 Dec 2026 a Bay Area reader sat on `LOADING_DECK_MESSAGE` for about 50
+ * seconds, twice, because `fetchPage` was a bare `fetch` with nothing to end it. These are the
+ * two ways that request can fail to arrive — it never settles, or the API refuses it — and in
+ * both the Deck now says so.
+ */
+describe("a page of the Deck that never arrives", () => {
+  /**
+   * A `fetch` that never answers but does honour its `AbortSignal`, as the browser's does: the
+   * request the Deck gives up on rejects the way an aborted fetch rejects. A stub that ignored
+   * the signal would hang past the timeout and prove nothing about it.
+   */
+  function stubNeverAnswers(): ReturnType<typeof vi.fn> {
+    const fetchMock = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(
+              new DOMException("The operation was aborted.", "AbortError"),
+            );
+          });
+        }),
+    );
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    return fetchMock;
+  }
+
+  /** A 429 as `tooManyRequests` sends it: refused, with `Retry-After` in whole seconds. */
+  function rateLimited(retryAfterSeconds: string | null): Response {
+    return {
+      ok: false,
+      status: 429,
+      headers: {
+        get: (name: string) =>
+          name.toLowerCase() === "retry-after" ? retryAfterSeconds : null,
+      },
+    } as unknown as Response;
+  }
+
+  /** Lets every promise already resolved settle, with the clock held still. */
+  const settle = () => act(async () => {});
+
+  it("abandons a first page that never settles and shows the load error", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stubNeverAnswers();
+
+    render(<Deck />);
+
+    expect(screen.getByText(LOADING_DECK_MESSAGE)).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DECK_FETCH_TIMEOUT_MS);
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(LOAD_ERROR_MESSAGE);
+    expect(screen.queryByText(LOADING_DECK_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it("abandons a next page that never settles and shows the advance error", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // The first page arrives and is one card deep with a next page behind it, so deciding it
+    // leaves the Deck on "dealing" — waiting for a fetch that never answers.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+
+        if (url === "/api/profiles") {
+          return Promise.resolve(
+            jsonResponse({ profiles: [acme], next_cursor: "cursor-1" }),
+          );
+        }
+
+        if ((init?.method ?? "GET") !== "GET") {
+          return Promise.resolve(jsonResponse({}));
+        }
+
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(
+              new DOMException("The operation was aborted.", "AbortError"),
+            );
+          });
+        });
+      }),
+    );
+
+    render(<Deck />);
+    await settle();
+
+    expect(screen.getByRole("heading", { name: "Acme" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    await settle();
+
+    expect(screen.getByText(LOADING_DECK_MESSAGE)).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DECK_FETCH_TIMEOUT_MS);
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(ADVANCE_ERROR_MESSAGE);
+    expect(screen.queryByText(LOADING_DECK_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it("retries a rate-limited first page once, after the delay the response asks for", async () => {
+    vi.useFakeTimers();
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(rateLimited("1"))
+      .mockResolvedValue(jsonResponse({ profiles: [acme], next_cursor: null }));
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Deck />);
+    await settle();
+
+    // Still waiting, not failed: the one retry is worth more to the reader than an error.
+    expect(screen.getByText(LOADING_DECK_MESSAGE)).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+
+    expect(screen.getByRole("heading", { name: "Acme" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells the reader to wait when the retry is refused too, rather than to check their connection", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const fetchMock = vi.fn().mockResolvedValue(rateLimited("1"));
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Deck />);
+    await settle();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+
+    const alert = screen.getByRole("alert");
+
+    expect(alert).toHaveTextContent(LOAD_ERROR_MESSAGE);
+    expect(alert).toHaveTextContent(RATE_LIMITED_DETAIL);
+    expect(screen.queryByText(LOADING_DECK_MESSAGE)).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not wait on a Retry-After longer than the Deck will hold the loading state for", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    // The limiter's window is a minute, so it can ask for far longer than anyone will watch a
+    // loading message: that is the hang this Ticket is about, so the Deck does not sit through
+    // it. One request, no retry.
+    const fetchMock = vi.fn().mockResolvedValue(rateLimited("45"));
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Deck />);
+    await settle();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(RATE_LIMITED_DETAIL);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("deals the first page as it always did when it arrives, with no retry", async () => {
+    vi.useFakeTimers();
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        jsonResponse({ profiles: [acme, globex], next_cursor: null }),
+      );
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Deck />);
+    await settle();
+
+    expect(screen.getByRole("heading", { name: "Acme" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/profiles",
+      expect.objectContaining({ signal: expect.anything() }),
     );
   });
 });
