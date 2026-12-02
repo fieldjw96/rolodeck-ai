@@ -36,7 +36,11 @@ export const seededName = (index: number) => `Startup ${index}`;
  */
 export async function seedProfiles(
   db: Database,
-  { count }: { count: number },
+  {
+    count,
+    sector = "hardware-robotics",
+    stage = "seed",
+  }: { count: number; sector?: string; stage?: string },
 ): Promise<string[]> {
   const written = await db
     .insert(profiles)
@@ -45,8 +49,8 @@ export async function seedProfiles(
         source: "seed",
         name: seededName(index),
         description: "Seeded for the Deck.",
-        sector: "hardware-robotics",
-        stage: "seed",
+        sector,
+        stage,
         website: null,
         provenance: SEEDED_PROVENANCE,
         createdAt: new Date(FIRST_CREATED_AT + index * A_MINUTE),
@@ -68,6 +72,8 @@ export async function seedProfiles(
  */
 export type SiblingSpec = {
   readonly source: string;
+  readonly sector?: string;
+  readonly stage?: string;
   readonly website?: string | null;
   readonly location?: string | null;
   readonly founders?: Founder[] | null;
@@ -117,8 +123,8 @@ export async function seedSiblings(
         source: spec.source,
         name,
         description: `Found by ${spec.source}.`,
-        sector: "hardware-robotics",
-        stage: "seed",
+        sector: spec.sector ?? "hardware-robotics",
+        stage: spec.stage ?? "seed",
         website: spec.website ?? null,
         location: spec.location ?? null,
         founders: spec.founders ?? null,
