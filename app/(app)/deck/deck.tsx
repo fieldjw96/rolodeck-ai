@@ -183,13 +183,123 @@ const LOAD_ERROR_DETAIL = "Check your connection, then reload the page.";
 const ADVANCE_ERROR_DETAIL =
   "Check your connection, then reload the page to carry on from the next Profile.";
 
+/**
+ * The same two states when the server answered 429 rather than not answering at all. A rate
+ * limit is a wait, not a broken connection, and "check your connection" is the wrong
+ * instruction for it: the reader's network is fine and reloading immediately will be refused
+ * again. The API's limit is 60 requests a minute per User (see `lib/api/rate-limit.ts` and
+ * docs/adr/0006), so a minute is the honest thing to tell them to wait.
+ *
+ * Exported, unlike the four details above, because here the second line is the whole state: the
+ * title it sits under is the same one a dead network shows, and what a test has to be able to
+ * pin is that a rate limit does not tell the reader to check a connection that is fine.
+ */
+export const RATE_LIMITED_DETAIL =
+  "The Deck has been asked for Profiles too many times. Wait a minute, then reload the page.";
+export const RATE_LIMITED_ADVANCE_DETAIL =
+  "The Deck has been asked for Profiles too many times. Wait a minute, then reload the page to carry on from the next Profile.";
+
+/**
+ * How long the Deck waits for one `GET /api/profiles` before treating the request as failed,
+ * the way `ROLES_FETCH_TIMEOUT_MS` does for the Roles tab. Longer than that five seconds,
+ * because this is not a single-Profile read: the first page ranks the whole Catalogue, reads
+ * nine correlated subqueries a card and counts the page's open roles. Far shorter than the
+ * ~50 seconds a Bay Area reader spent on `LOADING_DECK_MESSAGE` on 2 Dec 2026 with nothing
+ * but a loading message to go on, which is the point — a page this slow is a fault, and the
+ * reader is owed the error state rather than an animation. Looser than
+ * `FIRST_PAGE_BUDGET_MS` in `db/deck-scale.test.ts` on purpose: that bounds the query, this
+ * also covers a slow phone on a slow network, and a UI timeout tight enough to flake would
+ * be worse than none. See #433.
+ */
+export const DECK_FETCH_TIMEOUT_MS = 10_000;
+
+/**
+ * The longest `Retry-After` the Deck will sit through before giving up and saying so. The
+ * limiter's window is a minute, so it can legitimately ask for a wait far longer than anyone
+ * will watch a loading message for; past this the reader is told to wait and retry instead,
+ * because a Deck that silently waits 45 seconds is the hang this Ticket is about.
+ */
+const MAX_RETRY_AFTER_MS = 5_000;
+
+/** A 429 the Deck did not get past: the reader has to wait, not reconnect. */
+class RateLimitedError extends Error {
+  constructor(url: string) {
+    super(`GET ${url} was rate-limited`);
+    this.name = "RateLimitedError";
+  }
+}
+
+/**
+ * How long the response says to wait, in milliseconds, or null if it does not say or asks for
+ * longer than the Deck will wait. `tooManyRequests` sets `Retry-After` as whole seconds, which
+ * is one of the two forms RFC 9110 allows; an HTTP date is the other, and is deliberately not
+ * parsed here — this repo never sends one, and guessing at a date's clock skew to decide how
+ * long to hold a loading message is worse than showing the error.
+ */
+function retryAfterMs(response: Response): number | null {
+  const header = response.headers.get("Retry-After");
+
+  if (header === null || !/^\d+$/.test(header.trim())) {
+    return null;
+  }
+
+  const ms = Number(header.trim()) * 1_000;
+
+  return ms > MAX_RETRY_AFTER_MS ? null : ms;
+}
+
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * One `GET`, abandoned at `DECK_FETCH_TIMEOUT_MS`. Its own `AbortController` per attempt, so
+ * a 429 retried after `Retry-After` gets the whole budget again rather than whatever the first
+ * attempt left of it, and so a `fetch` that never settles rejects instead of leaving the Deck
+ * on `LOADING_DECK_MESSAGE` forever.
+ */
+async function fetchWithTimeout(url: string): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
+    controller.abort();
+  }, DECK_FETCH_TIMEOUT_MS);
+
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * One page of the Deck. A 429 is retried once, after the delay the response itself asks for:
+ * the limit is per User per server instance and a Deck prefetching pages can reach it without
+ * anybody doing anything wrong, so one quiet retry is worth more than an error state the
+ * reader has to act on. Anything the retry does not fix — a second 429, or a wait longer than
+ * `MAX_RETRY_AFTER_MS` — throws `RateLimitedError`, which the caller turns into the
+ * wait-and-retry copy rather than "check your connection".
+ */
 async function fetchPage(cursor: string | null): Promise<ProfilesPage> {
   const url =
     cursor === null
       ? "/api/profiles"
       : `/api/profiles?cursor=${encodeURIComponent(cursor)}`;
 
-  const response = await fetch(url);
+  let response = await fetchWithTimeout(url);
+
+  if (response.status === 429) {
+    const delay = retryAfterMs(response);
+
+    if (delay === null) {
+      throw new RateLimitedError(url);
+    }
+
+    await wait(delay);
+    response = await fetchWithTimeout(url);
+
+    if (response.status === 429) {
+      throw new RateLimitedError(url);
+    }
+  }
 
   if (!response.ok) {
     throw new Error(`GET ${url} failed with ${response.status}`);
@@ -391,7 +501,10 @@ export function Deck() {
         commit({
           status: "error",
           message: LOAD_ERROR_MESSAGE,
-          detail: LOAD_ERROR_DETAIL,
+          detail:
+            error instanceof RateLimitedError
+              ? RATE_LIMITED_DETAIL
+              : LOAD_ERROR_DETAIL,
         });
       });
   }, [commit]);
@@ -438,7 +551,10 @@ export function Deck() {
           commit({
             status: "error",
             message: ADVANCE_ERROR_MESSAGE,
-            detail: ADVANCE_ERROR_DETAIL,
+            detail:
+              error instanceof RateLimitedError
+                ? RATE_LIMITED_ADVANCE_DETAIL
+                : ADVANCE_ERROR_DETAIL,
           });
         }
       });

@@ -546,6 +546,68 @@ export async function readDeckPage(
   // nothing, and both deal the Deck newest-first. See docs/adr/0011.
   const userProfile =
     (await readSavedUserProfile(db, userId)) ?? EMPTY_USER_PROFILE;
+
+  const dealt = dealtQuery(db, { userId, userProfile, limit, cursor }).as(
+    "dealt",
+  );
+
+  // The page's own rows, joined back to `profiles` so `deckColumns` fills them and only them.
+  // Ordered again, because a join does not keep the subquery's order.
+  const rows = await db
+    .select({ profile: deckColumns(db), score: dealt.score })
+    .from(dealt)
+    .innerJoin(profiles, eq(profiles.id, dealt.id))
+    .orderBy(desc(dealt.score), desc(profiles.createdAt), desc(profiles.id));
+
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+
+  // One query for the whole page's `hiring`, after it is cut to `limit`: the extra row kept
+  // only to answer "is there a next page?" never needs its own count.
+  const withHiringCounts = await withHiring(
+    db,
+    page.map((row) => row.profile),
+  );
+
+  return {
+    profiles: withHiringCounts,
+    nextCursor:
+      rows.length > limit && last !== undefined
+        ? encodeCursor({
+            score: last.score,
+            createdAt: last.profile.createdAt,
+            id: last.profile.id,
+          })
+        : null,
+  };
+}
+
+/**
+ * The statement that decides which Company Profiles a page is cut from, and in what order:
+ * `readDeckPage`'s own `dealable` window wrapped in the `limit + 1` the cursor pages over. The
+ * `deckColumns` fill is deliberately not in it — that runs once the page is cut, for the page's
+ * rows alone.
+ *
+ * Its own function, and exported, so `db/deck-scale.test.ts` can `EXPLAIN` the statement the
+ * Deck actually runs rather than a hand-copied lookalike of it. This is where the cost of
+ * dealing lives: every clause below runs over every undecided row in the Catalogue, so a
+ * correlated subquery here that no index can serve is the difference between ~190ms and ~9s.
+ * See #433.
+ */
+export function dealtQuery(
+  db: Database,
+  {
+    userId,
+    userProfile,
+    limit,
+    cursor,
+  }: {
+    userId: string;
+    userProfile: UserProfile;
+    limit: number;
+    cursor?: DeckCursor;
+  },
+) {
   const score = deckScore(db, userProfile);
 
   /**
@@ -559,9 +621,9 @@ export async function readDeckPage(
    */
   const dealable = db
     .select({
-      // Only what ranking and paging need. The card itself, with its Sibling fill, is read
-      // below for the page alone: `deckColumns` runs nine correlated subqueries a row, and
-      // selected here they ran for every undecided Profile in the Catalogue before the page
+      // Only what ranking and paging need. The card itself, with its Sibling fill, is read by
+      // `readDeckPage` for the page alone: `deckColumns` runs nine correlated subqueries a row,
+      // and selected here they ran for every undecided Profile in the Catalogue before the page
       // was cut, so dealing grew with the square of the Catalogue. `company_id` is not selected
       // either: the window partitions by it directly, and no caller needs it.
       id: profiles.id,
@@ -596,7 +658,7 @@ export async function readDeckPage(
 
   // One more row than asked for: whether it comes back is the whole of the "is there a next
   // page?" question, and it costs one row rather than a second count query.
-  const dealt = db
+  return db
     .select({ id: dealable.id, score: dealable.score })
     .from(dealable)
     .where(
@@ -608,38 +670,7 @@ export async function readDeckPage(
       ),
     )
     .orderBy(desc(dealable.score), desc(dealable.createdAt), desc(dealable.id))
-    .limit(limit + 1)
-    .as("dealt");
-
-  // The page's own rows, joined back to `profiles` so `deckColumns` fills them and only them.
-  // Ordered again, because a join does not keep the subquery's order.
-  const rows = await db
-    .select({ profile: deckColumns(db), score: dealt.score })
-    .from(dealt)
-    .innerJoin(profiles, eq(profiles.id, dealt.id))
-    .orderBy(desc(dealt.score), desc(profiles.createdAt), desc(profiles.id));
-
-  const page = rows.slice(0, limit);
-  const last = page.at(-1);
-
-  // One query for the whole page's `hiring`, after it is cut to `limit`: the extra row kept
-  // only to answer "is there a next page?" never needs its own count.
-  const withHiringCounts = await withHiring(
-    db,
-    page.map((row) => row.profile),
-  );
-
-  return {
-    profiles: withHiringCounts,
-    nextCursor:
-      rows.length > limit && last !== undefined
-        ? encodeCursor({
-            score: last.score,
-            createdAt: last.profile.createdAt,
-            id: last.profile.id,
-          })
-        : null,
-  };
+    .limit(limit + 1);
 }
 
 /**

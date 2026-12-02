@@ -341,6 +341,29 @@ export const profiles = pgTable(
      */
     index("profiles_company_id_idx").on(table.companyId),
     /**
+     * The same collapse, keyed the way the Deck's own correlated subqueries key it. The
+     * expression here **must stay identical to `companyKeyOf` in `db/deck.ts`**; a drift leaves
+     * Postgres unable to match the index to the query and the seq scans come straight back.
+     *
+     * `profiles_company_id_idx` above indexes `company_id` alone, which serves a plain join or
+     * group but not this: `sameCompany` compares
+     * `coalesce('company:' || company_id::text, 'profile:' || id::text)`, and an index on the
+     * bare column cannot answer an expression. Since docs/adr/0034 that expression sits inside
+     * `dealableByArea` and `deckScore`'s area term, both of which run per undecided row, so
+     * without this index each one seq-scanned the whole Catalogue: a 7,300-row Catalogue took
+     * ~9.4s to deal its first Bay Area page where ~190ms was the cost before. See #433 and
+     * `db/deck-scale.test.ts`, which holds both the time and the plan shape.
+     *
+     * The trailing `(created_at desc, id desc)` is `newestSiblingStating`'s own `order by`, so
+     * the Sibling subqueries read the winning row straight off the index rather than sorting
+     * each company's rows to find it.
+     */
+    index("profiles_company_key_idx").on(
+      sql`(coalesce('company:' || company_id::text, 'profile:' || id::text))`,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    /**
      * Every read path in the app now carries `notArchived`, which is `archived_at is null`, so
      * the column is indexed: the Deck, the Watchlist, News, the Diary and the coverage report
      * each apply it over the whole Catalogue. A plain btree rather than a partial index on
