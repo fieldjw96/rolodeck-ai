@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -23,6 +24,7 @@ import {
   NO_JOB_BOARD_MESSAGE,
   NO_OPEN_ROLES_MESSAGE,
   ProfileCard,
+  ROLES_FETCH_TIMEOUT_MS,
   ROLES_TAB_ERROR_MESSAGE,
   type EventsTabEvent,
   type NewsTabArticle,
@@ -828,7 +830,7 @@ describe("the Roles tab", () => {
     );
   });
 
-  it("fetches from GET /api/profiles/:id/roles exactly once, reselecting the tab", async () => {
+  it("fetches from GET /api/profiles/:id/roles exactly once, reselecting the tab once it is ready", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse({ roles: [], has_board: false }),
     );
@@ -842,7 +844,63 @@ describe("the Roles tab", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Roles (0)" }));
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(`/api/profiles/${SAMPLE_ID}/roles`);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/profiles/${SAMPLE_ID}/roles`,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+
+  it("recovers after leaving Roles mid-fetch and reselecting it, rather than sticking on Loading", async () => {
+    const fetchMock = vi
+      .fn()
+      // The first request never settles, standing in for one left in flight when the tab is
+      // reselected elsewhere; the second is what the reselect above should start.
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockImplementationOnce(async () =>
+        jsonResponse({ roles: [], has_board: false }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderFull();
+    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+    expect(screen.getByText(LOADING_ROLES_TAB_MESSAGE)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Company" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+
+    expect(await screen.findByText(NO_JOB_BOARD_MESSAGE)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows an error when a fetch that never settles is aborted at the timeout", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.useFakeTimers();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              reject(new DOMException("The operation was aborted.", "AbortError"));
+            });
+          }),
+      ),
+    );
+
+    renderFull();
+    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+    expect(screen.getByText(LOADING_ROLES_TAB_MESSAGE)).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ROLES_FETCH_TIMEOUT_MS);
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      ROLES_TAB_ERROR_MESSAGE,
+    );
+
+    vi.useRealTimers();
   });
 });
 
