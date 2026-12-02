@@ -9,6 +9,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import {
@@ -20,6 +21,7 @@ import {
   isLumaSource,
   reduceLumaOrganizerName,
 } from "../lib/ingest/luma-calendar";
+import { notArchived, rowNotArchived } from "./archived";
 import {
   nameKeyOfText,
   normaliseWebsiteHost,
@@ -33,7 +35,7 @@ import {
 } from "../lib/location/bay-area";
 import { issueField } from "../lib/zod/issues";
 import type { Database } from "./connection";
-import { isNewestDecisionForCompany } from "./deck";
+import { isNewestDecisionForCompany, sameCompany } from "./deck";
 import { eventInputSchema, type EventInput } from "./event-input";
 import { sourceSchema } from "./ingest";
 import type { IngestRejection } from "./profile-input";
@@ -336,6 +338,20 @@ export const DIARY_PAST_LIMIT = 30;
  * page, so there is one answer to "what shape is a start time" and every reader gets it — the
  * same shape `eventInputSchema.startTime` accepts on the way in.
  */
+/**
+ * The Company Profile an Attendance is *against*, read under its own alias so that the swiped
+ * row stays `profiles` and `isNewestDecisionForCompany` — written against that table — keeps
+ * meaning what it means. See `keptAttendees` in `readDiary`.
+ *
+ * `ATTENDEE` is the alias as a `from` clause writes it. Drizzle renders an alias's columns
+ * correctly inside a raw `sql` template but renders the alias on its own as just the name, with
+ * no table before it, so the clause is spelled out here from the one constant rather than twice
+ * by hand.
+ */
+const ATTENDEE_ALIAS = "kept_attendee";
+const attendee = alias(profiles, ATTENDEE_ALIAS);
+const ATTENDEE = sql.raw(`"${ATTENDEE_ALIAS}"`);
+
 const hoursAndMinutes = (time: string | null): string | null =>
   time === null ? null : time.slice(0, 5);
 
@@ -462,9 +478,23 @@ export async function readDiary(
    * the reader's newest decision about the company, siblings included. That second half is
    * `isNewestDecisionForCompany` from `db/deck.ts`, reused rather than re-written, so a Pass
    * recorded after this Event's attendee was Kept supersedes it here exactly as it does there.
+   *
+   * It reads `profiles` twice, which docs/adr/0031 is what forced: the *attending* row must not
+   * be Archived, and the *swiped* row may well be. A reader who Kept a company under the Sibling
+   * that has since been archived has still Kept the company, so the Event its live Sibling
+   * attends is still important to them and is still named by that live Sibling — the same rule
+   * the Watchlist applies through `keptSiblingRank`. So the swipe hangs off `profiles`, where
+   * `isNewestDecisionForCompany` expects it, the Attendance hangs off `attendee`, and
+   * `sameCompany` is what ties the two together.
+   *
+   * What that decides, between them: an Attendance whose attending Company Profiles are all
+   * Archived marks no Event important and names no company, and an Archived Sibling never
+   * appears in `keptCompanies` beside its live one. Nothing is deleted — the
+   * `event_attendances` rows stay — and an Event is still shown whether anybody Kept an
+   * attendee or not.
    */
   const keptAttendees = (selection: SQL) =>
-    sql`select ${selection} from ${eventAttendances} inner join ${profiles} on ${profiles.id} = ${eventAttendances.profileId} inner join ${swipes} on ${swipes.profileId} = ${profiles.id} where ${eventAttendances.eventId} = ${events.id} and ${swipes.userId} = ${userId} and ${swipes.decision} = 'keep' and ${isNewestDecisionForCompany(db, userId)}`;
+    sql`select ${selection} from ${eventAttendances} inner join ${profiles} ${ATTENDEE} on ${attendee.id} = ${eventAttendances.profileId} inner join ${profiles} on ${sameCompany(attendee)} inner join ${swipes} on ${swipes.profileId} = ${profiles.id} where ${eventAttendances.eventId} = ${events.id} and ${swipes.userId} = ${userId} and ${swipes.decision} = 'keep' and ${rowNotArchived(attendee)} and ${isNewestDecisionForCompany(db, userId)}`;
 
   const userProfile = await readUserProfile(db, userId);
   const areaCities = citiesInArea(userProfile.area ?? DIARY_DEFAULT_AREA);
@@ -502,7 +532,7 @@ export async function readDiary(
     // which reads `company_id`.
     keptCompanies: sql<
       string[]
-    >`array(${keptAttendees(sql`distinct ${profiles.name}`)} order by 1)`,
+    >`array(${keptAttendees(sql`distinct ${attendee.name}`)} order by 1)`,
   };
 
   const upcoming = db
@@ -599,6 +629,10 @@ export type ProfileEvent = {
  * docs/adr/0033. The Listings grouped here are the ones this company has an Attendance at, which
  * is the whole of what this tab is about — a Listing of the same Event that names nobody is not
  * one of this company's Events.
+ *
+ * Answers with nothing for an Archived Company Profile, which is what hiding one from the app
+ * means. Belt and braces rather than a case that arises: the Watchlist is the only caller, and
+ * `readKeptProfiles` no longer hands out an Archived row to ask about. See docs/adr/0031.
  */
 export async function readEventsForProfile(
   db: Database,
@@ -619,9 +653,11 @@ export async function readEventsForProfile(
     })
     .from(events)
     .innerJoin(eventAttendances, eq(eventAttendances.eventId, events.id))
+    .innerJoin(profiles, eq(profiles.id, eventAttendances.profileId))
     .where(
       and(
         eq(eventAttendances.profileId, profileId),
+        notArchived,
         sql`coalesce(${events.endDate}, ${events.startDate}) >= ${today}::date`,
       ),
     )
@@ -651,9 +687,16 @@ export async function readEventsForProfile(
  * described one way.
  *
  * Reads `profiles` and nothing else, so it runs as `rolodeck_ingest` (docs/adr/0013). Retired
- * Sources are deliberately included: a Retired Source's Company Profiles stay in the Catalogue
- * per docs/adr/0025, a reader who Kept one still has it on their Watchlist, and an Event that
- * company is hosting is still worth showing them.
+ * Sources were deliberately included while a Retired Source's row still showed on a Watchlist:
+ * the reader Kept that company, and an Event it was hosting was worth showing them.
+ *
+ * `notArchived` ends that, and ends it for Retired Sources too, since migration
+ * `0023_archive_companies` archived every one of their rows. An Archived Company Profile is
+ * hidden from the Diary, so an Attendance written against one would name a company no reader
+ * can see — work spent to say nothing. The Attendances already written stay: nothing here
+ * deletes, and `persistEvents` replaces an Event's Attendance rather than pruning the table.
+ * A company with a live Sibling is still matched, under that Sibling. See docs/adr/0031, which
+ * amends docs/adr/0025 on this point.
  */
 export async function readHostMatchProfiles(
   db: Database,
@@ -664,7 +707,8 @@ export async function readHostMatchProfiles(
       nameKey: profiles.nameKey,
       website: profiles.website,
     })
-    .from(profiles);
+    .from(profiles)
+    .where(notArchived);
 
   return rows.map((row) => ({
     name: row.name,

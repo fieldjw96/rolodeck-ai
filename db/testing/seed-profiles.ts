@@ -1,3 +1,4 @@
+import type { ArchivedReason } from "../archived";
 import { assignCompanyIds } from "../company-identity";
 import type { Database } from "../connection";
 import type { CompanyLinks, Founder } from "../profile-input";
@@ -71,6 +72,12 @@ export type SiblingSpec = {
   readonly location?: string | null;
   readonly founders?: Founder[] | null;
   readonly links?: CompanyLinks | null;
+  /**
+   * Archived, and why. Absent — the default — is a Company Profile the app still shows, which
+   * is what every row in the Catalogue was before docs/adr/0031. A test states this where it is
+   * about what archiving hides, and leaves it out everywhere else.
+   */
+  readonly archived?: ArchivedReason;
 };
 
 /**
@@ -124,6 +131,11 @@ export async function seedSiblings(
           links: spec.links != null ? ("scraped" as const) : null,
         },
         createdAt: new Date(FIRST_CREATED_AT + (minute + index) * A_MINUTE),
+        archivedAt:
+          spec.archived === undefined
+            ? null
+            : new Date(FIRST_CREATED_AT + (minute + index) * A_MINUTE),
+        archivedReason: spec.archived ?? null,
       })),
     )
     .returning({ id: profiles.id });

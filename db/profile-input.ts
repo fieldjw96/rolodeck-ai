@@ -188,6 +188,19 @@ export type IngestRejection = {
   readonly field: string;
   readonly reason: string;
   readonly raw: unknown;
+  /**
+   * The company's name as the Source stated it, set only where the rejection *is* the Source
+   * stating that this company has exited — acquired, public, inactive. Absent on every other
+   * rejection, and absent on an exit the page states for a company it does not name, which
+   * nothing could look up.
+   *
+   * A name rather than a flag because this is what the company is found by: a Company Profile
+   * already stored under `(source, name_key)` is archived, Siblings included, instead of the
+   * exit being only counted. A brand-new exited company is still only a rejection and is never
+   * inserted. See docs/adr/0031, `archiveExitedCompanies` in `db/archived.ts`, and Ticket #389,
+   * which decided the rejection and left the already-stored rows alone.
+   */
+  readonly exited?: string;
 };
 
 export type ProfileInputResult =

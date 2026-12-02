@@ -120,12 +120,28 @@ type AngelPadEntryResult =
     }
   | { readonly success: false; readonly rejection: IngestRejection };
 
-function rejected(
+/**
+ * A rejection stating that the Source itself says this company has exited, carrying the name the
+ * Source gave it. The one kind of rejection ingest acts on rather than only counts, and the only
+ * one this module decides for itself — every other rejection here comes back from
+ * `parseProfileInput`. The company is archived if a Company Profile for it already exists, and
+ * never inserted. See docs/adr/0031.
+ */
+function rejectedAsExited(
   field: string,
   reason: string,
   raw: unknown,
+  name: string | undefined,
 ): AngelPadEntryResult {
-  return { success: false, rejection: { field, reason, raw } };
+  return {
+    success: false,
+    rejection: {
+      field,
+      reason,
+      raw,
+      ...(name === undefined ? {} : { exited: name }),
+    },
+  };
 }
 
 function statusTokenOf(filterAttribute: string): string | undefined {
@@ -145,10 +161,13 @@ function parseEntry(
   // whether or not the same `data-filter` also carries a mappable category: an exited company
   // is not an ordinary Company Profile, and `stage: "pre-seed"` below is never reached for one.
   if (statusToken !== undefined) {
-    return rejected(
+    // AngelPad's own `exited` filter token. The name, as the page spelled it, goes on the
+    // rejection so a company already in the Catalogue is archived. See docs/adr/0031.
+    return rejectedAsExited(
       "status",
       `"${name ?? rawName}" states status "${statusToken}"`,
       filterAttribute,
+      name,
     );
   }
 

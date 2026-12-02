@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { notArchived } from "./archived";
 import type { Database } from "./connection";
 import { sameCompany } from "./deck";
 import type { Founder } from "./profile-input";
@@ -55,7 +56,8 @@ export const TEAM_PAGE_RETRY_AFTER_DAYS = 30;
  *
  * Neither is a row from a Retired Source: a model reads each candidate's site, so every row in
  * this queue costs money, and a row the Deck will never deal has no card for a team to appear on
- * (docs/adr/0025). `fromLiveSource` is on the candidate and deliberately not on the Sibling
+ * (docs/adr/0025), and an Archived row the same (docs/adr/0031). `fromLiveSource` is on the
+ * candidate and deliberately not on the Sibling
  * `notExists` below — a retired Sibling that already states `founders` still answers the question
  * that clause asks, because the Deck's fill rule will still deal its team.
  */
@@ -79,6 +81,10 @@ export async function selectTeamPageCandidates(
         isNull(profiles.founders),
         isNotNull(profiles.website),
         fromLiveSource,
+        // Nor an Archived row, for the same reason and with the same care about the Sibling
+        // clause below: a card nobody is dealt is not worth a model's reading of a website.
+        // See docs/adr/0031.
+        notArchived,
         or(
           isNull(profiles.foundersSoughtAt),
           lt(profiles.foundersSoughtAt, retryBefore),

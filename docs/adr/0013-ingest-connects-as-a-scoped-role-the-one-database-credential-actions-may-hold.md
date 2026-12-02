@@ -1,6 +1,6 @@
 ---
 status: accepted
-amended-by: 0019, 0022
+amended-by: 0019, 0022, 0031
 ---
 
 # Ingest connects as a scoped Postgres role, and that is the one database credential GitHub Actions may hold
@@ -17,6 +17,18 @@ gathers for the whole Catalogue, so nothing asks about anyone's Keeps; migration
 `0016_news_for_the_catalogue` drops `ingest.kept_profile_ids` and the `ingest` schema, and the
 role now holds `EXECUTE` on nothing at all. It writes two more tables, `news_articles` and
 `news_profile_coverage`, on the same terms as the four below. The credential rule is untouched.
+
+**Amended a third time by ADR 0031**, which widens the role by two columns and by nothing else:
+`UPDATE` on `profiles.archived_at` and `profiles.archived_reason`, so ingest can archive a
+company whose own live Source now states it has exited. Named columns, because 0009 revoked that
+table's table-wide `UPDATE` and every column added since has had to be granted by name.
+
+Still **no `DELETE`** on `profiles`, nor on `swipes`, `news_items`, `news_articles`,
+`event_attendances` or `companies` — that is what archiving a Company Profile exists in order
+not to need, and it is asserted in that migration's own self-check as well as in
+`db/testing/ingest-role-check.sql`. The hard delete ADR 0031 permits is a later migration run as
+`postgres` through the deploy path of ADR 0014, not a wider role here. The credential rule is
+untouched again.
 
 Scheduled ingest is moving to GitHub Actions. Whatever credential it runs under will then live in
 a third place, alongside the server laptop and `C:\agent-secrets`, and Actions secrets are the

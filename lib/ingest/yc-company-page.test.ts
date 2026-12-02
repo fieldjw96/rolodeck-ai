@@ -620,6 +620,21 @@ describe("status", () => {
     expect(result.rejection.field).toBe("status");
     expect(result.rejection.reason).toContain("Dropbox");
     expect(result.rejection.reason).toContain("Public");
+    // And the name as its own key, which is what archives a Dropbox already in the Catalogue
+    // rather than leaving the exit only counted. See docs/adr/0031.
+    expect(result.rejection.exited).toBe("Dropbox");
+  });
+
+  it("carries no name on a rejection that is not a stated exit", () => {
+    const result = parseCompanyPage(
+      pageWith({ name: "  ", tags: ["Robotics"], team_size: 10 }),
+      CAPTURE,
+    );
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.rejection.field).not.toBe("status");
+    expect(result.rejection.exited).toBeUndefined();
   });
 
   it.each(["Public", "Acquired", "Inactive"])(

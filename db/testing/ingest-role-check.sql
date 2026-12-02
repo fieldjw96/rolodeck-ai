@@ -125,6 +125,23 @@ BEGIN
     RAISE EXCEPTION 'rolodeck_ingest may not update a row''s id, but can update %', broader;
   END IF;
 
+  -- The column grants `0023_archive_companies` makes, asserted positively rather than only as
+  -- an absence: ingest archives a company whose own Source now states it has exited, and these
+  -- two columns are the whole of how (docs/adr/0031). A revoke that took them away would
+  -- otherwise leave every such run failing with this file still green.
+  IF NOT has_column_privilege(ingest_role, 'public.profiles'::regclass, 'archived_at', 'UPDATE')
+    OR NOT has_column_privilege(ingest_role, 'public.profiles'::regclass, 'archived_reason', 'UPDATE') THEN
+    RAISE EXCEPTION 'rolodeck_ingest must be able to update profiles.archived_at and profiles.archived_reason, or no company a Source states has exited is ever archived';
+  END IF;
+
+  -- And the right archiving exists in order not to need. Covered by the table-wide check above
+  -- too, which names every table at once; said again here, about `profiles` alone, because this
+  -- is the one an ADR could be read as having widened: docs/adr/0031 grants two columns of it
+  -- and no DELETE, and the hard delete is a later Ticket with its own ADR.
+  IF has_table_privilege(ingest_role, 'public.profiles'::regclass, 'DELETE, TRUNCATE') THEN
+    RAISE EXCEPTION 'rolodeck_ingest may archive a Company Profile and may not delete one, but holds DELETE or TRUNCATE on public.profiles';
+  END IF;
+
   -- `companies` is narrower than the nine tables above: select and insert, and no UPDATE on any
   -- column of it. A Company holds nothing but its own id, so there is nothing to correct, and a
   -- group whose membership changes gets a different `company_id` written onto its Company

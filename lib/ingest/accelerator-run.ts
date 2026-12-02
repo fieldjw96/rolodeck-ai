@@ -1,5 +1,6 @@
-import type { IngestReport } from "../../db/ingest";
+import type { ArchiveReport, IngestReport } from "../../db/ingest";
 import type { IngestRejection } from "../../db/profile-input";
+import { describeArchived } from "./archive-run";
 import { describeSectorFallthrough, type SectorFallthrough } from "./sector";
 
 /**
@@ -16,6 +17,7 @@ export function summariseAcceleratorSource(
   parsedRejections: readonly IngestRejection[],
   fallthrough: SectorFallthrough,
   report: IngestReport,
+  archived: ArchiveReport,
 ): string {
   const lines = [
     `${source}: wrote ${report.inserted} new Profiles and updated ${report.updated}.`,
@@ -25,6 +27,11 @@ export function summariseAcceleratorSource(
   for (const rejection of [...parsedRejections, ...report.rejections]) {
     lines.push(`  rejected on ${rejection.field}: ${rejection.reason}`);
   }
+
+  // After the rejections, which already name the exited company as its own Source spelled it:
+  // this line says how many of those the Catalogue already held, and so archived. See
+  // docs/adr/0031.
+  lines.push(...describeArchived(archived).map((line) => `  ${line}`));
 
   return lines.join("\n");
 }

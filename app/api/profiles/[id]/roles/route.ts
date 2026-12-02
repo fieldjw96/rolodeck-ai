@@ -1,6 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { notArchived } from "../../../../../db/archived";
 import { getDb } from "../../../../../db/connection";
 import {
   readHasJobBoard,
@@ -60,6 +61,12 @@ function toJson(role: OpenRole) {
  * 404 for a Profile id nothing in the Catalogue has — unlike `GET /api/profiles/:id/events`,
  * which answers with no items for one, because the Roles tab needs to tell that apart from a
  * real company with no open roles rather than read both the same way.
+ *
+ * An Archived Company Profile is one of those ids, as far as this route is concerned: hidden
+ * from the app means answering about it the way the route answers about a company that is not
+ * there, rather than with an empty board it does have. The `exists` check below carries
+ * `notArchived` for that, and `readOpenRoles` and `readHasJobBoard` carry it too, so a caller
+ * reaching them another way gets the same answer. See docs/adr/0031.
  */
 export const GET = authenticated<RolesContext>(
   async (_request, user, context) => {
@@ -73,7 +80,7 @@ export const GET = authenticated<RolesContext>(
       const [exists] = await tx
         .select({ id: profiles.id })
         .from(profiles)
-        .where(eq(profiles.id, params.data.id))
+        .where(and(eq(profiles.id, params.data.id), notArchived))
         .limit(1);
 
       if (exists === undefined) {

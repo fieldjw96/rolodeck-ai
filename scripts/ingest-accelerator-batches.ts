@@ -1,4 +1,8 @@
-import { persistProfiles } from "../db/ingest";
+import {
+  archiveExitedCompanies,
+  exitedNames,
+  persistProfiles,
+} from "../db/ingest";
 import { closeIngestDb, getIngestDb } from "../db/ingest-connection";
 import type { IngestRejection, ProfileInput } from "../db/profile-input";
 import { summariseAcceleratorSource } from "../lib/ingest/accelerator-run";
@@ -146,12 +150,21 @@ async function main(): Promise<void> {
       })),
     });
 
+    // The companies this page now states have exited, archived where the Catalogue already held
+    // them and never inserted. After `persistProfiles`, which ends by assigning `company_id`,
+    // because archiving reaches every Sibling of a Company. See docs/adr/0031.
+    const archived = await archiveExitedCompanies(db, {
+      source: batch.source,
+      names: exitedNames(parsed.rejections),
+    });
+
     console.log(
       summariseAcceleratorSource(
         batch.source,
         parsed.rejections,
         parsed.fallthrough,
         report,
+        archived,
       ),
     );
     runs.push({ source: batch.source, report });

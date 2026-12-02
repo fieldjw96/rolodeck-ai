@@ -15,6 +15,7 @@ import {
   type RouteHarness,
 } from "../../../lib/api/testing/route-harness";
 import { swipes } from "../../../db/schema";
+import { seedSiblings } from "../../../db/testing/seed-profiles";
 import { POST as keep } from "./[id]/keep/route";
 import { POST as pass } from "./[id]/pass/route";
 import { GET } from "./route";
@@ -212,6 +213,51 @@ describe("GET /api/profiles?filter=kept", () => {
       profiles: [],
       next_cursor: null,
     });
+  });
+});
+
+/**
+ * docs/adr/0031: an Archived Company Profile is hidden from every signed-in read, and the only
+ * list of companies a User reaches is this endpoint — the Deck and the Watchlist, through the
+ * same handler. Asserted here, at the wire, as well as against `readDeckPage` and
+ * `readKeptProfiles` themselves: this is what a browser can actually see.
+ */
+describe("GET /api/profiles and an Archived company", () => {
+  it("deals neither an Archived lone company nor lists it as Kept", async () => {
+    const [live] = await harness.seed(1);
+    const [archived] = await seedSiblings(harness.scratch.db, {
+      name: "Gone Co",
+      sources: [{ source: "show-hn", archived: "retired-source" }],
+      minute: 10,
+    });
+
+    await swipe(keep, archived!);
+
+    expect(names(await dealt())).toEqual(["Startup 0"]);
+    expect(names(await dealt("?filter=kept"))).toEqual([]);
+    expect([live]).toHaveLength(1);
+  });
+
+  it("deals and lists the live Sibling of a company whose other Sibling is Archived", async () => {
+    const [live, archived] = await seedSiblings(harness.scratch.db, {
+      name: "Paired Co",
+      sources: [
+        { source: "ycombinator" },
+        { source: "show-hn", archived: "retired-source" },
+      ],
+    });
+
+    expect((await dealt()).profiles.map((profile) => profile.id)).toEqual([
+      live,
+    ]);
+
+    // Kept under the Archived Sibling, and so shown under the live one: the reader Kept the
+    // company, and archiving a Source's row is not a reason to lose that.
+    await swipe(keep, archived!);
+
+    expect(
+      (await dealt("?filter=kept")).profiles.map((profile) => profile.id),
+    ).toEqual([live]);
   });
 });
 

@@ -264,6 +264,12 @@ describe("the ingest role itself", () => {
         table: "public.profiles",
         privilege: "UPDATE",
         columns: [
+          // `archived_at` and `archived_reason` are 0023's, named there for the same reason as
+          // the two below, and the only two columns docs/adr/0031 widens the role by. Ingest
+          // archives a company whose own live Source now states it has exited; it still holds no
+          // DELETE on this table, which is asserted on its own in the two tests below.
+          "archived_at",
+          "archived_reason",
           // `board_sought_at` is 0021's, and needed naming there for the reason `start_time`
           // needed naming in 0020: a column added after 0009 revoked the table-wide grant gets
           // no `UPDATE` until a migration grants it. See docs/adr/0029.
@@ -436,6 +442,54 @@ describe("logged in as the ingest role", () => {
       [keptProfileId],
     );
     expect(rows).toEqual([{ description: "Sprocket, corrected by ingest." }]);
+  });
+
+  /**
+   * The two columns docs/adr/0031 widens the role by, and the whole of what ingest does with a
+   * company whose own live Source now states it has exited. Asserted as a write that succeeds,
+   * beside "cannot delete from profiles" below: archiving is phase 1 precisely because deleting
+   * the row would delete the reader's Keep with it.
+   */
+  it("can archive a Company Profile its Source states has exited", async () => {
+    expect(
+      await refusal(
+        "update profiles set archived_at = now(), archived_reason = 'source-stated-exit' where id = $1",
+        [keptProfileId],
+      ),
+    ).toBeNull();
+
+    const { rows } = await session.client.query(
+      "select archived_reason, archived_at is not null as archived from profiles where id = $1",
+      [keptProfileId],
+    );
+    expect(rows).toEqual([
+      { archived_reason: "source-stated-exit", archived: true },
+    ]);
+
+    // Back to not archived, so the tests after this one read the Catalogue this suite seeded.
+    expect(
+      await refusal(
+        "update profiles set archived_at = null, archived_reason = null where id = $1",
+        [keptProfileId],
+      ),
+    ).toBeNull();
+  });
+
+  it("cannot archive a Company Profile for a reason nobody decided", async () => {
+    expect(
+      await refusal(
+        "update profiles set archived_at = now(), archived_reason = 'jack-said-so' where id = $1",
+        [keptProfileId],
+      ),
+    ).toMatch(/profiles_archived_reason_matches_archived_at/);
+  });
+
+  it("cannot archive a Company Profile with no reason at all", async () => {
+    expect(
+      await refusal("update profiles set archived_at = now() where id = $1", [
+        keptProfileId,
+      ]),
+    ).toMatch(/profiles_archived_reason_matches_archived_at/);
   });
 
   it.each(["profiles", "news_items", "events", "job_boards", "job_postings"])(

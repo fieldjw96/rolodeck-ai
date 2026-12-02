@@ -3,8 +3,13 @@ import { z } from "zod";
 
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
 import { issueField } from "../lib/zod/issues";
+import { notArchived } from "./archived";
 import type { Database } from "./connection";
-import { companyPartition, isNewestDecisionForCompany } from "./deck";
+import {
+  companyPartition,
+  isNewestDecisionForCompany,
+  keptSiblingRank,
+} from "./deck";
 import type { IngestRejection } from "./profile-input";
 import { fromLiveSource } from "./retired-sources";
 import {
@@ -45,8 +50,14 @@ export type NewsCompany = {
  * that ADR's own argument rather than contradicting it: gathering is worth doing for a company
  * Users could be dealt, and a Retired Source's row cannot be dealt at all (docs/adr/0025), so
  * every feed score, history search and site search spent on one buys nothing. The `news_items`
- * already stored for such a row are untouched, and `readNews` and `readNewsForProfile` still
- * show them.
+ * already stored for such a row are untouched and are not deleted.
+ *
+ * `notArchived` is there by the same argument and is not the same clause. Every retired-Source
+ * row is archived as of migration `0023_archive_companies`, so it narrows nothing today that
+ * `fromLiveSource` did not; what it adds is the company a live Source's own page now states has
+ * exited, which is a live-Source row and would otherwise still be queued for searches nobody
+ * will read. Both stay, because retiring a Source and archiving a company are different
+ * decisions and either could be taken back without the other. See docs/adr/0031.
  *
  * Oldest first, because that is the order the history search's per-run cap works through: a
  * Company Profile that has waited longest for its first search is searched for first.
@@ -62,7 +73,7 @@ export async function readCatalogueCompaniesForNews(
       website: profiles.website,
     })
     .from(profiles)
-    .where(fromLiveSource)
+    .where(and(fromLiveSource, notArchived))
     .orderBy(asc(profiles.createdAt), asc(profiles.id));
 }
 
@@ -555,11 +566,9 @@ async function readNewsRows(db: Database, userId: string): Promise<NewsRow[]> {
    * heading — while the rule that picks the row is shared, and is the only part that could go
    * wrong in two ways.
    */
-  const kept = db
+  const keep = db
     .select({
-      id: profiles.id,
-      name: profiles.name,
-      sector: profiles.sector,
+      profileId: swipes.profileId,
       companyKey: companyPartition.as("company_key"),
     })
     .from(profiles)
@@ -570,6 +579,26 @@ async function readNewsRows(db: Database, userId: string): Promise<NewsRow[]> {
     .where(
       and(eq(swipes.decision, "keep"), isNewestDecisionForCompany(db, userId)),
     )
+    .as("keep");
+
+  /**
+   * And which of that company's Company Profiles names it here: the one the Keep was recorded
+   * against, unless that row is Archived, in which case a Sibling that is not. `keptSiblingRank`
+   * is the Watchlist's own rule, shared rather than restated, so the heading the News page gives
+   * a company is the row the Watchlist shows it under. A company whose every Sibling is archived
+   * has no row to rank and so no group at all. See docs/adr/0031.
+   */
+  const kept = db
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      sector: profiles.sector,
+      companyKey: keep.companyKey,
+      rank: keptSiblingRank(keep.profileId).as("shown_rank"),
+    })
+    .from(profiles)
+    .innerJoin(keep, eq(keep.companyKey, companyPartition))
+    .where(notArchived)
     .as("current_keep");
 
   return (
@@ -597,7 +626,19 @@ async function readNewsRows(db: Database, userId: string): Promise<NewsRow[]> {
       // sibling still takes the whole company off the page, because it unseats the Keep in
       // `kept`. See docs/adr/0024 and Ticket #341.
       .innerJoin(kept, eq(kept.companyKey, companyPartition))
-      .where(gte(newsItems.confidence, NEWS_DISPLAY_THRESHOLD))
+      .where(
+        and(
+          gte(newsItems.confidence, NEWS_DISPLAY_THRESHOLD),
+          // The Attribution's own row, not the company's: an Archived Company Profile is hidden
+          // from the app, and its articles with it, even where a live Sibling still names the
+          // company above. Nothing is deleted — the `news_items` row stays exactly as the
+          // matcher scored it, and un-archiving the row would show it again. See docs/adr/0031,
+          // which amends docs/adr/0025's "the Attributions already recorded still show".
+          notArchived,
+          // One heading per company, from `keptSiblingRank` in the subquery above.
+          sql`${kept.rank} = 1`,
+        ),
+      )
       .orderBy(desc(newsItems.publishedAt), desc(newsItems.id))
   );
 }

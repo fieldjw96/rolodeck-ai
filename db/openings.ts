@@ -9,6 +9,7 @@ import {
   sql,
 } from "drizzle-orm";
 
+import { notArchived } from "./archived";
 import type { Database } from "./connection";
 import type {
   JobBoardProvider,
@@ -77,7 +78,7 @@ export async function selectOpeningsCandidates(
     })
     .from(profiles)
     .leftJoin(jobBoards, eq(jobBoards.profileId, profiles.id))
-    .where(and(isNotNull(profiles.website), fromLiveSource))
+    .where(and(isNotNull(profiles.website), fromLiveSource, notArchived))
     .orderBy(
       sql`coalesce(${jobBoards.checkedAt}, ${profiles.boardSoughtAt}) asc nulls first`,
       asc(profiles.createdAt),

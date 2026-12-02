@@ -131,6 +131,37 @@ describe("parsePearPortfolio, against the captured page", () => {
     expect(aaptiv?.reason).toBe('"Aaptiv" states Acquired');
   });
 
+  /**
+   * And carries the name, which is what makes the rejection actionable: a company already in
+   * the Catalogue under this Source is archived by it rather than only counted. Every one of
+   * these boxes names its company — an exit for a box that names nobody carries no name, and
+   * nothing could be looked up for it. See docs/adr/0031.
+   */
+  it("carries the stated name on every exit rejection, for the archiving to find", () => {
+    const { rejections } = parsePearPortfolio(fixture.html, fixture.capture);
+
+    const exitRejections = rejections.filter(
+      (rejection) => rejection.field === "stages-area",
+    );
+
+    expect(
+      exitRejections.filter((rejection) => rejection.exited === undefined),
+    ).toEqual([]);
+    expect(exitRejections.map((rejection) => rejection.exited)).toContain(
+      "Aaptiv",
+    );
+  });
+
+  it("carries no name on a rejection that is not an exit", () => {
+    const { rejections } = parsePearPortfolio(fixture.html, fixture.capture);
+
+    for (const rejection of rejections.filter(
+      (candidate) => candidate.field !== "stages-area",
+    )) {
+      expect(rejection.exited).toBeUndefined();
+    }
+  });
+
   it("invents no location: every Profile's location is absent, attributed null", () => {
     const { profiles } = parsePearPortfolio(fixture.html, fixture.capture);
 

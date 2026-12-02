@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ARCHIVED_REASONS } from "../../db/archived-reasons";
+
 /**
  * The one shape of a coverage report, and the one way to render it. Pure: nothing here reads a
  * database, an environment variable or a clock, so the formatter is testable on a report object
@@ -158,6 +160,30 @@ export const catalogueHealthSchema = z.strictObject({
   duplicateEventRows: wholeNumber,
   /** Company Profiles at Stage `growth`, a proxy for public or acquired. */
   growthStage: wholeNumber,
+  /**
+   * Company Profiles with `archived_at` set: hidden from every signed-in read, and not deleted.
+   * See docs/adr/0031 and `docs/coverage.md`.
+   */
+  archived: wholeNumber,
+  /**
+   * Of the Companies, how many have every one of their Company Profiles archived — so the
+   * company itself is hidden. Always at most `archived`, and usually well below it: a company a
+   * live Source also found keeps its record and loses only its Retired Source's row.
+   */
+  archivedCompanies: wholeNumber,
+  /**
+   * The two counts above by `archived_reason`, one row per reason in `ARCHIVED_REASONS` order,
+   * zeroes included. A reason slug names a decision, never a company. `companies` can sum to
+   * more than `archivedCompanies`, because a Company archived for both reasons is counted under
+   * each; `profiles` cannot, because a row holds one reason.
+   */
+  archivedPerReason: z.array(
+    z.strictObject({
+      reason: z.enum(ARCHIVED_REASONS),
+      profiles: wholeNumber,
+      companies: wholeNumber,
+    }),
+  ),
 });
 
 export type CatalogueHealth = z.infer<typeof catalogueHealthSchema>;
@@ -281,9 +307,24 @@ export function formatCoverageMarkdown(report: CoverageReport): string {
           String(report.catalogue.duplicateEventRows),
         ],
         [
-          "Stage `growth` (a proxy for public or acquired; exit status is not stored)",
+          "Stage `growth` (a proxy for public or acquired; not an exit flag, and never read as one)",
           String(report.catalogue.growthStage),
         ],
+        [
+          "Archived Company Profiles (hidden from the app, not deleted)",
+          String(report.catalogue.archived),
+        ],
+        [
+          "Archived Companies (every Sibling archived, so the company is hidden)",
+          String(report.catalogue.archivedCompanies),
+        ],
+        ...report.catalogue.archivedPerReason.flatMap((row) => [
+          [
+            `Archived Company Profiles, \`${row.reason}\``,
+            String(row.profiles),
+          ],
+          [`Archived Companies, \`${row.reason}\``, String(row.companies)],
+        ]),
       ],
     ),
     "",

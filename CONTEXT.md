@@ -55,7 +55,9 @@ _Avoid_: team member, contact, person
 Everything the pipeline gathers and every User sees identically: Company Profiles, Founders,
 News, Events and Attendances. Nothing owns it. The line it draws is with the personal half, a
 User's own swipes and User Profile, which nobody else can read. See `docs/adr/0019`. A company
-its own Source states has exited — acquired, public, inactive — is not admitted to the Catalogue.
+its own Source states has exited — acquired, public, inactive — is not admitted to the Catalogue,
+and one already in it is Archived the next time that Source says so. Holding a row and showing it
+are different things: an Archived Company Profile is still in the Catalogue and is shown nowhere.
 _Avoid_: library, dataset, corpus, the pool
 
 **User Profile**:
@@ -80,17 +82,24 @@ _Avoid_: location, region, Anywhere
 **Deck**:
 The ordered set of Company Profiles a session works through, ranked by the User Profile. Every
 Company Profile not yet swiped appears except those in an excluded Sector, from a Retired
-Source, or — once the User Profile states Bay Area — known to be outside it, and one per company
-where Siblings would otherwise deal it twice. See `docs/adr/0011`, `docs/adr/0024`,
-`docs/adr/0025` and `docs/adr/0034`.
+Source, Archived, or — once the User Profile states Bay Area — known to be outside it, and one
+per company where Siblings would otherwise deal it twice. Each of those exclusions is applied
+before the Siblings are collapsed, so a company one live, un-Archived, not-known-elsewhere
+Source found is dealt under that row rather than lost with the one that was excluded. See
+`docs/adr/0011`, `docs/adr/0024`, `docs/adr/0025`, `docs/adr/0031` and `docs/adr/0034`.
 _Avoid_: feed, list, queue
 
 **Keep** / **Pass**:
-The two swipe actions on a Company Profile. Keep marks it worth a conversation; Pass dismisses
-it from that reader's Deck for good, without deleting the Company Profile — the card does not
-come back on the next visit, and nothing lists what was Passed. Either answers for the whole
-company, Siblings included, and the newest of them is the one that counts. Final unless the
-reader Undoes it straight away.
+The two swipe actions on a Company Profile. Keep marks it worth a conversation and puts the
+company on that reader's Watchlist; Pass dismisses it from that reader's Deck for good, without
+deleting the Company Profile — the card does not come back on the next visit, and nothing lists
+what was Passed. Either answers for the whole company, Siblings included, and the newest of them
+is the one that counts. Final unless the reader Undoes it straight away.
+
+A swipe is never deleted by anything the pipeline does, and Archiving a company does not delete
+one. What a reader sees change is the Watchlist: a Keep on a Company every Sibling of which is
+Archived stops appearing there, and a Keep recorded against an Archived Sibling of a company that
+still has a live one goes on appearing, under that live row. See `docs/adr/0031`.
 _Avoid_: like/dislike, save/skip, accept/reject
 
 **Undo**:
@@ -129,17 +138,31 @@ Provenance is what kind of value each of its fields is.
 _Avoid_: feed, provider, site
 
 **Retired Source**:
-A Source the pipeline no longer runs. Its Company Profiles stay in the Catalogue and on any
-Watchlist that Kept them, but the Deck does not deal them, and News and team pages do not spend
-requests on them. `sec-form-d` and `show-hn` are the two; the list is `RETIRED_SOURCES` in
-`db/retired-sources.ts` and nowhere else. See `docs/adr/0025`.
-_Avoid_: disabled, archived, removed
+A Source the pipeline no longer runs. Its Company Profiles stay in the Catalogue, but the Deck
+does not deal them, and News and team pages do not spend requests on them. `sec-form-d` and
+`show-hn` are the two; the list is `RETIRED_SOURCES` in `db/retired-sources.ts` and nowhere else.
+See `docs/adr/0025`. Retiring a Source is a decision about a Source and is not the same decision
+as Archiving a company, though as of `docs/adr/0031` every row either Retired Source wrote is
+also Archived — which is what took them off the Watchlists that had Kept them.
+_Avoid_: disabled, archived, removed, and Archived, which is a different thing
+
+**Archived**:
+A Company Profile — or, where every Sibling of a Company is one, the whole Company — hidden from
+the app and not deleted. It appears on no Deck, no Watchlist, no News page and no Diary, and is
+not queued for News, team-page or Open-roles work; the row itself stays, and so does every Keep,
+Pass, News Attribution and Attendance pointing at it. Two things archive a company and nothing
+else does: every Source that found it is a Retired Source, or a live Source's own page states it
+has exited. `archived_at` and `archived_reason` carry it, `notArchived` in `db/archived.ts` is the
+one predicate that hides it, and a hard delete is a later decision this one does not make. See
+`docs/adr/0031`.
+_Avoid_: deleted, removed, retired, disabled, hidden
 
 **News**:
 Articles about a Company Profile. Part of the Catalogue: gathered for every Company Profile in
-the Catalogue from a live Source, whoever has Kept it, and read by the Users who Keep that
-company. See `docs/adr/0022`, which amends `docs/adr/0019` on who gathering is for, and
-`docs/adr/0025` on why a Retired Source's rows are left out.
+the Catalogue from a live Source and not Archived, whoever has Kept it, and read by the Users who
+Keep that company. See `docs/adr/0022`, which amends `docs/adr/0019` on who gathering is for,
+`docs/adr/0025` on why a Retired Source's rows are left out, and `docs/adr/0031` on why an
+Archived company's stored Attributions stay in the table and are shown nowhere.
 _Avoid_: dispatch, feed, updates
 
 **Attribution**:
@@ -213,5 +236,7 @@ _Avoid_: duplicate, copy, entry
 A Source's own statement that a Company Profile takes part in an Event — hosting it, presenting
 at it. Never inferred. An Event attended by a Company Profile the viewing User has Kept is marked
 important in their Diary, so the same Event can be important to one User and not another; an Event
-with no known Attendance is still shown.
+with no known Attendance is still shown. An Archived Company Profile's Attendances stay in the
+table, name it nowhere and make no Event important, and no new one is written against it; a Kept
+company that still has a live Sibling marks its Events as it always did. See `docs/adr/0031`.
 _Avoid_: participant, guest, RSVP

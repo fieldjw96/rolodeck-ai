@@ -1,8 +1,31 @@
 ---
 status: accepted
+amended-by: 0031
 ---
 
 # SEC Form D and Show HN are Retired Sources: kept in the Catalogue, and not dealt
+
+**Amended by ADR 0031 on 1 December 2026.** Retiring the two Sources is unchanged: the pipeline
+still does not run them, `fromLiveSource` is still how every query leaves their rows out, and
+`RETIRED_SOURCES` is still the only place either slug is listed as retired. What changed is what
+happens to the rows this ADR left in place. Jack approved a cleanup, so every one of them now
+carries an **Archived** marker and is hidden from the whole app rather than only from the Deck.
+Three statements below are superseded by that, and no others:
+
+- "A Kept retired row stays on the Watchlist" — it does not any more. A Keep on a wholly retired
+  company leaves the Watchlist; a Keep on a company a live Source also found stays, shown under
+  that live row. The swipe itself is still never deleted, which was this ADR's load-bearing
+  point and still is.
+- "The Attributions and Attendances already recorded still show" — they are still not deleted,
+  and they are no longer shown for an Archived Company Profile.
+- "Retired Sources are deliberately included" in `readHostMatchProfiles` — they are not, so no
+  new Attendance is written against an Archived company.
+
+"Nothing is deleted" is unchanged and is the whole point of that marker: ADR 0031 is phase 1 of
+two, and the hard delete is a later Ticket it permits and does not perform. The per-row column
+rejected under Considered Options below is also still rejected on its own terms — retirement is
+a fact about a Source — and `archived_at` records something else, a per-company decision that
+this company should not be in the Catalogue at all. ADR 0031 says why the two are different.
 
 Rolodeck is a Deck of early-stage startups. Two of its Sources mostly are not, and on
 2026-11-30 Jack took both out of the Deck.

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import type { IngestReport } from "../../db/ingest";
+import type { ArchiveReport, IngestReport } from "../../db/ingest";
 import { readAcceleratorFixture } from "../testing/fixtures";
 import { summariseAcceleratorSource } from "./accelerator-run";
 import { parseAngelPadPortfolio } from "./angelpad";
@@ -13,6 +13,9 @@ const report = (over: Partial<IngestReport> = {}): IngestReport => ({
   rejections: [],
   ...over,
 });
+
+/** A run that archived nothing, which is what most runs of a Source do. */
+const NOTHING_ARCHIVED: ArchiveReport = { companies: 0, profiles: 0 };
 
 describe("summariseAcceleratorSource", () => {
   it("names the field every rejection stopped on", () => {
@@ -26,6 +29,7 @@ describe("summariseAcceleratorSource", () => {
           { field: "provenance.website", reason: "must be null", raw: null },
         ],
       }),
+      NOTHING_ARCHIVED,
     );
 
     expect(summary).toContain(
@@ -41,6 +45,7 @@ describe("summariseAcceleratorSource", () => {
       [],
       { unmapped: new Map([["mobile", 3]]), absent: 1 },
       report({ inserted: 5 }),
+      NOTHING_ARCHIVED,
     );
 
     const lines = summary.split("\n");
@@ -56,6 +61,7 @@ describe("summariseAcceleratorSource", () => {
       [],
       { unmapped: new Map(), absent: 0 },
       report({ inserted: 10 }),
+      NOTHING_ARCHIVED,
     );
 
     expect(summary).toBe(
@@ -69,12 +75,14 @@ describe("summariseAcceleratorSource", () => {
       [],
       { unmapped: new Map([["crypto", 12]]), absent: 0 },
       report({ inserted: 169 }),
+      NOTHING_ARCHIVED,
     );
     const second = summariseAcceleratorSource(
       "angelpad",
       [],
       { unmapped: new Map([["mobile", 3]]), absent: 1 },
       report({ inserted: 37 }),
+      NOTHING_ARCHIVED,
     );
 
     expect(first).toContain("crypto (12)");
@@ -92,6 +100,7 @@ describe("summariseAcceleratorSource", () => {
       batch.rejections,
       batch.fallthrough,
       report({ inserted: batch.profiles.length }),
+      NOTHING_ARCHIVED,
     );
 
     expect(summary).toContain("sector fell through to other: mobile (3)");
@@ -106,6 +115,7 @@ describe("summariseAcceleratorSource", () => {
       batch.rejections,
       batch.fallthrough,
       report({ inserted: batch.profiles.length }),
+      NOTHING_ARCHIVED,
     );
 
     const statusRejection = batch.rejections.find(
