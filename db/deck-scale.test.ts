@@ -26,9 +26,9 @@ import { readUserProfile, writeUserProfile } from "./user-profile";
 const JACK = "11111111-1111-1111-1111-111111111111";
 
 /**
- * About 7,500 Company Profiles: 6,800 companies, 680 of which a second Source also found. The
- * RCA measured 7,300 on local Postgres 17 and this is deliberately the same order of
- * magnitude — the regression is invisible at 1,000 rows.
+ * About 7,500 Company Profiles: 6,800 companies, every tenth of which a second Source also
+ * found, which comes to 7,452 rows. The RCA measured 7,300 on local Postgres 17 and this is
+ * deliberately the same size — the regression is invisible at 1,000 rows.
  */
 const COMPANIES = 6_800;
 
@@ -56,8 +56,8 @@ let scratch: ScratchDb;
  * - **40% null locations**, so `filled()`'s Sibling subquery is actually reached rather than
  *   short-circuited by `coalesce` on the row's own value;
  * - **40% Bay Area, 20% elsewhere**, so `dealableByArea` has rows to omit and rows to keep;
- * - **Siblings**, 680 companies with two rows, one of which states a location the other does
- *   not, which is the case ADR 0034 exists for;
+ * - **Siblings**, every tenth company carrying two rows, one of which states a location the
+ *   other does not, which is the case ADR 0034 exists for;
  * - **Archived rows** and **Retired-Source rows**, so `notArchived` and `fromLiveSource` are
  *   both doing work;
  * - **rows with no `company_id`**, which is the `'profile:' || id` half of `companyKeyOf` —
@@ -158,13 +158,11 @@ async function seedCatalogueAtScale(): Promise<void> {
       where source = 'yc' and company_id is not null
     ) first
     where n % 10 = 0;
-
-    analyze;
   `);
 
-  // Hundreds of swipes, as the Finding's reader had: a 30-card session of Passes and a
-  // Watchlist of Keeps, spread across the Catalogue so `undecidedBy` excludes companies from
-  // every part of the Deck's order rather than one end of it.
+  // Hundreds of swipes, the mix the RCA seeded — Keeps on a Watchlist and Passes from earlier
+  // sessions — spread across the Catalogue so `undecidedBy` excludes companies from every part
+  // of the Deck's order rather than one end of it.
   await scratch.client.query(
     `insert into swipes (user_id, profile_id, decision, decided_at)
      select $1, id, case when n % 5 = 0 then 'keep' else 'pass' end,
@@ -177,6 +175,11 @@ async function seedCatalogueAtScale(): Promise<void> {
      where n % 16 = 0`,
     [JACK],
   );
+
+  // Last, so the planner's statistics cover the swipes too: `analyze` before them left
+  // `undecidedBy`'s semi-join planning against an empty table, which is not the shape anyone's
+  // Deck is planned against.
+  await scratch.client.exec("analyze;");
 }
 
 /** One row of counts, each a `count(*)` Postgres answers as a string, read back as numbers. */

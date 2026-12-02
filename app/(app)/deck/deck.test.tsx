@@ -16,6 +16,7 @@ import {
   LOAD_ERROR_MESSAGE,
   LOADING_DECK_MESSAGE,
   PREFETCH_AT_REMAINING,
+  RATE_LIMITED_ADVANCE_DETAIL,
   RATE_LIMITED_DETAIL,
   SWIPE_COMMIT_FRACTION,
   undoErrorMessage,
@@ -1497,20 +1498,21 @@ describe("the card's tabs in the Deck", () => {
  */
 describe("a page of the Deck that never arrives", () => {
   /**
-   * A `fetch` that never answers but does honour its `AbortSignal`, as the browser's does: the
+   * A request that never answers but does honour its `AbortSignal`, as the browser's does: the
    * request the Deck gives up on rejects the way an aborted fetch rejects. A stub that ignored
    * the signal would hang past the timeout and prove nothing about it.
    */
+  const neverAnswers = (init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => {
+        reject(new DOMException("The operation was aborted.", "AbortError"));
+      });
+    });
+
+  /** The same, for every request the Deck makes. */
   function stubNeverAnswers(): ReturnType<typeof vi.fn> {
-    const fetchMock = vi.fn(
-      (_input: RequestInfo | URL, init?: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => {
-            reject(
-              new DOMException("The operation was aborted.", "AbortError"),
-            );
-          });
-        }),
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+      neverAnswers(init),
     );
 
     vi.stubGlobal("fetch", fetchMock);
@@ -1571,13 +1573,7 @@ describe("a page of the Deck that never arrives", () => {
           return Promise.resolve(jsonResponse({}));
         }
 
-        return new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => {
-            reject(
-              new DOMException("The operation was aborted.", "AbortError"),
-            );
-          });
-        });
+        return neverAnswers(init);
       }),
     );
 
@@ -1662,6 +1658,57 @@ describe("a page of the Deck that never arrives", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(RATE_LIMITED_DETAIL);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not guess at a delay when a 429 names none", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const fetchMock = vi.fn().mockResolvedValue(rateLimited(null));
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Deck />);
+    await settle();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(RATE_LIMITED_DETAIL);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the wait-and-retry copy for a rate-limited next page too", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+
+        if (url === "/api/profiles") {
+          return Promise.resolve(
+            jsonResponse({ profiles: [acme], next_cursor: "cursor-1" }),
+          );
+        }
+
+        if ((init?.method ?? "GET") !== "GET") {
+          return Promise.resolve(jsonResponse({}));
+        }
+
+        return Promise.resolve(rateLimited(null));
+      }),
+    );
+
+    render(<Deck />);
+    await settle();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    await settle();
+
+    const alert = screen.getByRole("alert");
+
+    expect(alert).toHaveTextContent(ADVANCE_ERROR_MESSAGE);
+    expect(alert).toHaveTextContent(RATE_LIMITED_ADVANCE_DETAIL);
+    expect(screen.queryByText(LOADING_DECK_MESSAGE)).not.toBeInTheDocument();
   });
 
   it("deals the first page as it always did when it arrives, with no retry", async () => {
