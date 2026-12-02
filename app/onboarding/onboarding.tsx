@@ -32,7 +32,7 @@ export const SAVE_ERROR_MESSAGE =
  * The Area radios, in the order they are shown — the same two choices, the same wording, as
  * Settings' own `AREA_CHOICES` in `app/(app)/settings/settings.tsx`. Kept as a second literal
  * here rather than imported, since the two screens' styling and markup differ enough that
- * sharing the array bought little, and Settings is out of scope for this Ticket.
+ * sharing the array bought little; the two lists are kept in lockstep by hand instead.
  */
 const AREA_CHOICES: {
   id: string;
@@ -45,14 +45,14 @@ const AREA_CHOICES: {
     value: BAY_AREA,
     label: BAY_AREA,
     description:
-      "Bay Area companies rank higher in your Deck. The Diary shows Bay Area Events.",
+      "Known non-Bay-Area companies are left out of your Deck; companies with no location still appear, after Bay Area ones. The Diary shows Bay Area Events.",
   },
   {
     id: "area-not-set",
     value: null,
     label: "Not set",
     description:
-      "Your Deck is not ordered by place. The Diary still shows Bay Area Events.",
+      "Your Deck is not filtered or ordered by place. The Diary still shows Bay Area Events.",
   },
 ];
 
@@ -97,8 +97,10 @@ function toggled(set: Set<string>, value: string): Set<string> {
  * Area defaults to the Bay Area rather than to stating nothing, unlike Sectors and Stages
  * defaulting to "everything" rather than nothing: a new User who has not thought about place
  * should start on this product's own brief, Bay Area startups, rather than on whatever the
- * newest ingested row happens to be — see Ticket #423. A User who chooses Not set here gets
- * exactly what Settings' own Not set gets: an unordered-by-place Deck, per docs/adr/0011.
+ * newest ingested row happens to be — see Ticket #423. Area is also not purely a reorder, as of
+ * docs/adr/0034: choosing Bay Area here, the default, leaves companies known to be elsewhere out
+ * of the Deck from the first card, not only ranked low. A User who chooses Not set here gets
+ * exactly what Settings' own Not set gets: a Deck neither filtered nor ordered by place.
  */
 export function Onboarding() {
   const router = useRouter();
@@ -150,12 +152,14 @@ export function Onboarding() {
     <main className={styles.onboarding}>
       <h1 className={styles.title}>Before your Deck</h1>
       <p className={styles.intro}>
-        Pick the Area, Sectors and Stages you want to see more of. All three
-        below reorder your Deck — whatever you pick comes up sooner, but nothing
-        is ever hidden because of it. Area defaults to Bay Area, this
-        product&rsquo;s own brief. Excluding a Sector is a different setting: it
-        lives in Settings, and it does remove it from your Deck for good. This
-        screen never does that.
+        Pick the Area, Sectors and Stages you want to see more of. Sectors and
+        Stages below only reorder your Deck — whatever you pick comes up
+        sooner, but nothing is ever hidden because of it. Area is different:
+        Bay Area, its default, leaves companies known to be elsewhere out of
+        your Deck; Not set leaves your Deck unfiltered and unordered by place.
+        Excluding a Sector is a different setting: it lives in Settings, and
+        it does remove it from your Deck for good. This screen never does
+        that.
       </p>
 
       <form className={styles.form} onSubmit={handleSubmit}>
