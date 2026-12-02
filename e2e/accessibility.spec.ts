@@ -201,7 +201,7 @@ test("/news has no critical or serious accessibility violations", async ({
   await page.context().close();
 });
 
-test("Tab reaches Deck, Watchlist, News, Diary, Settings, Sign out, the card's tabs, Pass and Keep on /deck, in DOM order, each with a visible focus outline", async ({
+test("Tab reaches Deck, Watchlist, Search, News, Diary, Settings, Sign out, the card's tabs, Pass and Keep on /deck, in DOM order, each with a visible focus outline", async ({
   browser,
   app,
 }) => {
@@ -219,6 +219,11 @@ test("Tab reaches Deck, Watchlist, News, Diary, Settings, Sign out, the card's t
   await page.keyboard.press("Tab");
   await expect(focused).toHaveRole("link");
   await expect(focused).toHaveAccessibleName("Watchlist");
+  await expectVisibleFocusOutline(focused);
+
+  await page.keyboard.press("Tab");
+  await expect(focused).toHaveRole("link");
+  await expect(focused).toHaveAccessibleName("Search");
   await expectVisibleFocusOutline(focused);
 
   await page.keyboard.press("Tab");
@@ -260,7 +265,7 @@ test("Tab reaches Deck, Watchlist, News, Diary, Settings, Sign out, the card's t
   await page.context().close();
 });
 
-test("Tab reaches Deck, Watchlist, News, Diary, Settings and Sign out on /watchlist, in DOM order, each with a visible focus outline", async ({
+test("Tab reaches Deck, Watchlist, Search, News, Diary, Settings and Sign out on /watchlist, in DOM order, each with a visible focus outline", async ({
   browser,
   app,
 }) => {
@@ -280,6 +285,11 @@ test("Tab reaches Deck, Watchlist, News, Diary, Settings and Sign out on /watchl
   await page.keyboard.press("Tab");
   await expect(focused).toHaveRole("link");
   await expect(focused).toHaveAccessibleName("Watchlist");
+  await expectVisibleFocusOutline(focused);
+
+  await page.keyboard.press("Tab");
+  await expect(focused).toHaveRole("link");
+  await expect(focused).toHaveAccessibleName("Search");
   await expectVisibleFocusOutline(focused);
 
   await page.keyboard.press("Tab");
