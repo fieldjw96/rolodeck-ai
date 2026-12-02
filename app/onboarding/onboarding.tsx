@@ -153,13 +153,12 @@ export function Onboarding() {
       <h1 className={styles.title}>Before your Deck</h1>
       <p className={styles.intro}>
         Pick the Area, Sectors and Stages you want to see more of. Sectors and
-        Stages below only reorder your Deck — whatever you pick comes up
-        sooner, but nothing is ever hidden because of it. Area is different:
-        Bay Area, its default, leaves companies known to be elsewhere out of
-        your Deck; Not set leaves your Deck unfiltered and unordered by place.
-        Excluding a Sector is a different setting: it lives in Settings, and
-        it does remove it from your Deck for good. This screen never does
-        that.
+        Stages below only reorder your Deck — whatever you pick comes up sooner,
+        but nothing is ever hidden because of it. Area is different: Bay Area,
+        its default, leaves companies known to be elsewhere out of your Deck;
+        Not set leaves your Deck unfiltered and unordered by place. Excluding a
+        Sector is a different setting: it lives in Settings, and it does remove
+        it from your Deck for good. This screen never does that.
       </p>
 
       <form className={styles.form} onSubmit={handleSubmit}>
