@@ -87,8 +87,17 @@ jobs:
       # Read-only, and only this: two `vercel logs` calls, each capturing one window of JSON to
       # a file for `aggregate` to parse. Nothing here writes to Vercel, and nothing here calls
       # `gh`.
+      #
+      # CLI 59.17.0 has one `vercel logs` command, not the `runtime`/`requests` subcommands this
+      # step used to call: `vercel logs --help` on the pinned binary has no such subcommands.
+      # Its default output is request logs, filterable by `--level` (repeatable, so
+      # `--level error --level fatal` collects both in one call) and by `--status-code` (which
+      # also takes a wildcard like `5xx`, the same way its own `--help` documents `4xx`).
+      # `--follow` streams live runtime logs rather than a historical window, so it is not used
+      # here — a window this job cannot read stays silently thinner rather than hanging the
+      # scheduled job on a live stream.
       - id: read_logs
-        name: Read production runtime error and 5xx request logs
+        name: Read production error-or-fatal and 5xx request logs
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
@@ -96,12 +105,12 @@ jobs:
           echo "window_end=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           echo "window_start=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
-          ./node_modules/.bin/vercel logs runtime --environment production \
-            --project rolodeck-ai --query 'level:error OR level:fatal' --since 1h --json \
+          ./node_modules/.bin/vercel logs --environment production \
+            --project rolodeck-ai --level error --level fatal --since 1h --json \
             --limit 1000 > "$RUNNER_TEMP/runtime-log.jsonl"
 
-          ./node_modules/.bin/vercel logs requests --environment production \
-            --project rolodeck-ai --query 'httpStatus >= 500' --since 1h --json \
+          ./node_modules/.bin/vercel logs --environment production \
+            --project rolodeck-ai --status-code 5xx --since 1h --json \
             --limit 1000 > "$RUNNER_TEMP/request-log.jsonl"
 
       # Pure parsing and formatting, in TypeScript this repo's own tests cover

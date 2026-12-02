@@ -22,9 +22,15 @@ describe("summariseRuntimeErrors", () => {
     );
     const requestEntries = parseRequestLogEntries(
       [
-        JSON.stringify({ path: "/api/profiles", httpStatus: 500 }),
-        JSON.stringify({ path: "/api/profiles", httpStatus: 500 }),
-        JSON.stringify({ path: "/api/news", httpStatus: 502 }),
+        JSON.stringify({
+          requestPath: "/api/profiles",
+          responseStatusCode: 500,
+        }),
+        JSON.stringify({
+          requestPath: "/api/profiles",
+          responseStatusCode: 500,
+        }),
+        JSON.stringify({ requestPath: "/api/news", responseStatusCode: 502 }),
       ].join("\n"),
     );
 
@@ -52,8 +58,8 @@ describe("summariseRuntimeErrors", () => {
   it("strips a query string from a route before counting it", () => {
     const requestEntries = parseRequestLogEntries(
       JSON.stringify({
-        path: "/auth/callback?code=abc123&state=xyz",
-        httpStatus: 500,
+        requestPath: "/auth/callback?code=abc123&state=xyz",
+        responseStatusCode: 500,
       }),
     );
 
@@ -89,12 +95,12 @@ describe("formatRuntimeErrorsMarkdown", () => {
     const requestEntries = parseRequestLogEntries(
       [
         JSON.stringify({
-          path: "/auth/callback?code=abc123&state=xyz",
-          httpStatus: 500,
+          requestPath: "/auth/callback?code=abc123&state=xyz",
+          responseStatusCode: 500,
         }),
         JSON.stringify({
-          path: "/api/profiles?user=jane.doe@example.com",
-          httpStatus: 502,
+          requestPath: "/api/profiles?user=jane.doe@example.com",
+          responseStatusCode: 502,
         }),
       ].join("\n"),
     );

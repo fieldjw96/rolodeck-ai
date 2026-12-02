@@ -31,13 +31,17 @@ export function summariseRuntimeErrors(
     { path: string; httpStatus: number; count: number }
   >();
   for (const entry of requestEntries) {
-    const path = stripQuery(entry.path);
-    const key = `${entry.httpStatus} ${path}`;
+    const path = stripQuery(entry.requestPath);
+    const key = `${entry.responseStatusCode} ${path}`;
     const existing = routeCounts.get(key);
     if (existing) {
       existing.count += 1;
     } else {
-      routeCounts.set(key, { path, httpStatus: entry.httpStatus, count: 1 });
+      routeCounts.set(key, {
+        path,
+        httpStatus: entry.responseStatusCode,
+        count: 1,
+      });
     }
   }
 
