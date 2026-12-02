@@ -188,8 +188,9 @@ async function readDecisions(
 
 /**
  * The statement that decides which Company Profiles a page is cut from, and in what order: the
- * Sector/Stage filter, not Archived, windowed down to one row per company, wrapped in the
- * `limit + 1` the cursor pages over. Its own function, and exported, so
+ * Sector/Stage filter, not Archived, windowed down to one row per company, ordered newest
+ * `created_at` first with `id` as the tiebreak — the same pair `SearchCursor` carries — and
+ * wrapped in the `limit + 1` the cursor pages over. Its own function, and exported, so
  * `db/search-scale.test.ts` can `EXPLAIN` the statement `searchProfiles` actually runs rather
  * than a hand-copied lookalike of it — the same reason `dealtQuery` is exported from
  * `db/deck.ts`.
