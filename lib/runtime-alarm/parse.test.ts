@@ -55,24 +55,24 @@ describe("parseRuntimeLogEntries", () => {
 describe("parseRequestLogEntries", () => {
   it("parses NDJSON, one record per line", () => {
     const text = [
-      JSON.stringify({ path: "/api/a", httpStatus: 500 }),
-      JSON.stringify({ path: "/api/b", httpStatus: 503 }),
+      JSON.stringify({ requestPath: "/api/a", responseStatusCode: 500 }),
+      JSON.stringify({ requestPath: "/api/b", responseStatusCode: 503 }),
     ].join("\n");
 
     expect(parseRequestLogEntries(text)).toEqual([
-      { path: "/api/a", httpStatus: 500 },
-      { path: "/api/b", httpStatus: 503 },
+      { requestPath: "/api/a", responseStatusCode: 500 },
+      { requestPath: "/api/b", responseStatusCode: 503 },
     ]);
   });
 
   it("skips a record whose field has the wrong shape", () => {
     const text = [
-      JSON.stringify({ path: "/api/a", httpStatus: 500 }),
-      JSON.stringify({ path: "/api/b", httpStatus: "oops" }),
+      JSON.stringify({ requestPath: "/api/a", responseStatusCode: 500 }),
+      JSON.stringify({ requestPath: "/api/b", responseStatusCode: "oops" }),
     ].join("\n");
 
     expect(parseRequestLogEntries(text)).toEqual([
-      { path: "/api/a", httpStatus: 500 },
+      { requestPath: "/api/a", responseStatusCode: 500 },
     ]);
   });
 });
