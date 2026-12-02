@@ -876,33 +876,35 @@ describe("the Roles tab", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.useFakeTimers();
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        (_url: string, init?: RequestInit) =>
-          new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener("abort", () => {
-              reject(
-                new DOMException("The operation was aborted.", "AbortError"),
-              );
-            });
-          }),
-      ),
-    );
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () => {
+                reject(
+                  new DOMException("The operation was aborted.", "AbortError"),
+                );
+              });
+            }),
+        ),
+      );
 
-    renderFull();
-    fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
-    expect(screen.getByText(LOADING_ROLES_TAB_MESSAGE)).toBeInTheDocument();
+      renderFull();
+      fireEvent.click(screen.getByRole("tab", { name: "Roles" }));
+      expect(screen.getByText(LOADING_ROLES_TAB_MESSAGE)).toBeInTheDocument();
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(ROLES_FETCH_TIMEOUT_MS);
-    });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ROLES_FETCH_TIMEOUT_MS);
+      });
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      ROLES_TAB_ERROR_MESSAGE,
-    );
-
-    vi.useRealTimers();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        ROLES_TAB_ERROR_MESSAGE,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
