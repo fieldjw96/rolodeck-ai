@@ -25,6 +25,26 @@ async function login(page: Page, baseURL: string, user: SeededUser) {
   await expect(page).toHaveURL(`${baseURL}/deck`);
 }
 
+/** Clicks one of the Deck's Keep/Pass buttons and waits for its write to land, the same way
+ * `watchlist-pass.spec.ts`'s own `keep()` does: `recordSwipe` (`app/(app)/deck/deck.tsx`) fires
+ * with `keepalive` and nothing in the Deck's own UI waits on it, so a Watchlist visited right
+ * after a decision races that write unless a caller here waits for it instead. */
+async function decide(page: Page, decision: "keep" | "pass") {
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new RegExp(`/api/profiles/[^/]+/${decision}$`).test(response.url()) &&
+        response.request().method() === "POST",
+    ),
+    page
+      .getByRole("button", {
+        name: decision === "keep" ? "Keep" : "Pass",
+        exact: true,
+      })
+      .click(),
+  ]);
+}
+
 test("Keep carries a Profile to the Watchlist and Pass leaves it out", async ({
   page,
   app,
@@ -36,10 +56,10 @@ test("Keep carries a Profile to the Watchlist and Pass leaves it out", async ({
 
   // The Deck deals newest first (`db/deck.ts`), so the second Profile seeded is dealt first.
   await expect(page.getByRole("heading", { name: newer })).toBeVisible();
-  await page.getByRole("button", { name: "Keep", exact: true }).click();
+  await decide(page, "keep");
 
   await expect(page.getByRole("heading", { name: older })).toBeVisible();
-  await page.getByRole("button", { name: "Pass", exact: true }).click();
+  await decide(page, "pass");
 
   await expect(page.getByText(EMPTY_DECK_MESSAGE)).toBeVisible();
 

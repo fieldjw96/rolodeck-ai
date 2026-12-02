@@ -11,12 +11,12 @@ import {
 } from "../lib/runtime-alarm/summary";
 
 /**
- * Ticket #422: turns the two files `.github/workflows/production-runtime-errors.yml`'s
- * `read_logs` step wrote — one `vercel logs runtime` window, one `vercel logs requests`
- * window, both NDJSON — into the redacted aggregate that step goes into a public GitHub
- * issue. The parsing and formatting this calls are `lib/runtime-alarm`'s, and are what the
- * unit tests cover; this file is argv-free glue, the same role `scripts/smoke.ts` plays for
- * `lib/smoke`.
+ * Ticket #435: turns the two files `.github/workflows/production-runtime-errors.yml`'s
+ * `read_logs` step wrote — one `vercel logs --level error --level fatal` window, one
+ * `vercel logs --status-code 5xx` window, both JSON Lines from the same `vercel logs` command
+ * — into the redacted aggregate that step goes into a public GitHub issue. The parsing and
+ * formatting this calls are `lib/runtime-alarm`'s, and are what the unit tests cover; this
+ * file is argv-free glue, the same role `scripts/smoke.ts` plays for `lib/smoke`.
  *
  * Exits 0 whether or not errors were found — finding errors is a successful check, not a
  * failed one, so the workflow's close-alarm step still gets to run on a clean window. Reading

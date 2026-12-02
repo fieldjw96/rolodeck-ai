@@ -183,15 +183,18 @@ describe("the production runtime errors workflow", () => {
 
   it("reads logs only, never vercel deploy, env, or link, and only through the lockfile binary", () => {
     const run = step("read_logs").run ?? "";
-    expect(run).toContain("vercel logs runtime");
-    expect(run).toContain("vercel logs requests");
     expect(run).not.toMatch(/vercel\s+deploy\b/);
     expect(run).not.toMatch(/vercel\s+env\b/);
     expect(run).not.toMatch(/vercel\s+link\b/);
+    // CLI 59.17.0 has no `runtime` or `requests` subcommand: `vercel logs` alone, filtered by
+    // flags, is the whole of its surface this step may call.
+    expect(run).not.toMatch(/vercel\s+logs\s+runtime\b/);
+    expect(run).not.toMatch(/vercel\s+logs\s+requests\b/);
+    expect(run).not.toContain("--follow");
 
-    for (const call of [...run.matchAll(/[^\s(]*vercel\s+logs\b/g)].map(
-      (m) => m[0],
-    )) {
+    const calls = [...run.matchAll(/[^\s(]*vercel\s+logs\b/g)].map((m) => m[0]);
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    for (const call of calls) {
       expect(call).toBe("./node_modules/.bin/vercel logs");
     }
 
@@ -202,8 +205,9 @@ describe("the production runtime errors workflow", () => {
 
   it("queries the exact level and status filters the Ticket specifies", () => {
     const run = step("read_logs").run ?? "";
-    expect(run).toContain("--query 'level:error OR level:fatal'");
-    expect(run).toContain("--query 'httpStatus >= 500'");
+    expect(run).toContain("--level error");
+    expect(run).toContain("--level fatal");
+    expect(run).toContain("--status-code 5xx");
     expect(run).toContain("--since 1h");
     expect(run).toContain("--json");
     expect(run).toContain("--environment production");
