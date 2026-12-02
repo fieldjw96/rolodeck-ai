@@ -62,19 +62,31 @@ _Avoid_: library, dataset, corpus, the pool
 
 **User Profile**:
 One User's stated preferences, which rank their Deck: sectors, stages, area, exclusions. Private
-to that User. Ranks rather than filters, except exclusions; see `docs/adr/0011`. Area is a
-choice, not free text: Bay Area, or not set. Bay Area ranks Bay Area companies higher in the
-Deck; not set ranks by no place at all. The Diary shows Bay Area Events either way, so stating
-an area never widens it.
+to that User. Ranks rather than filters, except excluded Sectors and a stated area's known
+misses; see `docs/adr/0011` and `docs/adr/0034`. Area is a choice, not free text: Bay Area, or
+not set. Bay Area leaves a company known to be outside it out of the Deck and otherwise ranks
+Bay Area companies higher; not set filters nothing and ranks by no place at all. The Diary shows
+Bay Area Events either way, so stating an area never widens it.
 _Avoid_: settings, preferences, brief, an area of your own
+
+**Area**:
+A User Profile's one stated place preference: Bay Area, or not set — no third choice and no free
+text. Once Bay Area is stated, a Company Profile known to be elsewhere — its filled `location` is
+non-null and not a Bay Area city — is left out of the Deck entirely, not merely ranked last; a
+company whose filled location is unknown is not a known miss and still appears, ranked after Bay
+Area companies. Not set filters nothing and ranks the Deck by no place at all. Either way the
+Diary still shows Bay Area Events, and a company already Kept stays on the Watchlist regardless
+of its location. See `docs/adr/0011` and `docs/adr/0034`.
+_Avoid_: location, region, Anywhere
 
 **Deck**:
 The ordered set of Company Profiles a session works through, ranked by the User Profile. Every
-Company Profile not yet swiped appears except those in an excluded Sector, from a Retired Source
-or Archived, and one per company where Siblings would otherwise deal it twice. Each of those
-three exclusions is applied before the Siblings are collapsed, so a company one live,
-un-Archived Source found is dealt under that row rather than lost with the one that was
-excluded. See `docs/adr/0011`, `docs/adr/0024`, `docs/adr/0025` and `docs/adr/0031`.
+Company Profile not yet swiped appears except those in an excluded Sector, from a Retired
+Source, Archived, or — once the User Profile states Bay Area — known to be outside it, and one
+per company where Siblings would otherwise deal it twice. Each of those exclusions is applied
+before the Siblings are collapsed, so a company one live, un-Archived, not-known-elsewhere
+Source found is dealt under that row rather than lost with the one that was excluded. See
+`docs/adr/0011`, `docs/adr/0024`, `docs/adr/0025`, `docs/adr/0031` and `docs/adr/0034`.
 _Avoid_: feed, list, queue
 
 **Keep** / **Pass**:

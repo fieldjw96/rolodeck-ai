@@ -5,9 +5,11 @@ import {
   eq,
   inArray,
   isNotNull,
+  isNull,
   ne,
   notExists,
   notInArray,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -260,8 +262,10 @@ function filledProvenance(
  * company's Show HN row legitimately states the website its YC row leaves blank (docs/adr/0025).
  * A row's own non-null value is never replaced, so
  * two Sources that disagree are never reconciled; that stays deferred by docs/adr/0008 and
- * docs/adr/0024. `deckScore` below ranks on the row's own `sector`, `stage` and `location`
- * rather than this filled view, so a filled location never moves a card.
+ * docs/adr/0024. `deckScore` below ranks on the row's own `sector` and `stage`, but on this same
+ * filled `location` — `filledLocationCity` reads it the way this `location` column does — so a
+ * card showing a filled location is ranked, and omitted by `dealableByArea`, by what it shows
+ * rather than by a field the dealt row itself may leave null. See docs/adr/0034.
  */
 const deckColumns = (db: Database) => ({
   id: profiles.id,
@@ -346,7 +350,57 @@ export type DeckPage = {
  * which is what lets this read the same as `cityOf` with no separate no-comma case. The ranking
  * tests hold this and `isBayArea` to the same answers.
  */
-export const locationCity = sql`lower(regexp_replace(split_part(${profiles.location}, ',', 1), '^[[:space:]]+|[[:space:]]+$', '', 'g'))`;
+function cityOfSql(
+  location: SQL<string | null> | AnyPgColumn,
+): SQL<string | null> {
+  return sql<
+    string | null
+  >`lower(regexp_replace(split_part(${location}, ',', 1), '^[[:space:]]+|[[:space:]]+$', '', 'g'))`;
+}
+
+/** The row's own `location`'s city. See `filledLocationCity` for the value the Deck ranks and
+ * filters by, which is not this one. */
+export const locationCity = cityOfSql(profiles.location);
+
+/**
+ * The city of the location a dealt card shows: `deckColumns`' `filled` location (the row's own,
+ * else the newest Sibling's), read the same way `locationCity` reads the row's own. Both
+ * `dealableByArea` and `deckScore`'s area term rank and omit on this rather than on
+ * `locationCity`, so a card shown as Stockholm is never kept as unknown-location because the
+ * winning row's own field happens to be null, and a card shown as San Francisco is never missed
+ * as a match for the same reason. See docs/adr/0034.
+ */
+function filledLocationCity(db: Database): SQL<string | null> {
+  return cityOfSql(
+    filled<string | null>(db, profiles.location, filler.location),
+  );
+}
+
+/**
+ * Leaves a Company Profile out of what `dealable` answers with when the User Profile's stated
+ * `area` rules it out: the filled location (see `filledLocationCity`) is known and not one of
+ * the area's cities. A company whose filled location is null is never excluded by this — null is
+ * not a claim that it is outside the area, per `isBayArea` in `lib/location/bay-area.ts` — and
+ * stays, ranked after the area's own companies by `deckScore`'s area term.
+ *
+ * `area === null` adds no clause at all, rather than relying on `citiesInArea(null)`'s empty
+ * list: testing "is the filled city in an empty list" would be true for no row, and `or`ed with
+ * "is the filled city null" would exclude every company with a known location the moment no area
+ * is stated, which is the opposite of docs/adr/0011's "stating nothing ranks nothing, and
+ * removes nothing." See docs/adr/0034.
+ */
+export function dealableByArea(
+  db: Database,
+  userProfile: UserProfile,
+): SQL | undefined {
+  if (userProfile.area === null) {
+    return undefined;
+  }
+
+  const city = filledLocationCity(db);
+
+  return or(isNull(city), inArray(city, [...citiesInArea(userProfile.area)]));
+}
 
 const weighted = (matches: SQL, weight: number) =>
   sql`case when ${matches} then ${weight}::int else 0 end`;
@@ -379,8 +433,12 @@ function statesEveryStage(stages: UserProfile["stages"]): boolean {
  * `area`, which `citiesInArea` answers with no cities. The Stage term compiles to the same
  * `false` when `userProfile.stages` states every Stage, for the reason `statesEveryStage`
  * explains.
+ *
+ * The area term ranks on `filledLocationCity`, the same location the dealt card shows, not on
+ * the row's own `location` as the Sector and Stage terms do: see docs/adr/0034. `db` is needed
+ * only for that one term's correlated Sibling subquery.
  */
-export function deckScore(userProfile: UserProfile): SQL<number> {
+export function deckScore(db: Database, userProfile: UserProfile): SQL<number> {
   return sql<number>`(${weighted(
     inArray(profiles.sector, userProfile.sectors),
     DECK_RANK_WEIGHTS.sector,
@@ -390,7 +448,7 @@ export function deckScore(userProfile: UserProfile): SQL<number> {
       : inArray(profiles.stage, userProfile.stages),
     DECK_RANK_WEIGHTS.stage,
   )} + ${weighted(
-    inArray(locationCity, [...citiesInArea(userProfile.area)]),
+    inArray(filledLocationCity(db), [...citiesInArea(userProfile.area)]),
     DECK_RANK_WEIGHTS.area,
   )})`.mapWith(Number);
 }
@@ -453,11 +511,14 @@ const undecidedBy = (db: Database, userId: string) =>
 
 /**
  * One page of the Deck: the whole Catalogue of Company Profiles, minus the ones this reader has
- * already Kept or Passed, the ones in a Sector their User Profile excludes and the ones from a
- * Retired Source, ranked by that User Profile and newest first within a rank. Ranked rather than
- * filtered: a Profile matching nothing the reader stated is still dealt, at the bottom. The two
- * exceptions are the Sector exclusion, which is a preference (docs/adr/0011), and the Retired
- * Source, which is not a preference at all (docs/adr/0025).
+ * already Kept or Passed, the ones in a Sector their User Profile excludes, the ones from a
+ * Retired Source, and — once the User Profile states an area — the ones known to be outside it,
+ * ranked by that User Profile and newest first within a rank. Ranked rather than filtered: a
+ * Profile matching nothing the reader stated is still dealt, at the bottom, and an *unknown*
+ * location is never treated as a known miss. The three exceptions are the Sector exclusion,
+ * which is a preference (docs/adr/0011); the Retired Source, which is not a preference at all
+ * (docs/adr/0025); and the area exclusion, which is a preference only once stated and only for a
+ * known miss (docs/adr/0034).
  *
  * One card per company, not one per Source: of the siblings a Sector exclusion and a Retired
  * Source leave, the first by the Deck's own order is dealt and the rest are not, however the
@@ -485,7 +546,7 @@ export async function readDeckPage(
   // nothing, and both deal the Deck newest-first. See docs/adr/0011.
   const userProfile =
     (await readSavedUserProfile(db, userId)) ?? EMPTY_USER_PROFILE;
-  const score = deckScore(userProfile);
+  const score = deckScore(db, userProfile);
 
   /**
    * Every Company Profile this reader could still be dealt, each carrying its score and its
@@ -525,6 +586,9 @@ export async function readDeckPage(
         // rather than vanishing with it. A company whose every Sibling is archived has no row
         // left here at all, which is what hiding it means. See docs/adr/0031.
         notArchived,
+        // Same position, same reason: a Sibling known to be outside the stated area must not
+        // hide a Sibling whose filled location is in it or unknown. See docs/adr/0034.
+        dealableByArea(db, userProfile),
         undecidedBy(db, userId),
       ),
     )
