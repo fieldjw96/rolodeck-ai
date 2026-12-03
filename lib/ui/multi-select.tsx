@@ -144,8 +144,8 @@ export function MultiSelect({
     switch (event.key) {
       case "Escape":
         event.preventDefault();
-        // Stops here rather than bubbling: inside the Search Dialog, Escape with a list open
-        // closes the list, not the Dialog behind it.
+        // Stops here rather than bubbling: an Escape that closed this list is spent, so an
+        // ancestor that also closes on Escape — a Dialog, say — does not close too.
         event.stopPropagation();
         close();
         break;
@@ -213,7 +213,13 @@ export function MultiSelect({
         // the summary span rather than the button itself: a `combobox` has no name from its own
         // content, and a self-reference is dropped outright by the name computation.
         aria-labelledby={`${labelId} ${summaryId}`}
-        aria-activedescendant={open ? optionId(activeIndex) : undefined}
+        // Only ever the id of an option actually rendered: naming one that is not there is
+        // worse than naming none, which is what an empty `options` would otherwise do.
+        aria-activedescendant={
+          open && options[activeIndex] !== undefined
+            ? optionId(activeIndex)
+            : undefined
+        }
         className={styles.control}
         data-selected={selectedLabels.length > 0 ? "" : undefined}
         onClick={() => (open ? setOpen(false) : openAt("first"))}
