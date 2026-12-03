@@ -218,6 +218,34 @@ describe("searching the Catalogue by Sector and Stage", () => {
     expect(page.profiles.map((profile) => profile.id)).toEqual([matching]);
   });
 
+  it("carries the Source's own company description, which the row's own Source wrote", async () => {
+    await seedProfiles(scratch.db, {
+      count: 1,
+      sector: "ai-ml",
+      stage: "seed",
+    });
+
+    const page = await search({ sectors: ["ai-ml"] });
+
+    expect(page.profiles[0]?.description).toEqual("Seeded for the Deck.");
+  });
+
+  it("carries the matching Sibling's own description, never another Sibling's", async () => {
+    await seedSiblings(scratch.db, {
+      name: "Paired Co",
+      sources: [
+        { source: "yc", sector: "ai-ml", stage: "seed" },
+        { source: "speedrun", sector: "fintech", stage: "seed" },
+      ],
+    });
+
+    const page = await search({ sectors: ["ai-ml"] });
+
+    // `seedSiblings` writes "Found by <source>." as each row's description, so which Sibling
+    // answered is readable off the field itself. Search fills nothing from a Sibling.
+    expect(page.profiles[0]?.description).toEqual("Found by yc.");
+  });
+
   it("lists a company nobody has swiped with no decision", async () => {
     await seedProfiles(scratch.db, {
       count: 1,
