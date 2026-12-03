@@ -176,6 +176,26 @@ describe("GET /api/search and a company already swiped", () => {
   });
 });
 
+describe("GET /api/search's row shape", () => {
+  it("sends the description the Search tab's rows show, with the rest of the row", async () => {
+    await seedProfiles(harness.scratch.db, {
+      count: 1,
+      sector: "ai-ml",
+      stage: "seed",
+    });
+
+    const body = await found("?sector=ai-ml");
+
+    expect(body.profiles[0]).toMatchObject({
+      name: "Startup 0",
+      description: "Seeded for the Deck.",
+      sector: "ai-ml",
+      stage: "seed",
+      decision: null,
+    });
+  });
+});
+
 describe("GET /api/search with input it will not accept", () => {
   it("answers 422 naming sector for an unknown Sector slug", async () => {
     const response = await find("?sector=banana");

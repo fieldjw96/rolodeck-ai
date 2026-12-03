@@ -1,0 +1,115 @@
+/* The multi-select dropdown shared by the Search tab's two filters: a labelled combobox button
+   with its listbox floated under it. The popup is absolutely positioned inside `.field`, so a
+   row of these does not reflow when one opens. */
+
+.field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: min(14rem, 100%);
+}
+
+.label {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--color-on-canvas-muted);
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--space-7);
+  padding: var(--space-2) var(--space-4);
+  border: var(--outline-width) solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  box-shadow: var(--shadow-press);
+}
+
+.control:hover {
+  background: var(--color-surface-muted);
+}
+
+/* A filter that is doing something looks like it is: the accent fill is the one difference
+   between "Any Sector" and a Sector actually picked. */
+.control[data-selected] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+}
+
+.summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  font-size: var(--text-xs);
+}
+
+.control[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+
+.list {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  left: 0;
+  width: max(100%, 14rem);
+  max-height: 18rem;
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  overflow-y: auto;
+  border: var(--outline-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--color-surface-muted);
+}
+
+/* Where the keyboard is, drawn rather than focused: focus stays on the combobox button, so the
+   active option has no `:focus-visible` of its own to show. */
+.option[data-active] {
+  outline: var(--outline-width) solid var(--color-focus-surface);
+  outline-offset: calc(-1 * var(--outline-width));
+}
+
+.option[aria-selected="true"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+  font-weight: var(--weight-semibold);
+}
+
+/* A fixed-width column for the tick, so the labels line up whether or not one is selected. */
+.check {
+  flex: none;
+  width: var(--space-4);
+  font-size: var(--text-xs);
+}
