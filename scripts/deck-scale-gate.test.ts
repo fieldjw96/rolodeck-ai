@@ -123,4 +123,16 @@ describe("the Catalogue-scale Deck check cannot be dropped and still auto-merge"
     );
     expect(deckScaleTest).toContain("profiles_company_key_idx");
   });
+
+  it("never skips, stubs, or isolates any part of the suite, which would leave every string above true while nothing ran", () => {
+    // `describe.skip`, `it.skip`, `it.todo`, `it.skipIf`, `it.skip.each`, their `test.*`
+    // aliases, and `.only` anywhere in the file all leave the name and body of a block as
+    // literal text here — exactly what every assertion above reads — while Vitest does not run
+    // it, or runs only some other block instead. That is the "excluded from the test run"
+    // bypass itself, so it gets its own check rather than relying on the text match above to
+    // notice it.
+    expect(deckScaleTest).not.toMatch(
+      /\b(describe|it|test)\s*\.\s*(skip|todo|only)/,
+    );
+  });
 });
