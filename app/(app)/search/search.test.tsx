@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -22,13 +23,16 @@ vi.mock("next/navigation", () => ({
 }));
 
 import {
+  decisionErrorMessage,
   EMPTY_FILTERS_MESSAGE,
   EMPTY_RESULTS_MESSAGE,
   LOAD_ERROR_MESSAGE,
   LOAD_MORE_ERROR_MESSAGE,
   RATE_LIMITED_DETAIL,
+  ROW_DESCRIPTION_LIMIT,
   Search,
   SEARCH_FETCH_TIMEOUT_MS,
+  truncatedDescription,
 } from "./search";
 
 function jsonResponse(
@@ -43,22 +47,62 @@ function jsonResponse(
   } as Response;
 }
 
-const acme = {
+/** One row as `GET /api/search` sends it, written out rather than inferred so a fixture may
+ * state `location: null` or a decision. */
+type Row = {
+  id: string;
+  name: string;
+  description: string;
+  sector: string;
+  stage: string;
+  location: string | null;
+  decision: "keep" | "pass" | null;
+};
+
+const acme: Row = {
   id: "11111111-1111-1111-1111-111111111111",
   name: "Acme",
+  description: "Acme builds warehouse robots.",
   sector: "hardware-robotics",
   stage: "seed",
   location: "San Francisco, CA",
-  decision: null as "keep" | "pass" | null,
+  decision: null,
 };
+
+/** Comfortably past `ROW_DESCRIPTION_LIMIT`, with a tail that can only be on screen once the
+ * row has actually been expanded. */
+const LONG_DESCRIPTION = `Acme builds warehouse robots that pick, pack and sort without a human in the aisle, and sells them to the logistics operators who already run the buildings. ${"The fleet learns from every shift. ".repeat(3)}Only the whole description says kumquat.`;
+
+/** Opens one of the two dropdowns if it is not already open, clicks an option in it, and closes
+ * it again — a reader picking one filter and moving on. The list staying open through a
+ * selection is `lib/ui/multi-select.test.tsx`'s own assertion, not this file's. */
+function pick(filter: "Sector" | "Stage", option: string | RegExp) {
+  const control = screen.getByRole("combobox", { name: new RegExp(filter) });
+
+  if (control.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(control);
+  }
+
+  fireEvent.click(screen.getByRole("option", { name: option }));
+  fireEvent.keyDown(control, { key: "Escape" });
+}
+
+const sectorFilter = () => screen.getByRole("combobox", { name: /Sector/ });
+const stageFilter = () => screen.getByRole("combobox", { name: /Stage/ });
+
+const searchCalls = (fetchMock: { mock: { calls: unknown[][] } }) =>
+  fetchMock.mock.calls
+    .map((call) => String(call[0]))
+    .filter((url) => url.startsWith("/api/search"));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  replace.mockClear();
   currentSearchParams = new URLSearchParams();
 });
 
-describe("the Search tab", () => {
+describe("the Search tab's filters", () => {
   it("does not fetch anything when no Sector or Stage is picked", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
@@ -69,17 +113,14 @@ describe("the Search tab", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("fetches GET /api/search with the Sector checked, and lists what comes back", async () => {
+  it("fetches GET /api/search with the Sector picked, and lists what comes back", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse({ profiles: [acme], next_cursor: null }),
     );
     vi.stubGlobal("fetch", fetchMock);
 
     render(<Search />);
-
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
-    );
+    pick("Sector", /Hardware & robotics/);
 
     expect(await screen.findByText("Acme")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
@@ -88,6 +129,133 @@ describe("the Search tab", () => {
     );
   });
 
+  it("ORs several Sectors and ANDs the Stages, in the request and in the URL", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ profiles: [acme], next_cursor: null }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Search />);
+    pick("Sector", "Fintech");
+    pick("Sector", "Security");
+    pick("Stage", "Seed");
+    pick("Stage", "Series A");
+
+    await screen.findByText("Acme");
+
+    const last = searchCalls(fetchMock).at(-1) ?? "";
+    expect(last).toContain("sector=fintech");
+    expect(last).toContain("sector=security");
+    expect(last).toContain("stage=seed");
+    expect(last).toContain("stage=series-a");
+
+    expect(currentSearchParams.getAll("sector")).toEqual([
+      "fintech",
+      "security",
+    ]);
+    expect(currentSearchParams.getAll("stage")).toEqual(["seed", "series-a"]);
+  });
+
+  it("unselects a Sector again, and stops querying once both filters are empty", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ profiles: [acme], next_cursor: null }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Search />);
+    pick("Sector", "Fintech");
+    await screen.findByText("Acme");
+
+    const before = searchCalls(fetchMock).length;
+    pick("Sector", "Fintech");
+
+    expect(await screen.findByText(EMPTY_FILTERS_MESSAGE)).toBeInTheDocument();
+    expect(searchCalls(fetchMock)).toHaveLength(before);
+    expect(currentSearchParams.getAll("sector")).toEqual([]);
+  });
+
+  it("picks a Sector with the keyboard alone", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ profiles: [acme], next_cursor: null }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Search />);
+
+    // Open, arrow to the second option, select it, close again: no pointer anywhere.
+    fireEvent.keyDown(sectorFilter(), { key: "Enter" });
+    fireEvent.keyDown(sectorFilter(), { key: "ArrowDown" });
+    fireEvent.keyDown(sectorFilter(), { key: " " });
+    fireEvent.keyDown(sectorFilter(), { key: "Escape" });
+
+    expect(await screen.findByText("Acme")).toBeInTheDocument();
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(currentSearchParams.getAll("sector")).toEqual(["developer-tools"]);
+  });
+
+  it("unselects a Stage with the keyboard alone", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ profiles: [acme], next_cursor: null }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Search />);
+    pick("Stage", "Seed");
+    await screen.findByText("Acme");
+
+    // Reopening lands on the option already selected, so one Enter takes it back off without
+    // arrowing anywhere.
+    fireEvent.keyDown(stageFilter(), { key: "ArrowDown" });
+    fireEvent.keyDown(stageFilter(), { key: "Enter" });
+
+    expect(await screen.findByText(EMPTY_FILTERS_MESSAGE)).toBeInTheDocument();
+    expect(currentSearchParams.getAll("stage")).toEqual([]);
+  });
+
+  it("reads the filters already in the URL on mount, fetches once, and shows them picked", async () => {
+    currentSearchParams = new URLSearchParams("sector=fintech&stage=seed");
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ profiles: [], next_cursor: null }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Search />);
+
+    await screen.findByText(EMPTY_RESULTS_MESSAGE);
+    expect(searchCalls(fetchMock)).toHaveLength(1);
+    expect(sectorFilter()).toHaveAccessibleName("Sector Fintech");
+    expect(stageFilter()).toHaveAccessibleName("Stage Seed");
+
+    fireEvent.click(sectorFilter());
+    expect(screen.getByRole("option", { name: "Fintech" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("offers Not stated as a Stage, the same label the rest of the app uses", () => {
+    vi.stubGlobal("fetch", vi.fn());
+
+    render(<Search />);
+    fireEvent.click(stageFilter());
+
+    expect(
+      screen.getByRole("option", { name: "Not stated" }),
+    ).toBeInTheDocument();
+  });
+
+  it("drops a slug the URL names that is not a known Sector or Stage", () => {
+    currentSearchParams = new URLSearchParams("sector=not-a-real-sector");
+    vi.stubGlobal("fetch", vi.fn());
+
+    render(<Search />);
+
+    expect(screen.getByText(EMPTY_FILTERS_MESSAGE)).toBeInTheDocument();
+    expect(sectorFilter()).toHaveAccessibleName("Sector Any Sector");
+  });
+});
+
+describe("the Search tab's states", () => {
   it("shows an explicit empty state when nothing matches, rather than a blank screen", async () => {
     vi.stubGlobal(
       "fetch",
@@ -95,9 +263,7 @@ describe("the Search tab", () => {
     );
 
     render(<Search />);
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
-    );
+    pick("Sector", /Hardware & robotics/);
 
     expect(await screen.findByText(EMPTY_RESULTS_MESSAGE)).toBeInTheDocument();
   });
@@ -110,56 +276,11 @@ describe("the Search tab", () => {
     );
 
     render(<Search />);
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
-    );
+    pick("Sector", /Hardware & robotics/);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       LOAD_ERROR_MESSAGE,
     );
-  });
-
-  it("names a Kept or Passed company's decision", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        jsonResponse({
-          profiles: [{ ...acme, decision: "keep" }],
-          next_cursor: null,
-        }),
-      ),
-    );
-
-    render(<Search />);
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
-    );
-
-    expect(await screen.findByText("Kept")).toBeInTheDocument();
-  });
-
-  it("reads the filters already in the URL on mount, and fetches once for them", async () => {
-    currentSearchParams = new URLSearchParams("sector=fintech&stage=seed");
-    const fetchMock = vi.fn(async () =>
-      jsonResponse({ profiles: [], next_cursor: null }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    render(<Search />);
-
-    await screen.findByText(EMPTY_RESULTS_MESSAGE);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("checkbox", { name: "Fintech" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Seed" })).toBeChecked();
-  });
-
-  it("drops a slug the URL names that is not a known Sector or Stage", () => {
-    currentSearchParams = new URLSearchParams("sector=not-a-real-sector");
-    vi.stubGlobal("fetch", vi.fn());
-
-    render(<Search />);
-
-    expect(screen.getByText(EMPTY_FILTERS_MESSAGE)).toBeInTheDocument();
   });
 
   it("honours Retry-After on a 429 rather than leaving the reader on loading forever", async () => {
@@ -181,9 +302,7 @@ describe("the Search tab", () => {
     );
 
     render(<Search />);
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
-    );
+    pick("Sector", /Hardware & robotics/);
 
     await vi.advanceTimersByTimeAsync(1_000);
     expect(await screen.findByText("Acme")).toBeInTheDocument();
@@ -201,13 +320,291 @@ describe("the Search tab", () => {
     );
 
     render(<Search />);
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
-    );
+    pick("Sector", /Hardware & robotics/);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       RATE_LIMITED_DETAIL,
     );
+  });
+
+  it("loads another page onto the end of the list", async () => {
+    const second = {
+      ...acme,
+      id: "22222222-2222-2222-2222-222222222222",
+      name: "Beta Robotics",
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({ profiles: [acme], next_cursor: "cursor-1" }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ profiles: [second], next_cursor: null }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Search />);
+    pick("Sector", /Hardware & robotics/);
+
+    await screen.findByText("Acme");
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+
+    expect(await screen.findByText("Beta Robotics")).toBeInTheDocument();
+    expect(screen.getByText("Acme")).toBeInTheDocument();
+    expect(searchCalls(fetchMock).at(-1)).toContain("cursor=cursor-1");
+    // The last page has no cursor, so there is nothing left to load.
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+});
+
+describe("a Search result row", () => {
+  async function renderRow(overrides: Partial<Row> = {}): Promise<void> {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          profiles: [{ ...acme, ...overrides }],
+          next_cursor: null,
+        }),
+      ),
+    );
+
+    render(<Search />);
+    pick("Sector", /Hardware & robotics/);
+    await screen.findByText(overrides.name ?? acme.name);
+  }
+
+  it("is one full-width row per company, naming its Sector, Stage, location and description", async () => {
+    await renderRow();
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(1);
+
+    const row = within(rows[0]!);
+    expect(row.getByRole("heading", { name: "Acme" })).toBeInTheDocument();
+    expect(row.getByText("Hardware & robotics")).toBeInTheDocument();
+    expect(row.getByText("Seed")).toBeInTheDocument();
+    expect(row.getByText("San Francisco, CA")).toBeInTheDocument();
+    expect(row.getByText("Acme builds warehouse robots.")).toBeInTheDocument();
+  });
+
+  it("leaves the Location field off a company whose Source stated none", async () => {
+    await renderRow({ location: null });
+
+    expect(screen.queryByText("Location")).toBeNull();
+  });
+
+  it("names a Kept or Passed company's decision", async () => {
+    await renderRow({ decision: "keep" });
+
+    expect(screen.getByText("Kept")).toBeInTheDocument();
+  });
+
+  it("names a Passed company's decision", async () => {
+    await renderRow({ decision: "pass" });
+
+    expect(screen.getByText("Passed")).toBeInTheDocument();
+  });
+
+  it("shows a short description in full, with nothing to expand", async () => {
+    await renderRow();
+
+    expect(screen.getByText(acme.description)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Show the whole description/ }),
+    ).toBeNull();
+  });
+
+  it("truncates a long description with an ellipsis, and expands and collapses it in place", async () => {
+    await renderRow({ description: LONG_DESCRIPTION });
+
+    const truncated = screen.getByText(/^Acme builds warehouse robots/);
+    expect(truncated).toHaveTextContent("…");
+    expect(screen.queryByText(/kumquat/)).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Show the whole description of Acme",
+      }),
+    );
+
+    expect(screen.getByText(/kumquat/)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Shorten the description of Acme" }),
+    );
+
+    expect(screen.queryByText(/kumquat/)).toBeNull();
+  });
+
+  it("expands without opening the company, so the expand control is not a row click", async () => {
+    await renderRow({ description: LONG_DESCRIPTION });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Show the whole description of Acme",
+      }),
+    );
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("opening a Search result", () => {
+  /** One row, with `POST /api/profiles/:id/keep` and `/pass` answered by `decision`. */
+  function stubSearchAndDecisions(
+    decision: () => Response | Promise<Response>,
+    profile: Row = acme,
+  ) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+
+      return url.startsWith("/api/search")
+        ? jsonResponse({ profiles: [profile], next_cursor: null })
+        : await decision();
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    return fetchMock;
+  }
+
+  const ok = () => ({ ok: true, status: 200 }) as Response;
+
+  async function openAcme(): Promise<HTMLElement> {
+    render(<Search />);
+    pick("Sector", /Hardware & robotics/);
+    fireEvent.click(await screen.findByRole("button", { name: "Open Acme" }));
+
+    return screen.getByRole("dialog", { name: "Acme" });
+  }
+
+  it("opens the company's own profile detail, with its description", async () => {
+    stubSearchAndDecisions(ok);
+
+    const dialog = await openAcme();
+
+    expect(
+      within(dialog).getByRole("heading", { name: "Acme" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Acme builds warehouse robots."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: "Company" })).toBeTruthy();
+  });
+
+  it("Keeps the company through the existing swipe route, and the row says Kept", async () => {
+    const fetchMock = stubSearchAndDecisions(ok);
+
+    const dialog = await openAcme();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep" }));
+
+    expect(await screen.findByText("Kept")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/profiles/${acme.id}/keep`,
+      expect.objectContaining({ method: "POST" }),
+    );
+    // The decision closes the Dialog; the row stays, now badged.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open Acme" })).toBeTruthy();
+  });
+
+  it("Passes the company through the existing swipe route, and the row says Passed", async () => {
+    const fetchMock = stubSearchAndDecisions(ok);
+
+    const dialog = await openAcme();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Pass" }));
+
+    expect(await screen.findByText("Passed")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/profiles/${acme.id}/pass`,
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("replaces a decision already on record rather than leaving the old badge", async () => {
+    stubSearchAndDecisions(ok, { ...acme, decision: "pass" });
+
+    render(<Search />);
+    pick("Sector", /Hardware & robotics/);
+    await screen.findByText("Passed");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Acme" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Acme" })).getByRole("button", {
+        name: "Keep",
+      }),
+    );
+
+    expect(await screen.findByText("Kept")).toBeInTheDocument();
+    expect(screen.queryByText("Passed")).toBeNull();
+  });
+
+  it("says so and offers a retry when a decision fails, rather than badging it anyway", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let attempts = 0;
+    stubSearchAndDecisions(() => {
+      attempts += 1;
+      return attempts === 1
+        ? ({ ok: false, status: 500 } as Response)
+        : ({ ok: true, status: 200 } as Response);
+    });
+
+    const dialog = await openAcme();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      decisionErrorMessage("Acme", "keep"),
+    );
+    expect(screen.queryByText("Kept")).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByText("Kept")).toBeInTheDocument();
+  });
+
+  it("closes on Escape, leaving the row unjudged", async () => {
+    stubSearchAndDecisions(ok);
+
+    const dialog = await openAcme();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Kept")).toBeNull();
+    expect(screen.queryByText("Passed")).toBeNull();
+  });
+
+  it("closes when the filters change, rather than hanging over results it is not part of", async () => {
+    stubSearchAndDecisions(ok);
+
+    await openAcme();
+    pick("Stage", "Seed");
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("truncating a row's description", () => {
+  it("leaves one that fits alone, so a short description has nothing to expand", () => {
+    expect(truncatedDescription("Acme builds robots.")).toBeNull();
+    expect(truncatedDescription("x".repeat(ROW_DESCRIPTION_LIMIT))).toBeNull();
+  });
+
+  it("cuts at a word boundary and ends in an ellipsis", () => {
+    const truncated = truncatedDescription(`${"word ".repeat(80)}tail`);
+
+    expect(truncated).not.toBeNull();
+    expect(truncated!.endsWith("…")).toBe(true);
+    expect(truncated!).toMatch(/word…$/);
+    expect(truncated!.length).toBeLessThanOrEqual(ROW_DESCRIPTION_LIMIT + 1);
+  });
+
+  it("cuts a single unbroken word rather than showing the whole of it", () => {
+    const truncated = truncatedDescription(
+      "x".repeat(ROW_DESCRIPTION_LIMIT * 2),
+    );
+
+    expect(truncated).toBe(`${"x".repeat(ROW_DESCRIPTION_LIMIT)}…`);
   });
 });
 
@@ -250,9 +647,7 @@ describe("a page of Search that never arrives", () => {
     stubNeverAnswers();
 
     render(<Search />);
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
-    );
+    pick("Sector", /Hardware & robotics/);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SEARCH_FETCH_TIMEOUT_MS);
@@ -280,9 +675,7 @@ describe("a page of Search that never arrives", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<Search />);
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: /Hardware & robotics/ }),
-    );
+    pick("Sector", /Hardware & robotics/);
 
     await settle();
     expect(screen.getByText("Acme")).toBeInTheDocument();

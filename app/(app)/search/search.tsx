@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { SECTOR_LABELS } from "../../../db/sector-labels";
 import { STAGE_LABELS } from "../../../db/stage-labels";
 import { Dialog } from "../../../lib/ui/dialog";
-import { MultiSelect, type MultiSelectOption } from "../../../lib/ui/multi-select";
+import {
+  MultiSelect,
+  type MultiSelectOption,
+} from "../../../lib/ui/multi-select";
 import { ProfileCard } from "../../../lib/ui/profile-card";
 import { StateNotice } from "../../../lib/ui/state-notice";
 import styles from "./search.module.css";
@@ -117,10 +120,7 @@ export const LOAD_MORE_ERROR_MESSAGE = "Couldn't load more results.";
 
 /** Names both the decision and the company, so a failed Keep is never mistaken for a failed
  * Pass or for a different row's. Mirrors `passErrorMessage` on the Watchlist. */
-export function decisionErrorMessage(
-  name: string,
-  decision: Decision,
-): string {
+export function decisionErrorMessage(name: string, decision: Decision): string {
   return `Couldn't ${DECISION_VERB[decision]} ${name}.`;
 }
 

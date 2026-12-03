@@ -53,7 +53,7 @@ export function MultiSelect({
 }: MultiSelectProps) {
   const baseId = useId();
   const labelId = `${baseId}-label`;
-  const buttonId = `${baseId}-button`;
+  const summaryId = `${baseId}-summary`;
   const listId = `${baseId}-list`;
   const optionId = (index: number) => `${baseId}-option-${index}`;
 
@@ -204,21 +204,24 @@ export function MultiSelect({
       <button
         ref={button}
         type="button"
-        id={buttonId}
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
         // The filter's name then what is picked, in that order, so the control announces as
-        // "Sector, Fintech +2" rather than as a bare summary with no subject.
-        aria-labelledby={`${labelId} ${buttonId}`}
+        // "Sector Fintech +2" rather than as a bare summary with no subject. The second id is
+        // the summary span rather than the button itself: a `combobox` has no name from its own
+        // content, and a self-reference is dropped outright by the name computation.
+        aria-labelledby={`${labelId} ${summaryId}`}
         aria-activedescendant={open ? optionId(activeIndex) : undefined}
         className={styles.control}
         data-selected={selectedLabels.length > 0 ? "" : undefined}
         onClick={() => (open ? setOpen(false) : openAt("first"))}
         onKeyDown={onKeyDown}
       >
-        <span className={styles.summary}>{summary}</span>
+        <span id={summaryId} className={styles.summary}>
+          {summary}
+        </span>
         <span aria-hidden="true" className={styles.chevron}>
           ▾
         </span>
@@ -237,10 +240,10 @@ export function MultiSelect({
             const isSelected = selected.includes(option.value);
 
             return (
-              /* eslint-disable-next-line jsx-a11y/click-events-have-key-events --
-                 The whole widget's keyboard contract is the combobox button's own `onKeyDown`
-                 above, which is what `aria-activedescendant` exists for: an option that handled
-                 keys itself would need focus, which this pattern deliberately never gives it. */
+              /* No `onKeyDown` of its own: the whole widget's keyboard contract is the combobox
+                 button's, above, which is what `aria-activedescendant` exists for. An option
+                 that handled keys itself would need focus, which this pattern deliberately
+                 never gives it. */
               <li
                 key={option.value}
                 id={optionId(index)}
