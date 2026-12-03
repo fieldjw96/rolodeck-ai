@@ -22,7 +22,19 @@ the report to one persona, and an id that is not one exits non-zero naming the i
 connection that fails exits non-zero with `describeFailure`, the same way
 `npm run measure:profile-duplicates` does.
 
-Nothing runs this on a schedule. That is Ticket #386.
+## Running it on a schedule
+
+`.github/workflows/coverage-report.yml`, named **Coverage report**, runs it against production
+every Monday at 17:00 UTC — after that day's weekly Sources and after the 16:10 freshness check
+(`ingest-freshness.yml`) — and can also be run by hand from the Actions tab
+(`workflow_dispatch`). Read the result on the run itself: its job summary holds the same
+Markdown `npm run report:coverage` prints to stdout, and its `coverage-report` artifact holds
+the JSON, kept for 90 days.
+
+It is a second reader of `ROLODECK_INGEST_DATABASE_URL` through this same read-only report —
+nothing new to grant, and nothing it does writes to the database. It is not an ingest Source: it
+does not call `ingest-run.yml`, and `ingestSources()` in `lib/ingest/workflow-schedules.ts` does
+not list it.
 
 ## Read-only, through `rolodeck_ingest`
 
