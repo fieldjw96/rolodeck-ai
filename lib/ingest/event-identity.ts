@@ -41,7 +41,11 @@ export type EventIdentityRow = {
  * the same start with a compatible title and venue. Carried so the coverage report can say what
  * is holding a group together without naming the Event.
  */
-export type EventJoinRule = "url" | "external-id" | "title+start+venue";
+export type EventJoinRule =
+  | "url"
+  | "external-id"
+  | "title+start+venue"
+  | "title+start+one-venue-stated";
 
 /** One join the rules made. `ids` is in id order, so a pair reads the same however it arrived. */
 export type EventJoin = {
@@ -452,10 +456,19 @@ function nonIdentifyingKeysOf(
  *    `VEVENT` of which links `https://www.techmeme.com/` — from reading as one Event.
  * 2. **Otherwise the same start, with a compatible title and the same venue, is the same Event.**
  *    `startKey`, `venueKey` and `titlesAreCompatible` are the whole of it.
+ * 2b. **The same start, an equal title, and one Listing silent about the venue is still the same
+ *    Event.** A Source that states no venue has not stated a different one — Ticket #446's
+ *    reading of the same "a `location` of null is always kept" principle `readDiary` already
+ *    applies to the area filter — so a null `venueKey` on one side of an otherwise exact pair is
+ *    no longer what keeps it apart. The title test here is `normalisedEventTitle` equality
+ *    rather than rule 2's prefix-compatible `titlesAreCompatible`, deliberately narrower: a
+ *    Listing silent about the venue is already giving up one of the two signals rule 2 needs, so
+ *    the other one — the title — is required to agree exactly rather than merely be compatible.
  * 3. **Never the start and the venue alone.** Cerebral Valley states "San Francisco, CA" for
  *    nearly everything, and two different Events can start at the same minute in one city, so a
  *    bucket of rows sharing a start and a venue is not a group — only the pairs within it whose
- *    titles agree are joined.
+ *    titles agree are joined. Two Listings that agree about neither the venue nor the title are
+ *    never joined by 2b either: a shared start is not enough.
  */
 export function resolveEvents(
   rows: readonly EventIdentityRow[],
@@ -511,6 +524,35 @@ export function resolveEvents(
 
         if (titlesAreCompatible(first.name, second.name)) {
           join("title+start+venue", first, second);
+        }
+      }
+    }
+  }
+
+  // Rule 2b, for the pairs rule 2's own bucket keys never put together: one Listing silent
+  // about the venue and the other stating one, at the same start, with the title agreeing
+  // exactly rather than merely compatibly. Bucketed on the start alone, so every pair sharing
+  // it is compared; the venue and title tests inside the loop are what keep a bucket of
+  // several unrelated Listings at one minute from joining more than the one pair that agrees.
+  for (const [, bucket] of bucketsOf(rows, (row) => [startKey(row)])) {
+    for (let i = 0; i < bucket.length; i += 1) {
+      for (let j = i + 1; j < bucket.length; j += 1) {
+        const first = bucket[i]!;
+        const second = bucket[j]!;
+        const firstVenue = venueKey(first.location);
+        const secondVenue = venueKey(second.location);
+        const exactlyOneVenueStated =
+          (firstVenue === null) !== (secondVenue === null);
+
+        const firstTitle = normalisedEventTitle(first.name);
+        const secondTitle = normalisedEventTitle(second.name);
+
+        if (
+          exactlyOneVenueStated &&
+          firstTitle.length > 0 &&
+          firstTitle === secondTitle
+        ) {
+          join("title+start+one-venue-stated", first, second);
         }
       }
     }

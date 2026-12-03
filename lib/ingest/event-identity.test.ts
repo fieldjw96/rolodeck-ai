@@ -529,7 +529,10 @@ describe("what the rules refuse to join", () => {
     expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
   });
 
-  it("leaves a stated venue and a missing one apart", () => {
+  it("joins a stated venue and a missing one when the start and the title both agree exactly, per Ticket #446", () => {
+    // A Source that states no venue has not stated a different one, so this is no longer "a
+    // stated venue and a missing one apart" — it is rule 2b, not rule 3's "never the start and
+    // the venue alone", because the title agrees too.
     const rows = [
       row("a", {
         name: "Sprocket Summit",
@@ -545,7 +548,55 @@ describe("what the rules refuse to join", () => {
       }),
     ];
 
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
+    expect(resolveEvents(rows).joins).toEqual([
+      { rule: "title+start+one-venue-stated", ids: ["a", "b"] },
+    ]);
+  });
+
+  it("still leaves a stated venue and a missing one apart when the titles disagree", () => {
+    // Two same-time Events in one city stay two: rule 2b needs the title to agree exactly, and
+    // this pair gives it nothing else to go on either, since one states no venue at all.
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Series A Fundraising Workshop",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: null,
+        url: "https://example.com/two",
+      }),
+    ];
+
     expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("only requires a compatible, not an exactly equal, title when both state the same venue", () => {
+    // Unchanged by rule 2b: two Listings that both state "San Francisco, CA" still join on
+    // rule 2's own prefix-compatible test, not on 2b's exact one.
+    const rows = [
+      row("a", {
+        name: AGENTICS_LUMA,
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+      }),
+      row("b", {
+        name: AGENTICS_MEETUP,
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
   });
 
   it("joins two rows that both state no venue and the same day, titles agreeing", () => {
