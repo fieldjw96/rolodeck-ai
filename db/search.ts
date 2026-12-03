@@ -116,6 +116,10 @@ export const searchQuerySchema = z.object({
 export type SearchProfile = {
   id: string;
   name: string;
+  /** The Source's own company description — the pitch the row's Source wrote, `notNull` in
+   * `db/schema.ts`. This row's own, never a Sibling's, for the same reason `sector`, `stage` and
+   * `location` are: Search is a direct filter and fills nothing. */
+  description: string;
   sector: string;
   stage: string;
   location: string | null;
@@ -196,8 +200,8 @@ async function readDecisions(
  * `db/deck.ts`.
  *
  * Deliberately not the Deck's query: no `deckScore`, no `DECK_RANK_WEIGHTS`, no area filter, no
- * `undecidedBy`, and no Sibling field fill — `sector`, `stage` and `location` are each the row's
- * own value, never a Sibling's. The one thing shared with `db/deck.ts` is `companyPartition`,
+ * `undecidedBy`, and no Sibling field fill — `description`, `sector`, `stage` and `location` are
+ * each the row's own value, never a Sibling's. The one thing shared with `db/deck.ts` is `companyPartition`,
  * read here as a plain `partition by` target over the already-filtered rows rather than inside
  * a correlated subquery, so a seq scan under it never runs once per row of the Catalogue.
  */
@@ -219,6 +223,7 @@ export function searchQuery(
     .select({
       id: profiles.id,
       name: profiles.name,
+      description: profiles.description,
       sector: profiles.sector,
       stage: profiles.stage,
       location: profiles.location,
@@ -247,6 +252,7 @@ export function searchQuery(
     .select({
       id: matched.id,
       name: matched.name,
+      description: matched.description,
       sector: matched.sector,
       stage: matched.stage,
       location: matched.location,
@@ -301,6 +307,7 @@ export async function searchProfiles(
     profiles: page.map((row) => ({
       id: row.id,
       name: row.name,
+      description: row.description,
       sector: row.sector,
       stage: row.stage,
       location: row.location,
