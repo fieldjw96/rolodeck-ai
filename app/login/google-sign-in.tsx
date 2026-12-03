@@ -25,7 +25,14 @@ export function GoogleSignIn({ error }: { error?: unknown }) {
   return (
     <div className={styles.panel}>
       <div className={styles.branding}>
-        <Image src={icon} alt="" aria-hidden="true" width={24} height={24} className={styles.icon} />
+        <Image
+          src={icon}
+          alt=""
+          aria-hidden="true"
+          width={24}
+          height={24}
+          className={styles.icon}
+        />
         <p className={styles.wordmark}>Rolodeck AI</p>
       </div>
       <h1 className={styles.title}>Sign in</h1>

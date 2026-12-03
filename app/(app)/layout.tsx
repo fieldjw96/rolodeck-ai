@@ -47,7 +47,14 @@ export default async function AppLayout({
       <header className={styles.header}>
         <div className={styles.bar}>
           <div className={styles.branding}>
-            <Image src={icon} alt="" aria-hidden="true" width={26} height={26} className={styles.icon} />
+            <Image
+              src={icon}
+              alt=""
+              aria-hidden="true"
+              width={26}
+              height={26}
+              className={styles.icon}
+            />
             <span className={styles.wordmark}>Rolodeck AI</span>
           </div>
           <Nav />

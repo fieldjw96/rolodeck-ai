@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-const fs = require("fs");
-const path = require("path");
-const zlib = require("zlib");
+import fs from "fs";
+import path from "path";
+import zlib from "zlib";
 
 // Create minimal but valid PNG files
-function createPNG(width, height, r, g, b) {
+function createPNG(width, height, r, g, b, isICO = false) {
   // PNG signature
   const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -13,7 +13,7 @@ function createPNG(width, height, r, g, b) {
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   ihdr.writeUInt8(8, 8); // bit depth
-  ihdr.writeUInt8(2, 9); // color type (2 = RGB)
+  ihdr.writeUInt8(isICO ? 6 : 2, 9); // color type (6 = RGBA for ICO, 2 = RGB for regular PNG)
   ihdr.writeUInt8(0, 10); // compression method
   ihdr.writeUInt8(0, 11); // filter method
   ihdr.writeUInt8(0, 12); // interlace method
@@ -22,13 +22,17 @@ function createPNG(width, height, r, g, b) {
 
   // IDAT chunk (image data)
   const scanlines = [];
+  const bytesPerPixel = isICO ? 4 : 3; // RGBA or RGB
   for (let i = 0; i < height; i++) {
-    const scanline = Buffer.alloc(1 + width * 3); // filter byte + RGB data
+    const scanline = Buffer.alloc(1 + width * bytesPerPixel); // filter byte + pixel data
     scanline[0] = 0; // filter type 0 (None)
     for (let j = 0; j < width; j++) {
-      scanline[1 + j * 3] = r;
-      scanline[1 + j * 3 + 1] = g;
-      scanline[1 + j * 3 + 2] = b;
+      scanline[1 + j * bytesPerPixel] = r;
+      scanline[1 + j * bytesPerPixel + 1] = g;
+      scanline[1 + j * bytesPerPixel + 2] = b;
+      if (isICO) {
+        scanline[1 + j * bytesPerPixel + 3] = 255; // Alpha channel
+      }
     }
     scanlines.push(scanline);
   }
@@ -90,8 +94,8 @@ function createSimpleICO(width, height) {
   dirEntry.writeUInt16LE(1, 4); // Color planes
   dirEntry.writeUInt16LE(32, 6); // Bits per pixel
 
-  // Create a simple colored image for the ICO
-  const pngData = createPNG(width, height, 48, 70, 213); // Cobalt color
+  // Create a simple colored image for the ICO (RGBA format)
+  const pngData = createPNG(width, height, 48, 70, 213, true); // Cobalt color, RGBA for ICO
 
   dirEntry.writeUInt32LE(pngData.length, 8); // Size
   dirEntry.writeUInt32LE(22, 12); // Offset (6 + 16)
@@ -99,29 +103,33 @@ function createSimpleICO(width, height) {
   return Buffer.concat([header, dirEntry, pngData]);
 }
 
-try {
-  console.log("Creating icon files...");
+async function main() {
+  try {
+    console.log("Creating icon files...");
 
-  // Create icon.png (512x512) - Cobalt with centered R
-  console.log("Creating icon.png (512x512)...");
-  const icon512 = createPNG(512, 512, 48, 70, 213);
-  fs.writeFileSync(path.join("app", "icon.png"), icon512);
-  console.log("✓ app/icon.png");
+    // Create icon.png (512x512) - Cobalt with centered R
+    console.log("Creating icon.png (512x512)...");
+    const icon512 = createPNG(512, 512, 48, 70, 213);
+    fs.writeFileSync(path.join("app", "icon.png"), icon512);
+    console.log("✓ app/icon.png");
 
-  // Create apple-icon.png (180x180)
-  console.log("Creating apple-icon.png (180x180)...");
-  const icon180 = createPNG(180, 180, 48, 70, 213);
-  fs.writeFileSync(path.join("app", "apple-icon.png"), icon180);
-  console.log("✓ app/apple-icon.png");
+    // Create apple-icon.png (180x180)
+    console.log("Creating apple-icon.png (180x180)...");
+    const icon180 = createPNG(180, 180, 48, 70, 213);
+    fs.writeFileSync(path.join("app", "apple-icon.png"), icon180);
+    console.log("✓ app/apple-icon.png");
 
-  // Create favicon.ico (using 32x32)
-  console.log("Creating favicon.ico...");
-  const favicon = createSimpleICO(32, 32);
-  fs.writeFileSync(path.join("app", "favicon.ico"), favicon);
-  console.log("✓ app/favicon.ico");
+    // Create favicon.ico (using 32x32)
+    console.log("Creating favicon.ico...");
+    const favicon = createSimpleICO(32, 32);
+    fs.writeFileSync(path.join("app", "favicon.ico"), favicon);
+    console.log("✓ app/favicon.ico");
 
-  console.log("\n✓ All icon files created successfully!");
-} catch (error) {
-  console.error("Error creating icons:", error);
-  process.exit(1);
+    console.log("\n✓ All icon files created successfully!");
+  } catch (error) {
+    console.error("Error creating icons:", error);
+    process.exit(1);
+  }
 }
+
+main();
