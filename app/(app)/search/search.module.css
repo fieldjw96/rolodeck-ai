@@ -18,14 +18,15 @@
   color: var(--color-on-canvas);
 }
 
+/* No stacking context of its own, deliberately: an open listbox carries `z-index: 2` in
+   `multi-select.module.css`, which clears both `.expand` below and the sticky nav's own 1 in
+   `layout.module.css` on the root stacking context. Isolating the filters here would scope that
+   2 inside them and leave the whole group competing with the rows on DOM order instead, which
+   the rows — later in the document — would win. */
 .filters {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
-  /* Above the rows, so an open listbox is painted over the row beneath it rather than under
-     it — including over `.expand`, which lifts itself to 1 inside each row. */
-  position: relative;
-  z-index: 3;
 }
 
 .rows {
