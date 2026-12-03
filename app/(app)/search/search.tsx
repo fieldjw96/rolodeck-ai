@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { SECTOR_LABELS } from "../../../db/sector-labels";
 import { STAGE_LABELS } from "../../../db/stage-labels";
+import { Dialog } from "../../../lib/ui/dialog";
+import { MultiSelect, type MultiSelectOption } from "../../../lib/ui/multi-select";
 import { ProfileCard } from "../../../lib/ui/profile-card";
 import { StateNotice } from "../../../lib/ui/state-notice";
 import styles from "./search.module.css";
@@ -18,8 +20,30 @@ import styles from "./search.module.css";
 const SECTOR_SLUGS = Object.keys(SECTOR_LABELS);
 const STAGE_SLUGS = Object.keys(STAGE_LABELS);
 
+/** The two dropdowns' option lists, built once from the same label maps the slugs come from, so
+ * a Sector added to `SECTOR_LABELS` appears in the filter with no second edit here. */
+const SECTOR_OPTIONS: MultiSelectOption[] = SECTOR_SLUGS.map((value) => ({
+  value,
+  label: SECTOR_LABELS[value as keyof typeof SECTOR_LABELS],
+}));
+const STAGE_OPTIONS: MultiSelectOption[] = STAGE_SLUGS.map((value) => ({
+  value,
+  label: STAGE_LABELS[value as keyof typeof STAGE_LABELS],
+}));
+
 const SECTOR_PARAM = "sector";
 const STAGE_PARAM = "stage";
+
+/** A Sector or Stage's label, or the raw slug where it names none — the same fallback
+ * `labelOf` in `lib/ui/profile-card.tsx` keeps, and for the same reason: `GET /api/search`
+ * validates both against their controlled vocabulary, so a row reaching this with anything else
+ * is a fixture, and a slug read as itself beats a row with a blank Sector. */
+function labelOf(
+  value: string,
+  labels: Readonly<Record<string, string>>,
+): string {
+  return Object.hasOwn(labels, value) ? labels[value]! : value;
+}
 
 type Decision = "keep" | "pass";
 
@@ -28,10 +52,19 @@ const DECISION_LABEL: Record<Decision, string> = {
   pass: "Passed",
 };
 
+/** The verb each decision's own button reads as, and which the error names when one fails. */
+const DECISION_VERB: Record<Decision, string> = {
+  keep: "Keep",
+  pass: "Pass",
+};
+
 /** One row on the wire, exactly as `GET /api/search` sends it. */
 type SearchResult = {
   id: string;
   name: string;
+  /** The Source's own company description, `notNull` in `db/schema.ts`, so always a string —
+   * which is why the row shows it unconditionally where `location` is shown only when stated. */
+  description: string;
   sector: string;
   stage: string;
   location: string | null;
@@ -81,6 +114,43 @@ export const RATE_LIMITED_DETAIL =
   "Search has been asked for Profiles too many times. Wait a minute, then try again.";
 
 export const LOAD_MORE_ERROR_MESSAGE = "Couldn't load more results.";
+
+/** Names both the decision and the company, so a failed Keep is never mistaken for a failed
+ * Pass or for a different row's. Mirrors `passErrorMessage` on the Watchlist. */
+export function decisionErrorMessage(
+  name: string,
+  decision: Decision,
+): string {
+  return `Couldn't ${DECISION_VERB[decision]} ${name}.`;
+}
+
+/**
+ * How many characters of `profiles.description` a row shows before it is cut off with an
+ * ellipsis and given a control to expand it. A character budget rather than a measured overflow:
+ * a description's own length is the same on every viewport and in every test, where
+ * `scrollHeight > clientHeight` is a number jsdom has no layout to produce, and the Ticket's
+ * "a row with a short description is shown in full and has nothing to expand" has to be decided
+ * one way or the other before the row renders.
+ */
+export const ROW_DESCRIPTION_LIMIT = 180;
+
+/**
+ * The head of a description too long for one row, ellipsis included, or null where the whole of
+ * it fits and there is nothing to expand. Cut at the last word boundary inside the budget, so a
+ * row never ends mid-word, unless the budget holds no space at all.
+ */
+export function truncatedDescription(description: string): string | null {
+  const whole = description.trim();
+
+  if (whole.length <= ROW_DESCRIPTION_LIMIT) {
+    return null;
+  }
+
+  const head = whole.slice(0, ROW_DESCRIPTION_LIMIT);
+  const lastSpace = head.lastIndexOf(" ");
+
+  return `${(lastSpace > 0 ? head.slice(0, lastSpace) : head).trimEnd()}…`;
+}
 
 /**
  * How long one `GET /api/search` is given before it is treated as failed. Search runs a direct
@@ -164,6 +234,20 @@ async function fetchSearchPage(url: string): Promise<SearchPageWire> {
   return (await response.json()) as SearchPageWire;
 }
 
+/**
+ * Records one Keep or Pass through the same two routes the Deck and the Watchlist post to —
+ * `POST /api/profiles/:id/keep` and `/pass` — rather than a Search-only decision path. Throws on
+ * anything but a 2xx, so a decision that failed server-side never shows as a badge.
+ */
+async function recordDecision(id: string, decision: Decision): Promise<void> {
+  const url = `/api/profiles/${id}/${decision}`;
+  const response = await fetch(url, { method: "POST", keepalive: true });
+
+  if (!response.ok) {
+    throw new Error(`POST ${url} failed with ${response.status}`);
+  }
+}
+
 function buildSearchUrl(
   sectors: readonly string[],
   stages: readonly string[],
@@ -188,17 +272,27 @@ function buildSearchUrl(
 
 /** The slugs out of `known` that `values` actually names, dropping anything else — a URL typed
  * or bookmarked by hand, rather than one this page ever wrote. The schema at `GET /api/search`
- * is what rejects an unknown slug with a 422; this just keeps the checkbox state in sync with
+ * is what rejects an unknown slug with a 422; this just keeps the dropdown state in sync with
  * what the Catalogue can actually be filtered by. */
 function knownSlugsOf(values: string[], known: readonly string[]): string[] {
   return values.filter((value) => known.includes(value));
 }
+
+/** A decision in flight, or one that failed, for one row. Keyed by Profile id rather than held
+ * as one page-wide value, for the reason the Watchlist's own `passStatuses` is: a response that
+ * lands after the reader has closed its Dialog belongs to the row it was about. */
+type DecisionStatus = { decision: Decision; status: "pending" | "error" };
 
 /**
  * The Search tab: a Sector and a Stage multi-select filtering the Catalogue directly, with no
  * ranking and no AI. Both filters are read from the URL on mount and written back to it on every
  * change, the same pattern `app/(app)/watchlist/watchlist.tsx` uses for its own two toggles, so a
  * reload or a shared link keeps exactly what was picked.
+ *
+ * Results are full-width rows rather than a grid of cards, per #444: one company per row, with
+ * its `profiles.description` truncated and expandable in place, and a stretched button that opens
+ * the company in the same `Dialog` and full `ProfileCard` the Watchlist opens, where it can be
+ * Kept or Passed through the existing swipe routes.
  */
 export function Search() {
   const searchParams = useSearchParams();
@@ -219,6 +313,23 @@ export function Search() {
   // Which fetch is the current one, so a response for a filter change the reader has since
   // moved past is never the one that lands.
   const requestRef = useRef(0);
+
+  // Which row's Dialog is open, and the button that opened it, which the Dialog returns focus
+  // to on close — the row stays in the list through a decision, so there is nothing of the
+  // Watchlist's "focus the heading instead" to do here.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const [decisionStatuses, setDecisionStatuses] = useState<
+    ReadonlyMap<string, DecisionStatus>
+  >(new Map());
+  // The id whose Dialog is open right now, read by `decide` once its request settles: `openId`
+  // itself is stale inside that closure, and a late response must only close the Dialog it was
+  // ever about.
+  const openIdRef = useRef(openId);
+
+  useEffect(() => {
+    openIdRef.current = openId;
+  }, [openId]);
 
   function writeFilters(nextSectors: string[], nextStages: string[]) {
     const params = new URLSearchParams();
@@ -302,6 +413,13 @@ export function Search() {
       });
   }, [sectors, stages]);
 
+  // A filter change replaces the page the open row came from, so the Dialog closes with it
+  // rather than hanging over results it is no longer part of.
+  useEffect(() => {
+    setOpenId(null);
+    setOpener(null);
+  }, [sectors, stages]);
+
   async function loadMore() {
     const current = state;
 
@@ -358,38 +476,74 @@ export function Search() {
     }
   }
 
+  /**
+   * Keeps or Passes the open company through the existing swipe route, then shows the decision
+   * on its row and closes the Dialog. The row is not removed: Search lists what matches the
+   * filters, Kept and Passed companies included, which is what the badge is for.
+   */
+  async function decide(profile: SearchResult, decision: Decision) {
+    setDecisionStatuses((statuses) =>
+      new Map(statuses).set(profile.id, { decision, status: "pending" }),
+    );
+
+    try {
+      await recordDecision(profile.id, decision);
+    } catch (error) {
+      console.error(error);
+      setDecisionStatuses((statuses) =>
+        new Map(statuses).set(profile.id, { decision, status: "error" }),
+      );
+      return;
+    }
+
+    setDecisionStatuses((statuses) => {
+      const next = new Map(statuses);
+      next.delete(profile.id);
+      return next;
+    });
+
+    setState((previous) =>
+      previous.status === "ready"
+        ? {
+            ...previous,
+            profiles: previous.profiles.map((row) =>
+              row.id === profile.id ? { ...row, decision } : row,
+            ),
+          }
+        : previous,
+    );
+
+    // Only the Dialog still open on this company closes: the reader may have moved on while the
+    // request was in flight, and that Dialog's own close is not this decision's to take.
+    if (openIdRef.current === profile.id) {
+      setOpenId(null);
+    }
+  }
+
+  const open =
+    state.status === "ready"
+      ? state.profiles.find((profile) => profile.id === openId)
+      : undefined;
+
   return (
     <main className={styles.search}>
       <h1 className={styles.title}>Search</h1>
 
       <div className={styles.filters}>
-        <fieldset className={styles.group}>
-          <legend className={styles.legend}>Sector</legend>
-          {SECTOR_SLUGS.map((sector) => (
-            <label key={sector} className={styles.option}>
-              <input
-                type="checkbox"
-                checked={sectors.includes(sector)}
-                onChange={(event) => toggleSector(sector, event.target.checked)}
-              />
-              {SECTOR_LABELS[sector as keyof typeof SECTOR_LABELS]}
-            </label>
-          ))}
-        </fieldset>
-
-        <fieldset className={styles.group}>
-          <legend className={styles.legend}>Stage</legend>
-          {STAGE_SLUGS.map((stage) => (
-            <label key={stage} className={styles.option}>
-              <input
-                type="checkbox"
-                checked={stages.includes(stage)}
-                onChange={(event) => toggleStage(stage, event.target.checked)}
-              />
-              {STAGE_LABELS[stage as keyof typeof STAGE_LABELS]}
-            </label>
-          ))}
-        </fieldset>
+        <MultiSelect
+          label="Sector"
+          emptyLabel="Any Sector"
+          options={SECTOR_OPTIONS}
+          selected={sectors}
+          onToggle={toggleSector}
+        />
+        <MultiSelect
+          label="Stage"
+          emptyLabel="Any Stage"
+          options={STAGE_OPTIONS}
+          selected={stages}
+          onToggle={toggleStage}
+        />
       </div>
 
       {state.status === "idle" ? (
@@ -417,24 +571,28 @@ export function Search() {
         />
       ) : (
         <>
-          <ul className={styles.grid}>
+          <ul className={styles.rows}>
             {state.profiles.map((profile) => (
-              <li key={profile.id} className={styles.row}>
-                <ProfileCard
-                  id={profile.id}
-                  compact
-                  headingLevel={2}
-                  name={profile.name}
-                  sector={profile.sector}
-                  stage={profile.stage}
-                  location={profile.location}
-                />
-                {profile.decision === null ? null : (
-                  <p className={styles.decision}>
-                    {DECISION_LABEL[profile.decision]}
-                  </p>
-                )}
-              </li>
+              <ResultRow
+                key={profile.id}
+                profile={profile}
+                onOpen={(button) => {
+                  setOpener(button);
+                  setOpenId(profile.id);
+                  // Clear a stale error from a previous attempt so the reopened Dialog starts
+                  // clean; a request already in flight is left alone, so its button stays
+                  // disabled rather than inviting a second POST.
+                  setDecisionStatuses((statuses) => {
+                    if (statuses.get(profile.id)?.status !== "error") {
+                      return statuses;
+                    }
+
+                    const next = new Map(statuses);
+                    next.delete(profile.id);
+                    return next;
+                  });
+                }}
+              />
             ))}
           </ul>
 
@@ -456,6 +614,173 @@ export function Search() {
           )}
         </>
       )}
+
+      {open === undefined ? null : (
+        <Dialog
+          label={open.name}
+          returnFocusTo={opener}
+          onClose={() => setOpenId(null)}
+        >
+          {/* The Deck's and the Watchlist's own card, with Keep and Pass under it. Keyed by
+              Profile id so a different company's card is a fresh mount, opening on Company
+              rather than on whichever tab the last one was left on. */}
+          <OpenProfile
+            key={open.id}
+            profile={open}
+            status={decisionStatuses.get(open.id)}
+            onDecide={(decision) => decide(open, decision)}
+          />
+        </Dialog>
+      )}
     </main>
+  );
+}
+
+/**
+ * One result, as a full-width row: the company's name and decision badge, its description, and
+ * its Sector, Stage and location. The whole row is a way in to the company — a button stretched
+ * over it, the same device `watchlist.module.css` uses, so the row's own text stays text and the
+ * control is a real one — with the description's expand control lifted above that overlay so
+ * that it, and only it, is clickable without opening the Dialog.
+ */
+function ResultRow({
+  profile,
+  onOpen,
+}: {
+  profile: SearchResult;
+  onOpen: (button: HTMLElement) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const truncated = truncatedDescription(profile.description);
+  const whole = truncated === null || expanded;
+
+  return (
+    <li className={styles.row}>
+      <div className={styles.rowHeader}>
+        <h2 className={styles.name}>{profile.name}</h2>
+        {profile.decision === null ? null : (
+          <p className={styles.decision}>{DECISION_LABEL[profile.decision]}</p>
+        )}
+      </div>
+
+      <p className={styles.description}>
+        {whole ? profile.description.trim() : truncated}
+        {truncated === null ? null : (
+          <>
+            {" "}
+            <button
+              type="button"
+              className={styles.expand}
+              aria-expanded={expanded}
+              // Named per company: a page of rows would otherwise be twenty buttons all called
+              // "More", none of which says what it would expand.
+              aria-label={
+                expanded
+                  ? `Shorten the description of ${profile.name}`
+                  : `Show the whole description of ${profile.name}`
+              }
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? "Less" : "More"}
+            </button>
+          </>
+        )}
+      </p>
+
+      <dl className={styles.meta}>
+        <div className={styles.field}>
+          <dt className={styles.fieldLabel}>Sector</dt>
+          <dd className={styles.fieldValue}>
+            {labelOf(profile.sector, SECTOR_LABELS)}
+          </dd>
+        </div>
+        <div className={styles.field}>
+          <dt className={styles.fieldLabel}>Stage</dt>
+          <dd className={styles.fieldValue}>
+            {labelOf(profile.stage, STAGE_LABELS)}
+          </dd>
+        </div>
+        {profile.location === null ? null : (
+          <div className={styles.field}>
+            <dt className={styles.fieldLabel}>Location</dt>
+            <dd className={styles.fieldValue}>{profile.location}</dd>
+          </div>
+        )}
+      </dl>
+
+      <button
+        type="button"
+        className={styles.open}
+        aria-haspopup="dialog"
+        onClick={(event) => onOpen(event.currentTarget)}
+      >
+        <span className={styles.openLabel}>Open {profile.name}</span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * The open Dialog's card and its two decision buttons. Split out from `Search` for the reason
+ * the Watchlist's `OpenCard` is: it mounts exactly when a company's Dialog opens, so the card
+ * inside it starts on the Company tab without an effect to put it back there.
+ *
+ * No News or Events tabs: Search's payload is the row, and this card fetches nothing but its own
+ * Roles tab (`ProfileCard` owns that). The Dialog is the way to Keep or Pass what Search found,
+ * not a second Watchlist.
+ */
+function OpenProfile({
+  profile,
+  status,
+  onDecide,
+}: {
+  profile: SearchResult;
+  status: DecisionStatus | undefined;
+  onDecide: (decision: Decision) => void;
+}) {
+  return (
+    <>
+      <ProfileCard
+        id={profile.id}
+        headingLevel={2}
+        name={profile.name}
+        description={profile.description}
+        sector={profile.sector}
+        stage={profile.stage}
+        location={profile.location}
+      />
+
+      {status?.status === "error" ? (
+        <div role="alert" className={styles.decisionError}>
+          <p>{decisionErrorMessage(profile.name, status.decision)}</p>
+          <button
+            type="button"
+            className={styles.retry}
+            onClick={() => onDecide(status.decision)}
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      <div className={styles.decisions}>
+        <button
+          type="button"
+          className={styles.pass}
+          disabled={status?.status === "pending"}
+          onClick={() => onDecide("pass")}
+        >
+          Pass
+        </button>
+        <button
+          type="button"
+          className={styles.keep}
+          disabled={status?.status === "pending"}
+          onClick={() => onDecide("keep")}
+        >
+          Keep
+        </button>
+      </div>
+    </>
   );
 }

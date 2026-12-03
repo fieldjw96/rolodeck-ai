@@ -12,6 +12,7 @@ function toJson(profile: SearchProfile) {
   return {
     id: profile.id,
     name: profile.name,
+    description: profile.description,
     sector: profile.sector,
     stage: profile.stage,
     location: profile.location,
