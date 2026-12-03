@@ -1,6 +1,9 @@
+import Image from "next/image";
+
 import { GOOGLE_SIGN_IN_PATH } from "../../lib/auth/paths";
 import { oauthErrorMessage } from "./errors";
 import styles from "./panel.module.css";
+import icon from "../icon.svg";
 
 /**
  * The whole of the advertised unauthenticated surface: one link to Google. Anyone may sign up,
@@ -21,7 +24,10 @@ export function GoogleSignIn({ error }: { error?: unknown }) {
 
   return (
     <div className={styles.panel}>
-      <p className={styles.wordmark}>Rolodeck AI</p>
+      <div className={styles.branding}>
+        <Image src={icon} alt="" aria-hidden="true" width={24} height={24} className={styles.icon} />
+        <p className={styles.wordmark}>Rolodeck AI</p>
+      </div>
       <h1 className={styles.title}>Sign in</h1>
       <p className={styles.subtitle}>
         Bay Area startups, one Profile at a time.

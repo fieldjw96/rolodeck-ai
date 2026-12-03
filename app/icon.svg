@@ -1,0 +1,28 @@
+<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <!-- Cobalt background -->
+  <rect width="512" height="512" fill="#3046D5"/>
+
+  <!-- Stack container with ~15% padding -->
+  <g transform="translate(256, 256)">
+    <!-- Hard drop shadow under the stack (optional, included for depth) -->
+    <ellipse cx="0" cy="68" rx="92" ry="18" fill="#091353" opacity="0.4"/>
+
+    <!-- Back-left butter card, rotated ~-10°, offset left and down -->
+    <g transform="translate(-55, 20) rotate(-10)">
+      <rect x="-70" y="-80" width="140" height="160" rx="12" fill="#FFD35C" stroke="#1B1A33" stroke-width="10"/>
+    </g>
+
+    <!-- Back-right sky card, rotated ~+10°, offset right -->
+    <g transform="translate(55, 10) rotate(10)">
+      <rect x="-70" y="-80" width="140" height="160" rx="12" fill="#BDD1FF" stroke="#1B1A33" stroke-width="10"/>
+    </g>
+
+    <!-- Front cream card, almost upright (1° tilt) -->
+    <g transform="rotate(1)">
+      <rect x="-75" y="-85" width="150" height="170" rx="12" fill="#FFF8EB" stroke="#1B1A33" stroke-width="10"/>
+
+      <!-- Capital R, centered on card -->
+      <text x="0" y="30" font-family="Arial, sans-serif" font-size="110" font-weight="900" fill="#1B1A33" text-anchor="middle" dominant-baseline="middle">R</text>
+    </g>
+  </g>
+</svg>

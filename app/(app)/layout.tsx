@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import Image from "next/image";
 
 import { needsOnboarding } from "../../lib/auth/onboarding";
 import { ONBOARDING_PATH } from "../../lib/auth/paths";
@@ -7,6 +8,7 @@ import { requireUser } from "../../lib/auth/session";
 import { signOut } from "./actions";
 import { Nav } from "./nav";
 import styles from "./layout.module.css";
+import icon from "../icon.svg";
 
 /**
  * Nothing behind this layout is cacheable: it renders for one signed-in user, per request.
@@ -44,7 +46,10 @@ export default async function AppLayout({
     <>
       <header className={styles.header}>
         <div className={styles.bar}>
-          <span className={styles.wordmark}>Rolodeck AI</span>
+          <div className={styles.branding}>
+            <Image src={icon} alt="" aria-hidden="true" width={26} height={26} className={styles.icon} />
+            <span className={styles.wordmark}>Rolodeck AI</span>
+          </div>
           <Nav />
           <div className={styles.account}>
             <span className={styles.email}>{user.email}</span>
