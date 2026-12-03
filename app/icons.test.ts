@@ -102,7 +102,7 @@ test("the signed-in header displays the icon beside the wordmark", async () => {
   );
 
   expect(layoutFile).toContain('import icon from "../icon.svg"');
-  expect(layoutFile).toContain('src={icon}');
+  expect(layoutFile).toContain("src={icon}");
   expect(layoutFile).toContain('alt=""');
   expect(layoutFile).toContain("aria-hidden");
 });
@@ -119,8 +119,8 @@ test("the login pages display the icon beside the wordmark", async () => {
   );
 
   for (const content of [googleSignIn, loginForm]) {
-    expect(content).toContain('import icon from');
-    expect(content).toContain('src={icon}');
+    expect(content).toContain("import icon from");
+    expect(content).toContain("src={icon}");
     expect(content).toContain('alt=""');
     expect(content).toContain("aria-hidden");
   }
