@@ -192,7 +192,11 @@ let scratch: ScratchDb;
 /** A Company Profile, written as the superuser: arranging fixtures is not what is under test. */
 async function company(
   name: string,
-  { source = "seed" }: { source?: string } = {},
+  {
+    source = "seed",
+    sector = "other",
+    website = null,
+  }: { source?: string; sector?: string; website?: string | null } = {},
 ): Promise<string> {
   const [row] = await scratch.db
     .insert(profiles)
@@ -200,10 +204,13 @@ async function company(
       source,
       name,
       description: "A company.",
-      sector: "other",
+      sector,
       stage: "seed",
-      website: null,
-      provenance: SEEDED_PROVENANCE,
+      website,
+      provenance:
+        website === null
+          ? SEEDED_PROVENANCE
+          : { ...SEEDED_PROVENANCE, website: "scraped" },
     })
     .returning({ id: profiles.id });
 
@@ -564,6 +571,8 @@ describe("reading the Diary", () => {
         important: false,
         keptCompanies: [],
         past: false,
+        relevance: "none",
+        matchedCompanies: [],
       },
     ]);
   });
@@ -726,6 +735,226 @@ describe("reading the Diary", () => {
 });
 
 /**
+ * Ticket #446's own tiers, in `readDiary`'s own answer rather than `lib/diary/relevance.ts`'s
+ * unit tests: this is what proves the Kept-companies query and the Attendance-reading SQL feed
+ * `classifyEventRelevance` the right shape, against a real Postgres rather than a hand-built
+ * object.
+ */
+describe("classifying Diary Events by relevance", () => {
+  it("is confirmed exactly when a Kept company has a stated Attendance", async () => {
+    const sprocket = await company("Sprocket");
+    await persistEvents(scratch.db, { source: "luma", events: [SUMMIT] });
+    await keep(sprocket);
+
+    const [summit] = await diary();
+
+    expect(summit?.relevance).toBe("confirmed");
+    expect(summit?.matchedCompanies).toEqual([
+      { company: "Sprocket", evidence: "attendance" },
+    ]);
+  });
+
+  it("is possible when the title names a Kept company by its whole name, not one token of it", async () => {
+    const acmeRobotics = await company("Acme Robotics");
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          externalId: "acme-demo@example.com",
+          name: "Acme Robotics Demo Night",
+          startDate: "2026-09-20",
+          url: "https://example.com/acme-demo",
+          attendees: [],
+        },
+      ],
+    });
+    await keep(acmeRobotics);
+
+    const [event] = await diary();
+
+    expect(event?.relevance).toBe("possible");
+    expect(event?.important).toBe(false);
+    expect(event?.matchedCompanies).toEqual([
+      { company: "Acme Robotics", evidence: "title" },
+    ]);
+  });
+
+  it("does not match a title on a longer Kept name only part of it names", async () => {
+    const acmeRoboticsLabs = await company("Acme Robotics Labs");
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          externalId: "acme-demo@example.com",
+          name: "Acme Robotics Demo Night",
+          startDate: "2026-09-20",
+          url: "https://example.com/acme-demo",
+          attendees: [],
+        },
+      ],
+    });
+    await keep(acmeRoboticsLabs);
+
+    const [event] = await diary();
+
+    expect(event?.relevance).toBe("none");
+  });
+
+  it("is possible when the Event's own URL host is a Kept company's own website", async () => {
+    const appliance = await company("Appliance Robotics", {
+      website: "https://appliance.example.com/about",
+    });
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          externalId: "appliance-launch@example.com",
+          name: "Launch Night",
+          startDate: "2026-09-20",
+          url: "https://appliance.example.com/events/launch",
+          attendees: [],
+        },
+      ],
+    });
+    await keep(appliance);
+
+    const [event] = await diary();
+
+    expect(event?.relevance).toBe("possible");
+    expect(event?.matchedCompanies).toEqual([
+      { company: "Appliance Robotics", evidence: "link" },
+    ]);
+  });
+
+  it("never matches a title on a stoplisted common-word company name without host evidence too", async () => {
+    const scale = await company("Scale");
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          externalId: "scale-your-team@example.com",
+          name: "Scale your team with AI",
+          startDate: "2026-09-20",
+          url: "https://example.com/scale-your-team",
+          attendees: [],
+        },
+      ],
+    });
+    await keep(scale);
+
+    const [event] = await diary();
+
+    expect(event?.relevance).toBe("none");
+  });
+
+  it("is loosely linked when an unKept attendee shares a Sector the reader cares about", async () => {
+    const keptFintech = await company("Keptco Fintech", { sector: "fintech" });
+    await company("Unkept Fintech Co", { sector: "fintech" });
+    await company("Unkept Biotech Co", { sector: "health-bio" });
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          externalId: "fintech-mixer@example.com",
+          name: "Fintech Mixer",
+          startDate: "2026-09-20",
+          url: "https://example.com/fintech-mixer",
+          attendees: ["Unkept Fintech Co"],
+        },
+        {
+          externalId: "biotech-mixer@example.com",
+          name: "Biotech Mixer",
+          startDate: "2026-09-21",
+          url: "https://example.com/biotech-mixer",
+          attendees: ["Unkept Biotech Co"],
+        },
+        DEMO_DAY,
+      ],
+    });
+    await keep(keptFintech);
+
+    const read = await diary();
+    const byName = new Map(read.map((event) => [event.name, event.relevance]));
+
+    expect(byName.get("Fintech Mixer")).toBe("loose");
+    expect(byName.get("Biotech Mixer")).toBe("none");
+    expect(byName.get("Demo Day")).toBe("none");
+
+    const fintechMixer = read.find((event) => event.name === "Fintech Mixer");
+    expect(fintechMixer?.matchedCompanies).toEqual([
+      { company: "Unkept Fintech Co", evidence: "sector", sector: "fintech" },
+    ]);
+  });
+
+  it('never counts Sector "other" as a Loosely-linked match', async () => {
+    const keptOther = await company("Keptco Other", { sector: "other" });
+    await company("Unkept Other Co", { sector: "other" });
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          externalId: "other-mixer@example.com",
+          name: "Other Mixer",
+          startDate: "2026-09-20",
+          url: "https://example.com/other-mixer",
+          attendees: ["Unkept Other Co"],
+        },
+      ],
+    });
+    await keep(keptOther);
+
+    const [event] = await diary();
+
+    expect(event?.relevance).toBe("none");
+  });
+
+  it("orders Events sharing one start by their strongest tier first", async () => {
+    const sprocket = await company("Sprocket");
+    const keptFintech = await company("Keptco Fintech", { sector: "fintech" });
+    await company("Unkept Fintech Co", { sector: "fintech" });
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          externalId: "unlinked-same-start@example.com",
+          name: "Unlinked Mixer",
+          startDate: "2026-09-20",
+          startTime: "18:00",
+          url: "https://example.com/unlinked-same-start",
+          attendees: [],
+        },
+        {
+          externalId: "loose-same-start@example.com",
+          name: "Loosely Linked Mixer",
+          startDate: "2026-09-20",
+          startTime: "18:00",
+          url: "https://example.com/loose-same-start",
+          attendees: ["Unkept Fintech Co"],
+        },
+        {
+          externalId: "confirmed-same-start@example.com",
+          name: "Sprocket Mixer",
+          startDate: "2026-09-20",
+          startTime: "18:00",
+          url: "https://example.com/confirmed-same-start",
+          attendees: ["Sprocket"],
+        },
+      ],
+    });
+    await keep(sprocket);
+    await keep(keptFintech);
+
+    const read = await diary();
+
+    expect(read.map((event) => [event.name, event.relevance])).toEqual([
+      ["Sprocket Mixer", "confirmed"],
+      ["Loosely Linked Mixer", "loose"],
+      ["Unlinked Mixer", "none"],
+    ]);
+  });
+});
+
+/**
  * The Diary should agree with the Watchlist and the News page about what the reader currently
  * Keeps, per docs/adr/0024's newest-decision rule and Ticket #273. Two Sibling Profiles share a
  * `name_key`, so a Keep on one and a later Pass on the other disagree about the company, and
@@ -832,6 +1061,18 @@ describe("collapsing the Listings of one Event in the Diary", () => {
   const LUMA_PAGE = "https://luma.com/skwlv4im";
   const AWS_PAGE =
     "https://builder.aws.com/connect/event/f75e5fdf-9e5a-3c10-9057-2592e9919a60";
+
+  // Every Event below starts 2026-12-01 or later, outside `TODAY`'s own `DIARY_UPCOMING_WINDOW_DAYS`
+  // — these tests are about the collapse, not the window, so `diary()` here is always asked
+  // about a `today` close enough to see them.
+  const diary = (options: { includePast?: boolean } = {}) =>
+    asUser(scratch.db, JACK, (tx) =>
+      readDiary(tx, {
+        userId: JACK,
+        today: "2026-11-15",
+        includePast: options.includePast,
+      }),
+    );
 
   /** Cerebral Valley's listing of the workshop's own Luma page. */
   const LLM_ON_LUMA: EventInput = {

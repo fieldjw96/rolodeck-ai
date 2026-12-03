@@ -33,12 +33,25 @@ import {
   citiesInArea,
   type Area,
 } from "../lib/location/bay-area";
+import {
+  classifyEventRelevance,
+  sectorsOfInterest,
+  type EventRelevance,
+  type KeptCompanyForRelevance,
+  type RelevanceMatch,
+  type RelevanceTier,
+} from "../lib/diary/relevance";
 import { issueField } from "../lib/zod/issues";
 import type { Database } from "./connection";
-import { isNewestDecisionForCompany, sameCompany } from "./deck";
+import {
+  companyPartition,
+  isNewestDecisionForCompany,
+  keptSiblingRank,
+  sameCompany,
+} from "./deck";
 import { eventInputSchema, type EventInput } from "./event-input";
 import { sourceSchema } from "./ingest";
-import type { IngestRejection } from "./profile-input";
+import type { IngestRejection, Sector } from "./profile-input";
 import {
   eventAttendances,
   events,
@@ -248,9 +261,13 @@ export function diaryToday(now: Date = new Date()): string {
 }
 
 /**
- * An Event as the Diary shows it. `important` and `keptCompanies` are part of the query's
- * answer, not something a page works out: an Event is important exactly when a Company Profile
- * the reader has Kept is stated to attend it.
+ * An Event as the Diary shows it. `important`, `keptCompanies`, `relevance` and
+ * `matchedCompanies` are all part of the query's answer, not something a page works out: see
+ * `lib/diary/relevance.ts` for what each of the four tiers means and
+ * `classifyEventRelevance` for how one is chosen. `important` and `keptCompanies` are the
+ * pre-Ticket-#446 shape, kept so an existing caller need not change: `important` is true
+ * exactly when `relevance` is `"confirmed"`, and `keptCompanies` is `matchedCompanies` filtered
+ * to that tier's own evidence.
  */
 export type DiaryEvent = {
   id: string;
@@ -270,6 +287,8 @@ export type DiaryEvent = {
    * `includePast`.
    */
   past: boolean;
+  relevance: RelevanceTier;
+  matchedCompanies: readonly RelevanceMatch[];
 };
 
 /**
@@ -333,6 +352,14 @@ export const DIARY_DEFAULT_AREA: Area = BAY_AREA;
 export const DIARY_PAST_LIMIT = 30;
 
 /**
+ * How far ahead the upcoming view reaches: Ticket #446's own choice, to bound the Diary to a
+ * window a reader could plausibly plan around, now that showing far fewer Events by default is
+ * the point. A filter in Postgres rather than a query parameter — `GET /api/events` takes no
+ * new one — so every caller gets the same bound without having to ask for it.
+ */
+export const DIARY_UPCOMING_WINDOW_DAYS = 60;
+
+/**
  * A `time` column as the Diary hands it out: `HH:MM`, dropping the seconds Postgres always
  * sends back even for a value written as `17:00`. Trimmed here rather than in a route or a
  * page, so there is one answer to "what shape is a start time" and every reader gets it — the
@@ -351,6 +378,144 @@ export const DIARY_PAST_LIMIT = 30;
 const ATTENDEE_ALIAS = "kept_attendee";
 const attendee = alias(profiles, ATTENDEE_ALIAS);
 const ATTENDEE = sql.raw(`"${ATTENDEE_ALIAS}"`);
+
+/**
+ * A second attendee alias, for the Loosely-linked rule: every company with a stated Attendance
+ * at the Event, Kept or not, Archived excluded — where `attendee`/`ATTENDEE` above is Kept ones
+ * only. A second alias rather than reusing `attendee`, for the reason `filler` is its own alias
+ * in `db/deck.ts`: both sit inside the same statement as `keptAttendees`'s correlated subquery.
+ */
+const RELEVANCE_ATTENDEE_ALIAS = "relevance_attendee";
+const relevanceAttendee = alias(profiles, RELEVANCE_ATTENDEE_ALIAS);
+const RELEVANCE_ATTENDEE = sql.raw(`"${RELEVANCE_ATTENDEE_ALIAS}"`);
+
+/**
+ * `relevance_attendee`'s own `id`/`name`/`sector`, spelled out fully qualified rather than left
+ * to `${relevanceAttendee.id}` and the rest: interpolating the Column object itself renders
+ * unqualified here, because this subquery's only other table, `event_attendances`, has no `id`
+ * of its own (its primary key is `(event_id, profile_id)`) — so Postgres resolves a bare `"id"`
+ * against whichever of the two tables in scope does have one, which inside the `where` below is
+ * `relevance_attendee`, not the correlated outer `events` row the clause means to reach. Writing
+ * the qualifier by hand sidesteps that rather than fighting it.
+ */
+const RELEVANCE_ATTENDEE_ID = sql.raw(`"${RELEVANCE_ATTENDEE_ALIAS}"."id"`);
+const RELEVANCE_ATTENDEE_NAME = sql.raw(`"${RELEVANCE_ATTENDEE_ALIAS}"."name"`);
+const RELEVANCE_ATTENDEE_SECTOR = sql.raw(
+  `"${RELEVANCE_ATTENDEE_ALIAS}"."sector"`,
+);
+
+/**
+ * The outer `events` row's own `id`, for the same reason: this subquery's `where` correlates
+ * back to it, and a bare `"id"` would otherwise resolve to `relevance_attendee`'s.
+ */
+const CORRELATED_EVENT_ID = sql.raw(`"events"."id"`);
+
+/**
+ * Every company with a stated Attendance at the Event on the current row, Kept or not,
+ * Archived excluded — what the Loosely-linked rule in `lib/diary/relevance.ts` reads. A jsonb
+ * array rather than a second `array(...)` the way `keptCompanies` is, because this needs each
+ * company's Sector alongside its name and a Postgres array only holds one column.
+ */
+export const attendingCompanies = sql<
+  { name: string; sector: string }[]
+>`coalesce((select json_agg(json_build_object('name', ${RELEVANCE_ATTENDEE_NAME}, 'sector', ${RELEVANCE_ATTENDEE_SECTOR}) order by ${RELEVANCE_ATTENDEE_NAME}) from ${eventAttendances} inner join ${profiles} ${RELEVANCE_ATTENDEE} on ${RELEVANCE_ATTENDEE_ID} = ${eventAttendances.profileId} where ${eventAttendances.eventId} = ${CORRELATED_EVENT_ID} and ${rowNotArchived(relevanceAttendee)}), '[]'::json)`;
+
+/**
+ * How strongly each tier links an Event to the reader, strongest first — what breaks a tie
+ * between two Events sharing one start, per the Ticket's own "within the same start, stronger
+ * tier first".
+ */
+const RELEVANCE_TIER_RANK: Record<RelevanceTier, number> = {
+  confirmed: 3,
+  possible: 2,
+  loose: 1,
+  none: 0,
+};
+
+/**
+ * A stable-sort comparator rather than a full ordering: two Events with different starts always
+ * compare equal, leaving the SQL `order by` that placed them soonest-first (or, for the past
+ * half, most-recent-first) untouched. Only Events sharing one `(startDate, startTime)` are
+ * reordered, strongest tier first.
+ */
+function strongerTierFirstWithinSameStart(
+  a: DiaryEvent,
+  b: DiaryEvent,
+): number {
+  if (a.startDate !== b.startDate || a.startTime !== b.startTime) return 0;
+  return RELEVANCE_TIER_RANK[b.relevance] - RELEVANCE_TIER_RANK[a.relevance];
+}
+
+/**
+ * A third alias, for `readKeptCompaniesForRelevance`'s own website-host union: distinct from
+ * `attendee` and `relevanceAttendee`, which sit inside `readDiary`'s statement rather than this
+ * one, but kept apart anyway so the two queries never share a name a future edit could collide.
+ */
+const RELEVANCE_SIBLING_ALIAS = "relevance_sibling";
+const relevanceSibling = alias(profiles, RELEVANCE_SIBLING_ALIAS);
+const RELEVANCE_SIBLING = sql.raw(`"${RELEVANCE_SIBLING_ALIAS}"`);
+
+/**
+ * The reader's Kept companies as the Possible and Loosely-linked rules in
+ * `lib/diary/relevance.ts` need them: Siblings collapsed to the one name and Sector the
+ * Watchlist would show it under — `keptSiblingRank`, the same rule `readKeptProfiles` uses — and
+ * every website host any of its un-Archived Siblings states, since a Source's own-site link can
+ * live on whichever Sibling found it and not only the one shown. One query, reused across every
+ * Event `readDiary` classifies, which is what keeps this O(1) rather than one query per Event —
+ * see the Ticket's own catalogue-scale test.
+ */
+export async function readKeptCompaniesForRelevance(
+  db: Database,
+  userId: string,
+): Promise<KeptCompanyForRelevance[]> {
+  const keep = db
+    .select({
+      profileId: swipes.profileId,
+      decidedAt: swipes.decidedAt,
+      companyKey: companyPartition.as("company_key"),
+    })
+    .from(profiles)
+    .innerJoin(
+      swipes,
+      and(eq(swipes.profileId, profiles.id), eq(swipes.userId, userId)),
+    )
+    .where(
+      and(eq(swipes.decision, "keep"), isNewestDecisionForCompany(db, userId)),
+    )
+    .as("diary_relevance_keep");
+
+  const shownCompany = db
+    .select({
+      id: profiles.id,
+      decidedAt: keep.decidedAt,
+      rank: keptSiblingRank(keep.profileId).as("shown_rank"),
+    })
+    .from(profiles)
+    .innerJoin(keep, eq(keep.companyKey, companyPartition))
+    .where(notArchived)
+    .as("diary_relevance_shown");
+
+  const rows = await db
+    .select({
+      name: profiles.name,
+      sector: profiles.sector,
+      websiteHosts: sql<
+        string[]
+      >`array(select distinct ${relevanceSibling.websiteHost} from ${profiles} ${RELEVANCE_SIBLING} where ${sameCompany(relevanceSibling)} and ${rowNotArchived(relevanceSibling)} and ${relevanceSibling.websiteHost} is not null)`,
+    })
+    .from(shownCompany)
+    .innerJoin(profiles, eq(profiles.id, shownCompany.id))
+    .where(sql`${shownCompany.rank} = 1`)
+    .orderBy(desc(shownCompany.decidedAt), desc(profiles.id));
+
+  return rows.map((row) => ({
+    name: row.name,
+    // Enforced by the `profiles_sector_is_controlled` check constraint in `db/schema.ts`, so a
+    // value read back here is always one of `SECTOR_VALUES`.
+    sector: row.sector as Sector,
+    websiteHosts: row.websiteHosts,
+  }));
+}
 
 const hoursAndMinutes = (time: string | null): string | null =>
   time === null ? null : time.slice(0, 5);
@@ -499,6 +664,14 @@ export async function readDiary(
   const userProfile = await readUserProfile(db, userId);
   const areaCities = citiesInArea(userProfile.area ?? DIARY_DEFAULT_AREA);
 
+  // One query, read once per Diary rather than once per Event — see the Ticket's own
+  // catalogue-scale test — and reused below by every Event `classifyEventRelevance` looks at.
+  const keptCompaniesForRelevance = await readKeptCompaniesForRelevance(
+    db,
+    userId,
+  );
+  const sectors = sectorsOfInterest(keptCompaniesForRelevance, userProfile);
+
   // No "and skip the filter if the list is empty" branch any more: `areaCities` is the cities of
   // an area from `AREA_VALUES`, every one of which has some, so the filter always applies. See
   // the doc comment above, and `lib/location/bay-area.test.ts` for the test that holds a future
@@ -533,12 +706,21 @@ export async function readDiary(
     keptCompanies: sql<
       string[]
     >`array(${keptAttendees(sql`distinct ${attendee.name}`)} order by 1)`,
+    // Never shown directly, the way `attendances` above is not: the Loosely-linked rule reads
+    // it to classify the Event, and `matchedCompanies` is what a reader sees.
+    attendingCompanies,
   };
 
   const upcoming = db
     .select(columns)
     .from(events)
-    .where(and(sql`${coalescedEnd} >= ${today}::date`, sharedFilters))
+    .where(
+      and(
+        sql`${coalescedEnd} >= ${today}::date`,
+        sql`${events.startDate} <= ${today}::date + ${DIARY_UPCOMING_WINDOW_DAYS}::int`,
+        sharedFilters,
+      ),
+    )
     .orderBy(asc(events.startDate), asc(events.name), asc(events.id));
 
   type DiaryRow = Awaited<typeof upcoming>[number];
@@ -555,23 +737,55 @@ export async function readDiary(
    * cannot be merged without a comparator.
    */
   const shown = (rows: readonly DiaryRow[], past: boolean): DiaryEvent[] =>
-    collapseListings(rows, (event, listings) => ({
-      id: event.id,
-      name: event.name,
-      startDate: event.startDate,
-      startTime: hoursAndMinutes(event.startTime),
-      endDate: event.endDate,
-      location: event.location,
-      url: event.url,
-      important: listings.some((listing) => listing.important),
-      keptCompanies:
+    collapseListings(rows, (event, listings) => {
+      const keptCompanies =
         listings.length === 1
           ? listings[0]!.keptCompanies
           : [
               ...new Set(listings.flatMap((listing) => listing.keptCompanies)),
-            ].sort((first, second) => first.localeCompare(second)),
-      past,
-    }));
+            ].sort((first, second) => first.localeCompare(second));
+
+      // Every company any Listing names as attending, de-duplicated by name the way
+      // `keptCompanies` is above — a company one Listing names is attending, whichever
+      // Listing's Attendance states it.
+      const attendeesByName = new Map<string, Sector>();
+      for (const listing of listings) {
+        for (const company of listing.attendingCompanies) {
+          attendeesByName.set(company.name, company.sector as Sector);
+        }
+      }
+
+      const relevance: EventRelevance = classifyEventRelevance(
+        {
+          name: event.name,
+          url: event.url,
+          keptAttendees: keptCompanies,
+          attendees: [...attendeesByName.entries()].map(([name, sector]) => ({
+            name,
+            sector,
+          })),
+        },
+        keptCompaniesForRelevance,
+        sectors,
+      );
+
+      return {
+        id: event.id,
+        name: event.name,
+        startDate: event.startDate,
+        startTime: hoursAndMinutes(event.startTime),
+        endDate: event.endDate,
+        location: event.location,
+        url: event.url,
+        // Exactly `relevance.tier === "confirmed"`, per the Ticket: `keptCompanies` is non-empty
+        // only when some Listing's own `keptAttendees` found one, which is the same condition.
+        important: relevance.tier === "confirmed",
+        keptCompanies,
+        past,
+        relevance: relevance.tier,
+        matchedCompanies: relevance.matched,
+      };
+    }).sort(strongerTierFirstWithinSameStart);
 
   if (!includePast) {
     return shown(await upcoming, false);
