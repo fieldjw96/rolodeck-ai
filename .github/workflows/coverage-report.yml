@@ -1,0 +1,81 @@
+# Ticket #386: the coverage report from #384 is only evidence if it runs on the same footing
+# every week without anyone remembering to. This runs it against production and leaves the
+# aggregates where Jack and the agents can read them: the run's job summary, and a
+# `coverage-report` artifact.
+#
+# Deliberately thin, the way `ingest-freshness.yml` is: one npm script, run and then published.
+# The report itself already limits what it prints to aggregates — no company name, website,
+# Founder, id or email, per `docs/coverage.md` — so this workflow adds no redaction of its own
+# beyond the credential scrubbing `ingest-run.yml` already does for the same reason: a driver
+# error could otherwise put an unmasked connection string in a job summary, which GitHub does
+# not mask the way it masks a log, and this repository is public.
+#
+# This is not an ingest Source. It does not call `ingest-run.yml`, writes nothing, and does not
+# appear in `lib/ingest/workflow-schedules.ts`'s `ingestSources()`, which only recognises a
+# workflow that calls that file.
+
+name: Coverage report
+
+on:
+  workflow_dispatch: {}
+  schedule:
+    # Monday 17:00 UTC: after that day's weekly Sources and after the 16:10 freshness check
+    # (ingest-freshness.yml), so a late Source still has a chance to be counted.
+    - cron: "0 17 * * 1"
+
+concurrency:
+  group: coverage-report
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Nothing after checkout needs git credentials, and leaving the job token persisted
+          # makes it readable to `npm ci`'s install scripts. Same reasoning as `ingest-run.yml`.
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # `tee` keeps the Markdown for the job summary step below without changing what the
+      # process itself does; `pipefail` keeps this step's own exit code the script's, not
+      # `tee`'s. The JSON file is what the artifact step uploads.
+      - name: Run the coverage report against production
+        env:
+          ROLODECK_INGEST_DATABASE_URL: ${{ secrets.ROLODECK_INGEST_DATABASE_URL }}
+        run: |
+          set -o pipefail
+          npm run report:coverage -- --json coverage-report.json | tee /tmp/coverage-report.md
+
+      # Runs whether the step above passed or failed, so a failed run still says why in the
+      # summary instead of leaving it blank. The same two credential-redacting expressions
+      # `ingest-run.yml` uses, for the same reason: GitHub masks secrets in the job log but not
+      # in the step summary, and a driver error could otherwise print a connection string there
+      # unmasked, in a repository that is public.
+      - name: Publish the report to the job summary
+        if: always()
+        run: |
+          if [ -f /tmp/coverage-report.md ]; then
+            sed -E \
+              -e 's#([a-zA-Z][a-zA-Z0-9+.-]*://)[^:/@[:space:]]+:[^@[:space:]]+@#\1***:***@#g' \
+              -e 's#([Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]=)[^[:space:]&]+#\1***#g' \
+              /tmp/coverage-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The report did not run." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: coverage-report
+          path: coverage-report.json
+          retention-days: 90
