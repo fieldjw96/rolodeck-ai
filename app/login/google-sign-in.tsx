@@ -1,5 +1,8 @@
+import Image from "next/image";
+
 import { GOOGLE_SIGN_IN_PATH } from "../../lib/auth/paths";
 import { oauthErrorMessage } from "./errors";
+import icon from "../icon.svg";
 import styles from "./panel.module.css";
 
 /**
@@ -21,7 +24,18 @@ export function GoogleSignIn({ error }: { error?: unknown }) {
 
   return (
     <div className={styles.panel}>
-      <p className={styles.wordmark}>Rolodeck AI</p>
+      <div className={styles.brand}>
+        <Image
+          src={icon}
+          alt=""
+          aria-hidden="true"
+          width={24}
+          height={24}
+          unoptimized
+          className={styles.icon}
+        />
+        <p className={styles.wordmark}>Rolodeck AI</p>
+      </div>
       <h1 className={styles.title}>Sign in</h1>
       <p className={styles.subtitle}>
         Bay Area startups, one Profile at a time.
