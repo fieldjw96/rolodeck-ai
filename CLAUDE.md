@@ -88,6 +88,9 @@ than propagating `undefined` into a Profile.
 
 **Every Profile field carries provenance**: `scraped`, `enriched`, or `jack`.
 
+**A Source's Terms are read and quoted, not only its `robots.txt`; YC's prohibit scraping and
+the risk is accepted in ADR 0027.**
+
 ## Definition of done, here specifically
 
 Most of this repo merges without Jack. A pull request merges itself once every required
