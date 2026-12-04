@@ -13,6 +13,14 @@ import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import {
+  classifyEventRelevance,
+  RELEVANCE_TIERS,
+  type RelevanceEvent,
+  type RelevanceKeptCompany,
+  type RelevanceMatch,
+  type RelevanceTier,
+} from "../lib/diary/relevance";
+import {
   collapseEventGroup,
   resolveEvents,
   type ShownEventListing,
@@ -35,10 +43,14 @@ import {
 } from "../lib/location/bay-area";
 import { issueField } from "../lib/zod/issues";
 import type { Database } from "./connection";
-import { isNewestDecisionForCompany, sameCompany } from "./deck";
+import {
+  isNewestDecisionForCompany,
+  readKeptProfiles,
+  sameCompany,
+} from "./deck";
 import { eventInputSchema, type EventInput } from "./event-input";
 import { sourceSchema } from "./ingest";
-import type { IngestRejection } from "./profile-input";
+import type { IngestRejection, Sector } from "./profile-input";
 import {
   eventAttendances,
   events,
@@ -265,6 +277,16 @@ export type DiaryEvent = {
   /** The Kept companies attending, by name, alphabetically. Empty when `important` is false. */
   keptCompanies: string[];
   /**
+   * How this Event relates to the reader's Watchlist, per Ticket #457 and
+   * `lib/diary/relevance.ts`: `confirmed` exactly when `important` is true, and otherwise
+   * `possible`, `loose` or `none`, strongest first. Computed fresh on every read and stored
+   * nowhere.
+   */
+  relevance: RelevanceTier;
+  /** Which companies `relevance` is about, and by what evidence. Empty exactly when `relevance`
+   * is `none`. */
+  matchedCompanies: readonly RelevanceMatch[];
+  /**
    * True when `coalesce(endDate, startDate)` is before `today` — the same boundary the
    * upcoming view has always used. Always false where `readDiary` is called without
    * `includePast`.
@@ -352,6 +374,20 @@ const ATTENDEE_ALIAS = "kept_attendee";
 const attendee = alias(profiles, ATTENDEE_ALIAS);
 const ATTENDEE = sql.raw(`"${ATTENDEE_ALIAS}"`);
 
+/**
+ * `events.id`, spelled out as the table-qualified text Postgres would otherwise have to infer,
+ * for any correlated subquery that also joins `profiles` — which has an `id` column of its own.
+ * Drizzle only qualifies `${events.id}` with the table name once a query's raw `sql` chunks
+ * reference the same underlying table more than one way (an alias and the bare table, say, as
+ * `keptAttendees` above does); a subquery that joins a bare, single `profiles` and nothing else
+ * sees `${events.id}` rendered as the bare column `"id"` — indistinguishable, inside that
+ * subquery's own scope, from the `profiles.id` it just joined. Postgres resolves the collision
+ * to the nearer, wrong table rather than raising an ambiguity error, so the correlation silently
+ * breaks instead of failing loudly. `allAttendees` below is exactly that shape, so it reads this
+ * constant rather than `${events.id}` directly.
+ */
+const EVENTS_ID = sql.raw(`"events"."id"`);
+
 const hoursAndMinutes = (time: string | null): string | null =>
   time === null ? null : time.slice(0, 5);
 
@@ -400,6 +436,15 @@ function collapseListings<Row extends ShownEventListing, Shown>(
 
   return rows.flatMap((row) => entries.get(row.id) ?? []);
 }
+
+/**
+ * `RELEVANCE_TIERS`' strongest-first order, as a lookup a comparator can subtract: lower ranks
+ * sort first. `shown` below is the one place that reads it, to break a tie between two Events
+ * that share a start.
+ */
+const RELEVANCE_TIER_RANK: Record<RelevanceTier, number> = Object.fromEntries(
+  RELEVANCE_TIERS.map((tier, index) => [tier, index]),
+) as Record<RelevanceTier, number>;
 
 /**
  * The Events in the reader's area, with past ones left out unless asked for. An Event is past
@@ -496,8 +541,39 @@ export async function readDiary(
   const keptAttendees = (selection: SQL) =>
     sql`select ${selection} from ${eventAttendances} inner join ${profiles} ${ATTENDEE} on ${attendee.id} = ${eventAttendances.profileId} inner join ${profiles} on ${sameCompany(attendee)} inner join ${swipes} on ${swipes.profileId} = ${profiles.id} where ${eventAttendances.eventId} = ${events.id} and ${swipes.userId} = ${userId} and ${swipes.decision} = 'keep' and ${rowNotArchived(attendee)} and ${isNewestDecisionForCompany(db, userId)}`;
 
+  /**
+   * Every Company Profile with a stored Attendance at the Event on the current row, Kept or
+   * not, excluding only an Archived one — the Loose tier's own set, per Ticket #457. A single
+   * `select distinct` rather than a second `profiles` alias: unlike `keptAttendees`, nothing
+   * here joins back to `swipes` or to a Sibling, so one join to `profiles` is the whole of it.
+   *
+   * `json_agg` over a derived table rather than two parallel arrays, so a reader's name and
+   * Sector stay paired through the collapse across Listings below — two arrays sorted
+   * independently could not be zipped back together once de-duplicated.
+   */
+  const allAttendees = sql<
+    { name: string; sector: string }[]
+  >`coalesce((select json_agg(t) from (select distinct ${profiles.name} as name, ${profiles.sector} as sector from ${eventAttendances} inner join ${profiles} on ${profiles.id} = ${eventAttendances.profileId} where ${eventAttendances.eventId} = ${EVENTS_ID} and ${notArchived}) t), '[]'::json)`;
+
   const userProfile = await readUserProfile(db, userId);
   const areaCities = citiesInArea(userProfile.area ?? DIARY_DEFAULT_AREA);
+
+  /**
+   * The reader's Kept companies, Siblings collapsed exactly as the Watchlist shows them
+   * (`readKeptProfiles`), reduced to what the Possible and Loose tiers need: the name a title or
+   * a link might state, the website host a link might state, and the Sector the Loose tier
+   * reads. Read once for the whole Diary rather than once per Event — the thing the
+   * Catalogue-scale test in `db/events-scale.test.ts` holds this to — and matched against every
+   * Event in memory by `classifyEventRelevance`.
+   */
+  const keptCompanies: RelevanceKeptCompany[] = (
+    await readKeptProfiles(db, userId)
+  ).map((profile) => ({
+    name: profile.name,
+    nameKey: nameKeyOfText(profile.name),
+    websiteHost: normaliseWebsiteHost(profile.website),
+    sector: profile.sector as Sector,
+  }));
 
   // No "and skip the filter if the list is empty" branch any more: `areaCities` is the cities of
   // an area from `AREA_VALUES`, every one of which has some, so the filter always applies. See
@@ -533,6 +609,9 @@ export async function readDiary(
     keptCompanies: sql<
       string[]
     >`array(${keptAttendees(sql`distinct ${attendee.name}`)} order by 1)`,
+    // The Loose tier's own set — see `allAttendees` above. Not shown directly: `relevance` and
+    // `matchedCompanies` below are what a reader sees.
+    attendees: allAttendees,
   };
 
   const upcoming = db
@@ -553,25 +632,79 @@ export async function readDiary(
    * Postgres by `keptAttendees`, which stays the authority for the common group of one; a union
    * across several Listings is de-duplicated and ordered here, since two lists Postgres sorted
    * cannot be merged without a comparator.
+   *
+   * Re-sorted once collapsed, to insert the tie-break Postgres could not make itself: `relevance`
+   * is computed in this file, after the rows it would need to order by have already come back,
+   * so the SQL `orderBy` above can see a start date and a name but never a tier. The comparator
+   * below reproduces that same `orderBy` — soonest first for the upcoming group, or newest-ending
+   * first for the past one, exactly as the two queries' own `orderBy` clauses state it — and
+   * inserts `relevance` between the start and the name, so two Events sharing a start are shown
+   * stronger tier first, per Ticket #457's Acceptance Criteria. A later start, or an earlier one,
+   * is untouched: the tier only ever breaks a tie that SQL left for `name`/`id` to break.
    */
   const shown = (rows: readonly DiaryRow[], past: boolean): DiaryEvent[] =>
-    collapseListings(rows, (event, listings) => ({
-      id: event.id,
-      name: event.name,
-      startDate: event.startDate,
-      startTime: hoursAndMinutes(event.startTime),
-      endDate: event.endDate,
-      location: event.location,
-      url: event.url,
-      important: listings.some((listing) => listing.important),
-      keptCompanies:
+    collapseListings(rows, (event, listings) => {
+      const keptCompaniesAttending =
         listings.length === 1
           ? listings[0]!.keptCompanies
           : [
               ...new Set(listings.flatMap((listing) => listing.keptCompanies)),
-            ].sort((first, second) => first.localeCompare(second)),
-      past,
-    }));
+            ].sort((first, second) => first.localeCompare(second));
+
+      // De-duplicated by name across Listings, the same reason `keptCompaniesAttending` is: two
+      // Sources listing one Event each state their own Attendances, and a reader is shown the
+      // Event once. A name two Listings both state is one attendee, kept the first time it is
+      // seen — its Sector does not vary by which Listing stated the Attendance.
+      const attendeesAttending = [
+        ...new Map(
+          listings
+            .flatMap((listing) => listing.attendees)
+            .map((attendee) => [attendee.name, attendee] as const),
+        ).values(),
+      ].map((attendee) => ({ ...attendee, sector: attendee.sector as Sector }));
+
+      const relevanceEvent: RelevanceEvent = {
+        name: event.name,
+        url: event.url,
+        keptAttendees: keptCompaniesAttending,
+        attendees: attendeesAttending,
+      };
+
+      const relevance = classifyEventRelevance(
+        relevanceEvent,
+        keptCompanies,
+        userProfile,
+      );
+
+      return {
+        id: event.id,
+        name: event.name,
+        startDate: event.startDate,
+        startTime: hoursAndMinutes(event.startTime),
+        endDate: event.endDate,
+        location: event.location,
+        url: event.url,
+        important: listings.some((listing) => listing.important),
+        keptCompanies: keptCompaniesAttending,
+        relevance: relevance.tier,
+        matchedCompanies: relevance.matched,
+        past,
+      };
+    }).sort((first, second) => {
+      const coalescedEndOf = (diaryEvent: DiaryEvent) =>
+        diaryEvent.endDate ?? diaryEvent.startDate;
+      const byStart = past
+        ? coalescedEndOf(second).localeCompare(coalescedEndOf(first)) ||
+          second.startDate.localeCompare(first.startDate)
+        : first.startDate.localeCompare(second.startDate);
+      return (
+        byStart ||
+        RELEVANCE_TIER_RANK[first.relevance] -
+          RELEVANCE_TIER_RANK[second.relevance] ||
+        first.name.localeCompare(second.name) ||
+        first.id.localeCompare(second.id)
+      );
+    });
 
   if (!includePast) {
     return shown(await upcoming, false);
