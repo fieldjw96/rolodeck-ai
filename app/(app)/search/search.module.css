@@ -68,6 +68,10 @@
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
   color: var(--color-text);
+  /* Company names arrive scraped, and some are a single unbroken token; see `.name` in
+     `lib/ui/profile-card.module.css`. Without this, `.rowHeader`'s row-flex layout holds such a
+     token to its own min-content width and lets it bleed past the row at narrow viewports. */
+  overflow-wrap: anywhere;
 }
 
 /* Names the decision already on record for a company Search found already Kept or Passed, so
@@ -84,7 +88,6 @@
 }
 
 .description {
-  max-width: var(--measure);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
