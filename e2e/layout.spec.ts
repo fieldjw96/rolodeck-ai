@@ -178,3 +178,76 @@ for (const [name, viewport] of [
     await context.close();
   });
 }
+
+test("Search result rows with long descriptions wrap and do not scroll sideways at 390px", async ({
+  browser,
+  app,
+}) => {
+  const context = await browser.newContext({ viewport: PHONE });
+  await context.addCookies(
+    app.cookies.map(({ name: cookie, value }) => ({
+      name: cookie,
+      value,
+      url: app.baseURL,
+    })),
+  );
+
+  const page = await context.newPage();
+
+  /**
+   * A hostile profile for Search: a long description that would trigger horizontal scroll
+   * if the description width were capped. The truncation threshold is 180 characters in
+   * ROW_DESCRIPTION_LIMIT, so a description longer than that will show with ellipsis and
+   * a More control.
+   */
+  const searchProfile = {
+    id: "11111111-1111-1111-1111-111111111111",
+    name: PROFILE.name,
+    description:
+      "Fleet telematics and kerbside routing for shared micromobility operators, sold to city transport authorities as a managed service. Additional details here to exceed the character limit.",
+    sector: PROFILE.sector,
+    stage: PROFILE.stage,
+    location: "San Francisco, CA",
+    decision: null,
+  };
+
+  await page.route("**/api/search*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        profiles: [searchProfile],
+        next_cursor: null,
+      }),
+    });
+  });
+
+  await page.goto(`${app.baseURL}/search?sector=transportation-logistics`);
+
+  // Wait for the search results to load
+  await expect(
+    page.getByRole("heading", { name: searchProfile.name }),
+  ).toBeVisible();
+
+  // Verify the description is present (truncated with More control)
+  const descriptionText = await page
+    .getByText(/Fleet telematics and kerbside/)
+    .innerText();
+  expect(descriptionText).toContain("…");
+
+  // Check no horizontal scroll with truncated description
+  await expectNoHorizontalScroll(page);
+
+  // Expand the description by clicking More
+  await page.getByRole("button", { name: /Show the whole description/ }).click();
+
+  // Verify the full description is now visible
+  await expect(
+    page.getByText(/Additional details here to exceed the character limit/),
+  ).toBeVisible();
+
+  // Check no horizontal scroll with expanded description
+  await expectNoHorizontalScroll(page);
+
+  await context.close();
+});
