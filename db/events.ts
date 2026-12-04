@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import {
   classifyEventRelevance,
+  RELEVANCE_TIERS,
   type RelevanceEvent,
   type RelevanceKeptCompany,
   type RelevanceMatch,
@@ -437,6 +438,15 @@ function collapseListings<Row extends ShownEventListing, Shown>(
 }
 
 /**
+ * `RELEVANCE_TIERS`' strongest-first order, as a lookup a comparator can subtract: lower ranks
+ * sort first. `shown` below is the one place that reads it, to break a tie between two Events
+ * that share a start.
+ */
+const RELEVANCE_TIER_RANK: Record<RelevanceTier, number> = Object.fromEntries(
+  RELEVANCE_TIERS.map((tier, index) => [tier, index]),
+) as Record<RelevanceTier, number>;
+
+/**
  * The Events in the reader's area, with past ones left out unless asked for. An Event is past
  * once its last day is before `today`, so a three-day conference stays in the Diary until it
  * is over; every `DiaryEvent` carries that same boundary back as `past`.
@@ -622,6 +632,15 @@ export async function readDiary(
    * Postgres by `keptAttendees`, which stays the authority for the common group of one; a union
    * across several Listings is de-duplicated and ordered here, since two lists Postgres sorted
    * cannot be merged without a comparator.
+   *
+   * Re-sorted once collapsed, to insert the tie-break Postgres could not make itself: `relevance`
+   * is computed in this file, after the rows it would need to order by have already come back,
+   * so the SQL `orderBy` above can see a start date and a name but never a tier. The comparator
+   * below reproduces that same `orderBy` — soonest first for the upcoming group, or newest-ending
+   * first for the past one, exactly as the two queries' own `orderBy` clauses state it — and
+   * inserts `relevance` between the start and the name, so two Events sharing a start are shown
+   * stronger tier first, per Ticket #457's Acceptance Criteria. A later start, or an earlier one,
+   * is untouched: the tier only ever breaks a tie that SQL left for `name`/`id` to break.
    */
   const shown = (rows: readonly DiaryRow[], past: boolean): DiaryEvent[] =>
     collapseListings(rows, (event, listings) => {
@@ -671,6 +690,20 @@ export async function readDiary(
         matchedCompanies: relevance.matched,
         past,
       };
+    }).sort((first, second) => {
+      const coalescedEndOf = (diaryEvent: DiaryEvent) =>
+        diaryEvent.endDate ?? diaryEvent.startDate;
+      const byStart = past
+        ? coalescedEndOf(second).localeCompare(coalescedEndOf(first)) ||
+          second.startDate.localeCompare(first.startDate)
+        : first.startDate.localeCompare(second.startDate);
+      return (
+        byStart ||
+        RELEVANCE_TIER_RANK[first.relevance] -
+          RELEVANCE_TIER_RANK[second.relevance] ||
+        first.name.localeCompare(second.name) ||
+        first.id.localeCompare(second.id)
+      );
     });
 
   if (!includePast) {

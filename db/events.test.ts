@@ -940,6 +940,75 @@ describe("classifying an Event's relevance", () => {
       { company: "Acme Robotics", evidence: "title" },
     ]);
   });
+
+  it("sorts same-day Events by tier, strongest first, ahead of name", async () => {
+    // Names deliberately out of tier order alphabetically — "A1" < "B2" < "M5" < "Zelkova" —
+    // so a plain name sort would read confirmed, none, loose, possible rather than the
+    // confirmed, possible, loose, none the Ticket asks for. All four share one `startDate`.
+    const SAME_DAY = "2026-09-19";
+    const acme = await company("Acme Robotics");
+    const zelkova = await company("Zelkova");
+    const mondly = await company("Mondly", { sector: "fintech" });
+    const unkeptFintech = await company("Random Fintech Co", {
+      sector: "fintech",
+    });
+
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          externalId: "same-day-confirmed@example.com",
+          name: "A1 Night",
+          startDate: SAME_DAY,
+          url: "https://example.com/same-day-confirmed",
+          attendees: ["Acme Robotics"],
+        },
+        {
+          externalId: "same-day-none@example.com",
+          name: "B2 Night",
+          startDate: SAME_DAY,
+          url: "https://example.com/same-day-none",
+          attendees: [],
+        },
+        {
+          externalId: "same-day-loose@example.com",
+          name: "M5 Night",
+          startDate: SAME_DAY,
+          url: "https://example.com/same-day-loose",
+          attendees: [],
+        },
+        {
+          externalId: "same-day-possible@example.com",
+          name: "Zelkova Night",
+          startDate: SAME_DAY,
+          url: "https://example.com/same-day-possible",
+          attendees: [],
+        },
+      ],
+    });
+    await scratch.db.insert(eventAttendances).values({
+      eventId: await eventId("same-day-loose@example.com"),
+      profileId: unkeptFintech,
+    });
+    await keep(acme);
+    await keep(zelkova);
+    await keep(mondly);
+
+    const sameDay = await diary();
+
+    expect(sameDay.map((event) => event.relevance)).toEqual([
+      "confirmed",
+      "possible",
+      "loose",
+      "none",
+    ]);
+    expect(sameDay.map((event) => event.name)).toEqual([
+      "A1 Night",
+      "Zelkova Night",
+      "M5 Night",
+      "B2 Night",
+    ]);
+  });
 });
 
 /**
