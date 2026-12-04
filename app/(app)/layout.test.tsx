@@ -60,6 +60,20 @@ describe("AppLayout", () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
+  it("shows the stacked-cards mark beside the wordmark, decoratively", async () => {
+    vi.mocked(requireUser).mockResolvedValue(USER as never);
+    vi.mocked(needsOnboarding).mockResolvedValue(false);
+
+    render(await AppLayout({ children: <p>the Deck</p> }));
+
+    const mark = document.querySelector("img");
+    expect(mark).not.toBeNull();
+    expect(mark).toHaveAttribute("alt", "");
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText("Rolodeck AI")).toBeInTheDocument();
+  });
+
   // A User who skipped has a row, so `needsOnboarding` is false for them and they are not asked
   // again. Asserted here rather than only in `db/user-profile.test.ts` because this layout is
   // what would ask, and an infinite redirect between `/deck` and `/onboarding` is the specific
