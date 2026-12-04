@@ -9,7 +9,8 @@ exist, and fetching them, is the `ycombinator` Source below. YC's directory list
 `/companies` is client-rendered, so a plain GET of it holds no companies, and `robots.txt`
 disallows `/companies?*`, every URL that pages through it. Neither applies to a company page
 itself: a plain GET of `/companies/<slug>` returns the whole record, and YC publishes a sitemap
-of every one.
+of every one. YC's Terms go further than `robots.txt` and prohibit scraping outright; ADR 0027
+quotes them and records the risk Jack accepts, and the scope `createYcClient` enforces.
 
 Every field it produces carries provenance per field: the source URL, the capture date, and
 whether the value was `scraped` or `enriched`. `stage` is the one `enriched` field, because a
