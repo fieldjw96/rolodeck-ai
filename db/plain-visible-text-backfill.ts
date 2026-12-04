@@ -53,7 +53,11 @@ async function backfillRequiredColumn<Row extends { readonly id: string }>(
     readonly table: string;
     readonly column: string;
     readonly rows: readonly (Row & { readonly value: string })[];
-    readonly update: (tx: Database, id: string, value: string) => Promise<unknown>;
+    readonly update: (
+      tx: Database,
+      id: string,
+      value: string,
+    ) => Promise<unknown>;
   },
 ): Promise<BackfillReport> {
   let changed = 0;
@@ -122,7 +126,9 @@ async function backfillNullableColumn<Row extends { readonly id: string }>(
   return { table, column, changed, unchanged, leftNotNullEmpty: 0 };
 }
 
-async function backfillProfilesDescription(db: Database): Promise<BackfillReport> {
+async function backfillProfilesDescription(
+  db: Database,
+): Promise<BackfillReport> {
   const rows = await db
     .select({ id: profiles.id, value: profiles.description })
     .from(profiles);
@@ -132,11 +138,16 @@ async function backfillProfilesDescription(db: Database): Promise<BackfillReport
     column: "description",
     rows,
     update: (tx, id, value) =>
-      tx.update(profiles).set({ description: value }).where(eq(profiles.id, id)),
+      tx
+        .update(profiles)
+        .set({ description: value })
+        .where(eq(profiles.id, id)),
   });
 }
 
-async function backfillNewsArticlesTitle(db: Database): Promise<BackfillReport> {
+async function backfillNewsArticlesTitle(
+  db: Database,
+): Promise<BackfillReport> {
   const rows = await db
     .select({ id: newsArticles.id, value: newsArticles.title })
     .from(newsArticles);
@@ -146,7 +157,10 @@ async function backfillNewsArticlesTitle(db: Database): Promise<BackfillReport> 
     column: "title",
     rows,
     update: (tx, id, value) =>
-      tx.update(newsArticles).set({ title: value }).where(eq(newsArticles.id, id)),
+      tx
+        .update(newsArticles)
+        .set({ title: value })
+        .where(eq(newsArticles.id, id)),
   });
 }
 
@@ -183,7 +197,9 @@ async function backfillNewsItemsTitle(db: Database): Promise<BackfillReport> {
   });
 }
 
-async function backfillNewsItemsDescription(db: Database): Promise<BackfillReport> {
+async function backfillNewsItemsDescription(
+  db: Database,
+): Promise<BackfillReport> {
   const rows = await db
     .select({ id: newsItems.id, value: newsItems.description })
     .from(newsItems);
@@ -193,7 +209,10 @@ async function backfillNewsItemsDescription(db: Database): Promise<BackfillRepor
     column: "description",
     rows,
     update: (tx, id, value) =>
-      tx.update(newsItems).set({ description: value }).where(eq(newsItems.id, id)),
+      tx
+        .update(newsItems)
+        .set({ description: value })
+        .where(eq(newsItems.id, id)),
   });
 }
 

@@ -62,7 +62,8 @@ export function plainVisibleText(raw: string): string {
     }
 
     const hidden = isHiddenElement(attrs) || hiddenNow();
-    const selfClosing = SELF_CLOSING_PATTERN.test(whole) || VOID_ELEMENTS.has(name);
+    const selfClosing =
+      SELF_CLOSING_PATTERN.test(whole) || VOID_ELEMENTS.has(name);
 
     if (!selfClosing) {
       stack.push({ name, hidden });
@@ -158,7 +159,10 @@ function isHiddenStyle(style: string): boolean {
     }
 
     const property = declaration.slice(0, colon).trim().toLowerCase();
-    const value = declaration.slice(colon + 1).trim().toLowerCase();
+    const value = declaration
+      .slice(colon + 1)
+      .trim()
+      .toLowerCase();
 
     if (property === "display" && value === "none") {
       return true;

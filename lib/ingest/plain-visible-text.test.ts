@@ -34,7 +34,7 @@ describe("plainVisibleText", () => {
   });
 
   it("drops a node hidden by the boolean hidden attribute", () => {
-    const html = '<p>Real pitch here.</p><p hidden>never shown</p>';
+    const html = "<p>Real pitch here.</p><p hidden>never shown</p>";
 
     expect(plainVisibleText(html)).toBe("Real pitch here.");
   });
@@ -55,9 +55,7 @@ describe("plainVisibleText", () => {
       plainVisibleText('<p>Visible.</p><div width="0" height="0">Gone.</div>'),
     ).toBe("Visible.");
     expect(
-      plainVisibleText(
-        '<p>Visible.</p><div style="font-size:0">Gone.</div>',
-      ),
+      plainVisibleText('<p>Visible.</p><div style="font-size:0">Gone.</div>'),
     ).toBe("Visible.");
   });
 
@@ -93,13 +91,13 @@ describe("plainVisibleText", () => {
   });
 
   it("returns empty for a string that sanitises to nothing", () => {
-    expect(plainVisibleText('<div hidden>only hidden text</div>')).toBe("");
+    expect(plainVisibleText("<div hidden>only hidden text</div>")).toBe("");
     expect(plainVisibleText("   ")).toBe("");
   });
 
   it("is not confused by a self-closing void element inside a hidden node", () => {
     const html =
-      '<p>Real pitch.</p><div hidden>before<br>after</div><p>More.</p>';
+      "<p>Real pitch.</p><div hidden>before<br>after</div><p>More.</p>";
 
     expect(plainVisibleText(html)).toBe("Real pitch. More.");
   });

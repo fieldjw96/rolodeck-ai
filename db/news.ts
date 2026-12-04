@@ -215,7 +215,9 @@ export async function persistNewsArticles(
   const rejections: IngestRejection[] = [];
 
   for (const article of articles) {
-    const parsed = articleSchema.safeParse(sanitizedTitleAndDescription(article));
+    const parsed = articleSchema.safeParse(
+      sanitizedTitleAndDescription(article),
+    );
 
     if (parsed.success) {
       accepted.push(parsed.data);

@@ -295,8 +295,6 @@ describe("parseAngelPadPortfolio, against a page that has changed shape", () => 
     expect(batch.profiles[0]?.input.description).toBe(
       "Developer tooling for warehouse robotics.",
     );
-    expect(batch.profiles[0]?.input.description).not.toMatch(
-      /ai assistant/i,
-    );
+    expect(batch.profiles[0]?.input.description).not.toMatch(/ai assistant/i);
   });
 });
