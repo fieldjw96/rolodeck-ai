@@ -23,6 +23,14 @@ function toJson(event: DiaryEvent) {
     url: event.url,
     important: event.important,
     kept_companies: event.keptCompanies,
+    // How this Event relates to the reader's Watchlist, per Ticket #457: `confirmed` exactly
+    // when `important` is true, and otherwise `possible`, `loose` or `none`. The Diary page
+    // does not act on this yet — that is part 2 — so it is sent ahead of the UI that reads it.
+    relevance: event.relevance,
+    matched_companies: event.matchedCompanies.map((match) => ({
+      name: match.company,
+      evidence: match.evidence,
+    })),
     past: event.past,
   };
 }
