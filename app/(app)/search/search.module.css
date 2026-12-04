@@ -84,6 +84,7 @@
 }
 
 .description {
+  overflow-wrap: break-word;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
