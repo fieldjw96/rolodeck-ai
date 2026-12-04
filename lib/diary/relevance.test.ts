@@ -52,9 +52,7 @@ describe("classifyEventRelevance: confirmed", () => {
       keptAttendees: ["Quiet Co", "Sprocket"],
     };
 
-    expect(
-      classifyEventRelevance(event, [], NO_USER_PROFILE).matched,
-    ).toEqual([
+    expect(classifyEventRelevance(event, [], NO_USER_PROFILE).matched).toEqual([
       { company: "Quiet Co", evidence: "attendance" },
       { company: "Sprocket", evidence: "attendance" },
     ]);
@@ -86,9 +84,10 @@ describe("classifyEventRelevance: possible", () => {
       nameKey: "acme robotics labs",
     });
 
-    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual(
-      { tier: "none", matched: [] },
-    );
+    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual({
+      tier: "none",
+      matched: [],
+    });
   });
 
   it("does not match on one token of a multi-word name", () => {
@@ -101,18 +100,20 @@ describe("classifyEventRelevance: possible", () => {
     // where length alone would not have been enough.
     const company = keptCompany({ name: "Acme", nameKey: "acme" });
 
-    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual(
-      { tier: "none", matched: [] },
-    );
+    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual({
+      tier: "none",
+      matched: [],
+    });
   });
 
   it("never matches a name shorter than five characters, even as a whole word", () => {
     const event: RelevanceEvent = { ...BLANK_EVENT, name: "Acme Demo Night" };
     const company = keptCompany({ name: "Acme", nameKey: "acme" });
 
-    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual(
-      { tier: "none", matched: [] },
-    );
+    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual({
+      tier: "none",
+      matched: [],
+    });
   });
 
   it("does not match a stoplisted common name by title alone", () => {
@@ -122,9 +123,10 @@ describe("classifyEventRelevance: possible", () => {
     };
     const company = keptCompany({ name: "Scale", nameKey: "scale" });
 
-    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual(
-      { tier: "none", matched: [] },
-    );
+    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual({
+      tier: "none",
+      matched: [],
+    });
   });
 
   it("matches a stoplisted common name once its website host also agrees", () => {
@@ -139,12 +141,10 @@ describe("classifyEventRelevance: possible", () => {
       websiteHost: "scale.com",
     });
 
-    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual(
-      {
-        tier: "possible",
-        matched: [{ company: "Scale", evidence: "link" }],
-      },
-    );
+    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual({
+      tier: "possible",
+      matched: [{ company: "Scale", evidence: "link" }],
+    });
   });
 
   it("matches a Kept company's own-site URL", () => {
@@ -155,12 +155,10 @@ describe("classifyEventRelevance: possible", () => {
     };
     const company = keptCompany({ websiteHost: "acme-robotics.com" });
 
-    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual(
-      {
-        tier: "possible",
-        matched: [{ company: "Acme Robotics", evidence: "link" }],
-      },
-    );
+    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual({
+      tier: "possible",
+      matched: [{ company: "Acme Robotics", evidence: "link" }],
+    });
   });
 
   it("never matches a luma.com URL by host", () => {
@@ -173,9 +171,10 @@ describe("classifyEventRelevance: possible", () => {
     // rule still refuses the match, which is the point of the rule rather than a corner of it.
     const company = keptCompany({ websiteHost: "luma.com" });
 
-    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual(
-      { tier: "none", matched: [] },
-    );
+    expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual({
+      tier: "none",
+      matched: [],
+    });
   });
 
   it("never matches eventbrite.com, meetup.com, builder.aws.com or techmeme.com by host", () => {
@@ -192,9 +191,9 @@ describe("classifyEventRelevance: possible", () => {
         websiteHost: new URL(url).hostname.replace(/^www\./, ""),
       });
 
-      expect(
-        classifyEventRelevance(event, [company], NO_USER_PROFILE),
-      ).toEqual({ tier: "none", matched: [] });
+      expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual(
+        { tier: "none", matched: [] },
+      );
     }
   });
 });
@@ -260,9 +259,9 @@ describe("classifyEventRelevance: loose", () => {
     };
     const keptOther = keptCompany({ sector: "other" });
 
-    expect(
-      classifyEventRelevance(event, [keptOther], NO_USER_PROFILE),
-    ).toEqual({ tier: "none", matched: [] });
+    expect(classifyEventRelevance(event, [keptOther], NO_USER_PROFILE)).toEqual(
+      { tier: "none", matched: [] },
+    );
   });
 
   it("drops a Sector the reader excluded, even though a Kept company is in it", () => {
@@ -275,14 +274,18 @@ describe("classifyEventRelevance: loose", () => {
       excludedSectors: ["fintech"],
     };
 
-    expect(
-      classifyEventRelevance(event, [FINTECH_KEEP], userProfile),
-    ).toEqual({ tier: "none", matched: [] });
+    expect(classifyEventRelevance(event, [FINTECH_KEEP], userProfile)).toEqual({
+      tier: "none",
+      matched: [],
+    });
   });
 });
 
 describe("classifyEventRelevance: precedence", () => {
-  const sectorSharingAttendee = { name: "Loosely Related Co", sector: "fintech" as Sector };
+  const sectorSharingAttendee = {
+    name: "Loosely Related Co",
+    sector: "fintech" as Sector,
+  };
 
   const event: RelevanceEvent = {
     name: "Acme Robotics Demo Night",
@@ -300,11 +303,7 @@ describe("classifyEventRelevance: precedence", () => {
     };
 
     expect(
-      classifyEventRelevance(
-        confirmedEvent,
-        [titleMatchable],
-        NO_USER_PROFILE,
-      ),
+      classifyEventRelevance(confirmedEvent, [titleMatchable], NO_USER_PROFILE),
     ).toEqual({
       tier: "confirmed",
       matched: [{ company: "Acme Robotics", evidence: "attendance" }],

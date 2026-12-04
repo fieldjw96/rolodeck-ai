@@ -128,6 +128,8 @@ describe("GET /api/events", () => {
           url: "https://example.com/Sprocket%20Summit",
           important: true,
           kept_companies: ["Startup 0"],
+          relevance: "confirmed",
+          matched_companies: [{ name: "Startup 0", evidence: "attendance" }],
           past: false,
         },
       ],
@@ -170,6 +172,37 @@ describe("GET /api/events", () => {
     const body = await readOk();
 
     expect(body.events.map((event) => event.name)).toEqual(["Their Event"]);
+  });
+
+  it("marks an Event possible when a Kept company's name is in the title, with no Attendance", async () => {
+    const [profileId] = await harness.seed(1);
+    await addEvent("Startup 0 Demo Night", FUTURE);
+    await harness.scratch.db.insert(swipes).values({
+      userId: harness.user.id,
+      profileId: profileId!,
+      decision: "keep",
+    });
+
+    const body = await readOk();
+
+    expect(body.events).toEqual([
+      expect.objectContaining({
+        important: false,
+        kept_companies: [],
+        relevance: "possible",
+        matched_companies: [{ name: "Startup 0", evidence: "title" }],
+      }),
+    ]);
+  });
+
+  it("sends 'none' and no matched companies for an Event nothing relates to", async () => {
+    await addEvent("Their Event", FUTURE);
+
+    const body = await readOk();
+
+    expect(body.events).toEqual([
+      expect.objectContaining({ relevance: "none", matched_companies: [] }),
+    ]);
   });
 
   it("does not mark an Event important for somebody else's Keep", async () => {

@@ -21,6 +21,7 @@ import {
   readEventsForProfile,
   readHostMatchProfiles,
 } from "./events";
+import { archivedNow } from "./archived";
 import { recordSwipe } from "./deck";
 import { asUser } from "./rls";
 import {
@@ -192,7 +193,15 @@ let scratch: ScratchDb;
 /** A Company Profile, written as the superuser: arranging fixtures is not what is under test. */
 async function company(
   name: string,
-  { source = "seed" }: { source?: string } = {},
+  {
+    source = "seed",
+    sector = "other",
+    website = null,
+  }: {
+    source?: string;
+    sector?: string;
+    website?: string | null;
+  } = {},
 ): Promise<string> {
   const [row] = await scratch.db
     .insert(profiles)
@@ -200,10 +209,13 @@ async function company(
       source,
       name,
       description: "A company.",
-      sector: "other",
+      sector,
       stage: "seed",
-      website: null,
-      provenance: SEEDED_PROVENANCE,
+      website,
+      provenance: {
+        ...SEEDED_PROVENANCE,
+        website: website === null ? null : ("scraped" as const),
+      },
     })
     .returning({ id: profiles.id });
 
@@ -563,6 +575,8 @@ describe("reading the Diary", () => {
         url: "https://example.com/demo-day",
         important: false,
         keptCompanies: [],
+        relevance: "none",
+        matchedCompanies: [],
         past: false,
       },
     ]);
@@ -667,6 +681,12 @@ describe("reading the Diary", () => {
       ["Demo Day", false],
     ]);
     expect(after[0]?.keptCompanies).toEqual(["Sprocket"]);
+    // `important` and `confirmed` are the same fact under two names — see Ticket #457.
+    expect(after[0]?.relevance).toBe("confirmed");
+    expect(after[0]?.matchedCompanies).toEqual([
+      { company: "Sprocket", evidence: "attendance" },
+    ]);
+    expect(after[1]?.relevance).toBe("none");
   });
 
   it("unmarks it again when the Keep is corrected to a Pass", async () => {
@@ -682,6 +702,7 @@ describe("reading the Diary", () => {
 
     expect(meetup?.important).toBe(false);
     expect(meetup?.keptCompanies).toEqual([]);
+    expect(meetup?.relevance).toBe("none");
   });
 
   it("names a Kept company once, even when two of its Company Profiles attend", async () => {
@@ -696,6 +717,38 @@ describe("reading the Diary", () => {
     const [summit] = await diary();
 
     expect(summit?.keptCompanies).toEqual(["Quiet Co", "Sprocket"]);
+    expect(summit?.relevance).toBe("confirmed");
+    expect(summit?.matchedCompanies).toEqual([
+      { company: "Quiet Co", evidence: "attendance" },
+      { company: "Sprocket", evidence: "attendance" },
+    ]);
+  });
+
+  it("is never confirmed by an Attendance against an Archived Sibling alone", async () => {
+    // Sprocket's live row does not attend; only its now-Archived Sibling does, wired directly
+    // rather than through `persistEvents` so the live row's name_key does not pick up the same
+    // Attendance. Per docs/adr/0031, an Archived Company Profile's Attendance names nobody and
+    // makes no Event important — even though the reader's newest decision is still a Keep on
+    // the company.
+    const live = await company("Sprocket", { source: "yc" });
+    const archivedSibling = await company("Sprocket", { source: "show-hn" });
+    await scratch.db
+      .update(profiles)
+      .set(archivedNow("source-stated-exit"))
+      .where(eq(profiles.id, archivedSibling));
+    await persistEvents(scratch.db, { source: "luma", events: [DEMO_DAY] });
+    const meetupId = await eventId(DEMO_DAY.externalId);
+    await scratch.db
+      .insert(eventAttendances)
+      .values({ eventId: meetupId, profileId: archivedSibling });
+    await keep(live);
+
+    const [demoDay] = await diary();
+
+    expect(demoDay?.important).toBe(false);
+    expect(demoDay?.keptCompanies).toEqual([]);
+    expect(demoDay?.relevance).toBe("none");
+    expect(demoDay?.matchedCompanies).toEqual([]);
   });
 
   it("is not marked by somebody else's Keep", async () => {
@@ -722,6 +775,170 @@ describe("reading the Diary", () => {
     );
     expect(theirs.map((event) => event.important)).toEqual([false]);
     expect((await diary()).map((event) => event.important)).toEqual([true]);
+  });
+});
+
+/**
+ * `relevance` and `matchedCompanies`, per Ticket #457 — the Possible and Loose tiers, and the
+ * precedence between every tier, against a real Postgres rather than only the pure function's
+ * own unit tests in `lib/diary/relevance.test.ts`. Confirmed is covered above, in "reading the
+ * Diary" and "the Diary's newest decision about a company": it is the same fact `important` and
+ * `keptCompanies` already were.
+ */
+describe("classifying an Event's relevance", () => {
+  const DEMO_NIGHT: EventInput = {
+    externalId: "acme-robotics-demo-night@example.com",
+    name: "Acme Robotics Demo Night",
+    startDate: "2026-09-19",
+    url: "https://example.com/demo-night",
+    attendees: [],
+  };
+
+  it("is possible when a Kept company's full name is in the Event title", async () => {
+    const acme = await company("Acme Robotics");
+    await persistEvents(scratch.db, { source: "luma", events: [DEMO_NIGHT] });
+    await keep(acme);
+
+    const [event] = await diary();
+
+    expect(event?.important).toBe(false);
+    expect(event?.relevance).toBe("possible");
+    expect(event?.matchedCompanies).toEqual([
+      { company: "Acme Robotics", evidence: "title" },
+    ]);
+  });
+
+  it("is possible when a Kept company's website host equals the Event's URL host", async () => {
+    const acme = await company("Acme Robotics", {
+      website: "https://acme-robotics.com",
+    });
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          ...DEMO_NIGHT,
+          name: "A Totally Unrelated Title",
+          url: "https://acme-robotics.com/events/launch",
+        },
+      ],
+    });
+    await keep(acme);
+
+    const [event] = await diary();
+
+    expect(event?.relevance).toBe("possible");
+    expect(event?.matchedCompanies).toEqual([
+      { company: "Acme Robotics", evidence: "link" },
+    ]);
+  });
+
+  it("never matches a Kept company's website host against a luma.com Event URL", async () => {
+    const acme = await company("Acme Robotics", {
+      website: "https://luma.com",
+    });
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          ...DEMO_NIGHT,
+          name: "A Totally Unrelated Title",
+          url: "https://luma.com/abc123",
+        },
+      ],
+    });
+    await keep(acme);
+
+    const [event] = await diary();
+
+    expect(event?.relevance).toBe("none");
+    expect(event?.matchedCompanies).toEqual([]);
+  });
+
+  it("is loose when an unKept attending company shares a Kept company's Sector", async () => {
+    await keep(await company("Mondly", { sector: "fintech" }));
+    const unkept = await company("Random Fintech Co", { sector: "fintech" });
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...DEMO_NIGHT, name: "An Unrelated Mixer" }],
+    });
+    const demoNight = await eventId(DEMO_NIGHT.externalId);
+    await scratch.db
+      .insert(eventAttendances)
+      .values({ eventId: demoNight, profileId: unkept });
+
+    const [event] = await diary();
+
+    expect(event?.important).toBe(false);
+    expect(event?.relevance).toBe("loose");
+    expect(event?.matchedCompanies).toEqual([
+      { company: "Random Fintech Co", evidence: "sector" },
+    ]);
+  });
+
+  it("is none when the attending company's Sector is not one the reader cares about", async () => {
+    await keep(await company("Mondly", { sector: "fintech" }));
+    const unkept = await company("Random Biotech Co", { sector: "health-bio" });
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...DEMO_NIGHT, name: "An Unrelated Mixer" }],
+    });
+    const demoNight = await eventId(DEMO_NIGHT.externalId);
+    await scratch.db
+      .insert(eventAttendances)
+      .values({ eventId: demoNight, profileId: unkept });
+
+    const [event] = await diary();
+
+    expect(event?.relevance).toBe("none");
+    expect(event?.matchedCompanies).toEqual([]);
+  });
+
+  it("is none for an Event with no Attendance at all, even with Kept companies", async () => {
+    await keep(await company("Mondly", { sector: "fintech" }));
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...DEMO_NIGHT, name: "An Unrelated Mixer" }],
+    });
+
+    const [event] = await diary();
+
+    expect(event?.relevance).toBe("none");
+    expect(event?.matchedCompanies).toEqual([]);
+  });
+
+  it("prefers confirmed over a title match that would otherwise be possible", async () => {
+    const acme = await company("Acme Robotics");
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...DEMO_NIGHT, attendees: ["Acme Robotics"] }],
+    });
+    await keep(acme);
+
+    const [event] = await diary();
+
+    expect(event?.important).toBe(true);
+    expect(event?.relevance).toBe("confirmed");
+    expect(event?.matchedCompanies).toEqual([
+      { company: "Acme Robotics", evidence: "attendance" },
+    ]);
+  });
+
+  it("prefers possible over a Sector that would otherwise be loose", async () => {
+    const acme = await company("Acme Robotics", { sector: "fintech" });
+    const unkept = await company("Random Fintech Co", { sector: "fintech" });
+    await persistEvents(scratch.db, { source: "luma", events: [DEMO_NIGHT] });
+    const demoNight = await eventId(DEMO_NIGHT.externalId);
+    await scratch.db
+      .insert(eventAttendances)
+      .values({ eventId: demoNight, profileId: unkept });
+    await keep(acme);
+
+    const [event] = await diary();
+
+    expect(event?.relevance).toBe("possible");
+    expect(event?.matchedCompanies).toEqual([
+      { company: "Acme Robotics", evidence: "title" },
+    ]);
   });
 });
 
