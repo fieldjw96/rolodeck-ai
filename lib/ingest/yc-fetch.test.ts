@@ -79,6 +79,66 @@ describe("the Y Combinator fetch client", () => {
     expect(calls).toEqual([]);
   });
 
+  it.each([
+    "https://www.ycombinator.com/companies",
+    "https://www.ycombinator.com/companies/",
+    "https://www.ycombinator.com/companies/industry/fintech",
+    "https://www.ycombinator.com/companies/stripe/jobs",
+    "https://www.ycombinator.com/jobs",
+    "https://www.ycombinator.com/",
+    "http://www.ycombinator.com/companies/stripe",
+    "https://bookface.ycombinator.com/home",
+    "https://account.ycombinator.com/authenticate",
+    "https://www.workatastartup.com/applications/123",
+    "https://www.workatastartup.com/companies/stripe",
+  ])(
+    "refuses %s per ADR 0027, without sending it or using a throttle slot",
+    async (url) => {
+      const { fetch, calls } = fakeFetch();
+      const createThrottleFor = vi.fn(() =>
+        createThrottle({ limit: 1, windowMs: 1_000 }),
+      );
+      const client = createYcClient({ fetch, createThrottleFor });
+
+      await expect(client.get(url)).rejects.toThrow("Refused YC URL");
+      expect(calls).toEqual([]);
+      expect(createThrottleFor).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    "https://www.ycombinator.com/companies/stripe",
+    "https://www.ycombinator.com/companies/sitemap.xml",
+  ])(
+    "allows %s, sending exactly one request with the honest User-Agent",
+    async (url) => {
+      const { fetch, calls } = fakeFetch();
+      const client = createYcClient({ fetch });
+
+      await client.get(url);
+
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toBe(url);
+      expect(calls[0]?.headers["user-agent"]).toBe(ACCELERATOR_USER_AGENT);
+    },
+  );
+
+  it("never touches a URL on a host that is not Y Combinator's", async () => {
+    const { fetch, calls } = fakeFetch();
+    const client = createYcClient({ fetch });
+
+    await client.get("https://example.com/anything/at/all");
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe("https://example.com/anything/at/all");
+  });
+
+  it("carries the literal rolodeck-ai User-Agent, not just whatever the constant happens to hold", () => {
+    expect(ACCELERATOR_USER_AGENT).toBe(
+      "rolodeck-ai (+https://github.com/fieldjw96/rolodeck-ai)",
+    );
+  });
+
   it("rate-limits requests to one a second per host, and lets a different host through unaffected", async () => {
     const clock = fakeClock();
     const { fetch } = fakeFetch();
