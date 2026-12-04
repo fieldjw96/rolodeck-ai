@@ -222,7 +222,7 @@ test("Search result rows with long descriptions wrap and do not scroll sideways 
     });
   });
 
-  await page.goto(`${app.baseURL}/search?sector=transportation-logistics`);
+  await page.goto(`${app.baseURL}/search?sector=hardware-robotics`);
 
   // Wait for the search results to load
   await expect(
