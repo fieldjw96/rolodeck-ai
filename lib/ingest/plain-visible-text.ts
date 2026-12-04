@@ -87,8 +87,16 @@ const DROPPED_CONTENT_ELEMENTS = ["script", "style", "noscript", "template"];
 
 const COMMENT_PATTERN = /<!--[\s\S]*?-->/g;
 
-/** Matches one open or close tag, capturing its name and (for an open tag) its attributes. */
-const TAG_PATTERN = /<(\/?)([a-zA-Z][\w-]*)\b([^>]*)>/g;
+/**
+ * Matches one open or close tag, capturing its name and (for an open tag) its attributes. The
+ * attrs group consumes a double- or single-quoted value whole, rather than stopping at the
+ * first literal `>`, because a quoted attribute value is free to contain one (`title="a > b"`).
+ * Stopping early there used to truncate the match before a later attribute in the same tag —
+ * `aria-hidden`, `hidden`, `style` — was ever seen, so `isHiddenElement` judged the tag by a
+ * partial attribute string and let a hidden node's text through as visible.
+ */
+const TAG_PATTERN =
+  /<(\/?)([a-zA-Z][\w-]*)\b((?:"[^"]*"|'[^']*'|[^"'>])*)>/g;
 
 const SELF_CLOSING_PATTERN = /\/\s*>$/;
 
