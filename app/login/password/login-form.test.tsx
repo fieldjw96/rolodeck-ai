@@ -17,6 +17,17 @@ describe("the unlisted password form", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
+  it("shows the stacked-cards mark beside the wordmark, decoratively", () => {
+    render(<LoginForm />);
+
+    const mark = document.querySelector("img");
+    expect(mark).not.toBeNull();
+    expect(mark).toHaveAttribute("alt", "");
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText("Rolodeck AI")).toBeInTheDocument();
+  });
+
   it("says nothing about a failure that has not happened", () => {
     render(<LoginForm />);
 

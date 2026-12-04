@@ -55,6 +55,18 @@ describe("the login page", () => {
     expect(oauthErrorMessage(["declined", "exchange"])).toBeUndefined();
   });
 
+  it("shows the stacked-cards mark beside the wordmark, decoratively", () => {
+    render(<GoogleSignIn />);
+
+    const mark = document.querySelector("img");
+    expect(mark).not.toBeNull();
+    expect(mark).toHaveAttribute("alt", "");
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    // Hidden from the accessibility tree: an unqualified role query excludes it.
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText("Rolodeck AI")).toBeInTheDocument();
+  });
+
   it("offers no way to create an account, because Google owns that", () => {
     render(<GoogleSignIn />);
 
