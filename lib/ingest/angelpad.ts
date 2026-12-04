@@ -3,6 +3,7 @@ import {
   type IngestRejection,
 } from "../../db/profile-input";
 import { decodeEntities } from "./entities";
+import { plainVisibleText } from "./plain-visible-text";
 import {
   mapSector,
   sectorFromRawText,
@@ -95,11 +96,14 @@ function trimmed(value: string | undefined): string | undefined {
   return text === undefined || text.length === 0 ? undefined : text;
 }
 
-/** Strips the write-up's own markup (`<br>`, `<b>`) down to the text it wraps. */
+/**
+ * The write-up's own text, with its markup dropped — not merely flattened — through the shared
+ * sanitiser: per Ticket #453, a write-up pasted as a whole HTML document (see the module
+ * comment) is exactly the shape that can hide instruction text in a node a naive tag-strip
+ * would still keep the text of.
+ */
 function textOf(html: string): string {
-  return decodeEntities(html.replace(/<[^>]+>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim();
+  return plainVisibleText(html);
 }
 
 function sectorOf(filterAttribute: string): string | undefined {

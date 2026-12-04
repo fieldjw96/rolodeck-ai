@@ -12,6 +12,7 @@ import type {
   ProvenancedField,
 } from "../../db/provenance";
 import { issueField } from "../zod/issues";
+import { plainVisibleText } from "./plain-visible-text";
 import {
   mapSector,
   sectorFromRawText,
@@ -112,49 +113,15 @@ export const showHnSearchResponseSchema = z.looseObject({
   hits: z.array(z.unknown()),
 });
 
-const NAMED_ENTITIES: Readonly<Record<string, string>> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-};
-
-const MAX_CODE_POINT = 0x10ffff;
-
-/** Decodes the entities the API escapes `story_text` with. See `yc-company-page.ts`'s twin. */
-function decodeHtmlEntities(value: string): string {
-  return value.replace(
-    /&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g,
-    (match, entity: string) => {
-      if (!entity.startsWith("#")) {
-        return NAMED_ENTITIES[entity.toLowerCase()] ?? match;
-      }
-
-      const hex = entity.startsWith("#x") || entity.startsWith("#X");
-      const code = Number.parseInt(
-        hex ? entity.slice(2) : entity.slice(1),
-        hex ? 16 : 10,
-      );
-
-      return Number.isInteger(code) && code >= 0 && code <= MAX_CODE_POINT
-        ? String.fromCodePoint(code)
-        : match;
-    },
-  );
-}
-
 /**
  * `story_text` carries the author's own HTML — `<p>` for paragraph breaks, `<a href>` for
  * links they typed as plain URLs. None of it is a field this parser reads structurally, so it
- * is flattened to plain text rather than parsed: a description with the markup stripped out is
- * still the author's own words, which is what keeps this `scraped` rather than `enriched`.
+ * is dropped through the shared sanitiser rather than parsed: a description with the markup
+ * dropped, hidden nodes included per Ticket #453, is still the author's own words, which is
+ * what keeps this `scraped` rather than `enriched`.
  */
 function plainTextFrom(html: string): string {
-  return decodeHtmlEntities(html.replace(/<[^>]*>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim();
+  return plainVisibleText(html);
 }
 
 /** A trimmed value, or undefined when the source held nothing worth carrying. */
