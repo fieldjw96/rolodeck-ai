@@ -19,7 +19,7 @@
     "check:bundle-secrets": "tsx scripts/check-bundle-secrets.ts",
     "check:ingest-freshness": "tsx scripts/check-ingest-freshness.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "drizzle-kit migrate && tsx scripts/backfill-plain-visible-text.ts",
     "account:provision": "tsx scripts/provision-account.ts",
     "source:show-hn": "tsx scripts/fetch-show-hn.ts",
     "ingest:sec-form-d": "tsx scripts/ingest-sec-form-d.ts",
