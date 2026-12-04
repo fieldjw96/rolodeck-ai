@@ -239,7 +239,9 @@ test("Search result rows with long descriptions wrap and do not scroll sideways 
   await expectNoHorizontalScroll(page);
 
   // Expand the description by clicking More
-  await page.getByRole("button", { name: /Show the whole description/ }).click();
+  await page
+    .getByRole("button", { name: /Show the whole description/ })
+    .click();
 
   // Verify the full description is now visible
   await expect(
