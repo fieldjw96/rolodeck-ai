@@ -95,8 +95,7 @@ const COMMENT_PATTERN = /<!--[\s\S]*?-->/g;
  * `aria-hidden`, `hidden`, `style` — was ever seen, so `isHiddenElement` judged the tag by a
  * partial attribute string and let a hidden node's text through as visible.
  */
-const TAG_PATTERN =
-  /<(\/?)([a-zA-Z][\w-]*)\b((?:"[^"]*"|'[^']*'|[^"'>])*)>/g;
+const TAG_PATTERN = /<(\/?)([a-zA-Z][\w-]*)\b((?:"[^"]*"|'[^']*'|[^"'>])*)>/g;
 
 const SELF_CLOSING_PATTERN = /\/\s*>$/;
 
