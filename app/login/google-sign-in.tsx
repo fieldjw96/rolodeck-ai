@@ -31,6 +31,7 @@ export function GoogleSignIn({ error }: { error?: unknown }) {
           aria-hidden="true"
           width={24}
           height={24}
+          unoptimized
           className={styles.icon}
         />
         <p className={styles.wordmark}>Rolodeck AI</p>

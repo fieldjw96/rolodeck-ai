@@ -53,6 +53,7 @@ export default async function AppLayout({
               aria-hidden="true"
               width={26}
               height={26}
+              unoptimized
               className={styles.icon}
             />
             <span className={styles.wordmark}>Rolodeck AI</span>
