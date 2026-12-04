@@ -2,7 +2,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
 import {
-  backfillPlainVisibleText,
+  backfillPlainVisibleTextOnce,
   summariseBackfill,
 } from "../db/plain-visible-text-backfill";
 import * as schema from "../db/schema";
@@ -10,9 +10,12 @@ import * as schema from "../db/schema";
 /**
  * `db:migrate`'s own next step — see `package.json` — run immediately after `drizzle-kit
  * migrate` against the very same `DATABASE_URL`: `MIGRATION_DATABASE_URL` in `deploy.yml`'s
- * `migrate` step, so this is still the one write that step makes to production, and the scratch
- * Postgres `ci.yml`'s `migrate` job already stands up, where an empty database makes every
- * count this prints zero.
+ * `migrate` step. That means this runs on every deploy, forever, not only the one after Ticket
+ * #453 merges, so it calls `backfillPlainVisibleTextOnce` rather than `backfillPlainVisibleText`
+ * itself — see `db/plain-visible-text-backfill.ts` for the marker table that makes a deploy
+ * after the first one here a single cheap lookup rather than a rescan of every Company Profile,
+ * News Article and News Item. The scratch Postgres `ci.yml`'s `migrate` job stands up for free
+ * has no marker row yet, so it always exercises the real backfill once.
  *
  * Connects directly with `postgres`, the same driver `drizzle-kit` itself uses, rather than
  * through `db/connection.ts`'s `getDb()`: that connection refuses to log in as anything but
@@ -36,8 +39,12 @@ async function main(): Promise<void> {
 
   try {
     const db = drizzle(client, { schema });
-    const reports = await backfillPlainVisibleText(db);
-    console.log(summariseBackfill(reports));
+    const reports = await backfillPlainVisibleTextOnce(db);
+    console.log(
+      reports === null
+        ? "plain-visible-text backfill already ran; skipping."
+        : summariseBackfill(reports),
+    );
   } finally {
     await client.end();
   }

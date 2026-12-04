@@ -122,18 +122,61 @@ const HIDDEN_CLASS_NAMES: ReadonlySet<string> = new Set([
   "screen-reader-text",
 ]);
 
+/**
+ * One attribute, as `parseAttrs` below tokenises it: its name, lower-cased, and its value
+ * exactly as written — `undefined` for a boolean attribute written with no `=` at all, as
+ * `hidden` on its own is.
+ */
+type Attr = { readonly name: string; readonly value: string | undefined };
+
+/**
+ * Matches one `name`, or one `name=value` (double-quoted, single-quoted, or bare), consuming a
+ * quoted value whole so nothing inside it is ever revisited as an attribute name of its own.
+ * That is the point: `isHiddenElement` used to run `hasBooleanAttr`/`attrValue` as a substring
+ * search over the whole, unparsed attribute text, so the word "hidden" sitting inside some
+ * other attribute's own value — `title="Hidden fees apply"`, `alt="any hidden costs"` — read as
+ * the boolean `hidden` attribute itself and dropped a visible element's real text. Tokenising
+ * attrs into discrete `{name, value}` pairs first means a name is only ever matched against an
+ * actual attribute name, never against text that merely happens to sit inside someone else's
+ * quoted value. The name character class excludes `/`, so a self-closing tag's trailing slash
+ * is never captured as an attribute of its own.
+ */
+const ATTR_PATTERN =
+  /([^\s=/"'<>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+function parseAttrs(attrs: string): readonly Attr[] {
+  const result: Attr[] = [];
+
+  ATTR_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = ATTR_PATTERN.exec(attrs)) !== null) {
+    result.push({
+      name: match[1]!.toLowerCase(),
+      value: match[2] ?? match[3] ?? match[4],
+    });
+  }
+
+  return result;
+}
+
+function findAttr(attrs: readonly Attr[], name: string): Attr | undefined {
+  return attrs.find((attr) => attr.name === name);
+}
+
 /** The regex `<(\/?)([a-zA-Z][\w-]*)\b` already strips the slash into its own group, so this
  * only ever sees an open tag's own attribute text. */
-function isHiddenElement(attrs: string): boolean {
-  if (hasBooleanAttr(attrs, "hidden")) {
+function isHiddenElement(rawAttrs: string): boolean {
+  const attrs = parseAttrs(rawAttrs);
+
+  if (findAttr(attrs, "hidden") !== undefined) {
     return true;
   }
 
-  if ((attrValue(attrs, "aria-hidden") ?? "").toLowerCase() === "true") {
+  if ((findAttr(attrs, "aria-hidden")?.value ?? "").toLowerCase() === "true") {
     return true;
   }
 
-  const classAttr = attrValue(attrs, "class");
+  const classAttr = findAttr(attrs, "class")?.value;
   if (classAttr !== undefined) {
     const classes = classAttr.split(/\s+/).map((name) => name.toLowerCase());
     if (classes.some((name) => HIDDEN_CLASS_NAMES.has(name))) {
@@ -141,13 +184,14 @@ function isHiddenElement(attrs: string): boolean {
     }
   }
 
-  const style = attrValue(attrs, "style");
+  const style = findAttr(attrs, "style")?.value;
   if (style !== undefined && isHiddenStyle(style)) {
     return true;
   }
 
   return (
-    isZero(attrValue(attrs, "width")) || isZero(attrValue(attrs, "height"))
+    isZero(findAttr(attrs, "width")?.value) ||
+    isZero(findAttr(attrs, "height")?.value)
   );
 }
 
@@ -186,23 +230,6 @@ function isHiddenStyle(style: string): boolean {
 
 function isZero(value: string | undefined): boolean {
   return value !== undefined && /^0(?:\.0+)?(?:px|%)?$/.test(value.trim());
-}
-
-function hasBooleanAttr(attrs: string, name: string): boolean {
-  return new RegExp(`(^|\\s)${name}(\\s|=|$)`, "i").test(attrs);
-}
-
-function attrValue(attrs: string, name: string): string | undefined {
-  const match = new RegExp(
-    `\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`,
-    "i",
-  ).exec(attrs);
-
-  if (match === null) {
-    return undefined;
-  }
-
-  return match[1] ?? match[2] ?? match[3] ?? "";
 }
 
 /**

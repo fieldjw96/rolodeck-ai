@@ -2,13 +2,14 @@ import { eq } from "drizzle-orm";
 
 import { plainVisibleText } from "../lib/ingest/plain-visible-text";
 import type { Database } from "./connection";
-import { newsArticles, newsItems, profiles } from "./schema";
+import { newsArticles, newsItems, oneTimeBackfills, profiles } from "./schema";
 
 /**
- * Migration `0025`: a one-time backfill of every already-stored field this Ticket's choke
- * points now sanitise going forward — `profiles.description`, `news_articles.title`,
- * `news_articles.description`, `news_items.title` and `news_items.description` — through the
- * same `plainVisibleText` the write paths run. See Ticket #453.
+ * Migration `0025`: a backfill, meant to run exactly once, of every already-stored field this
+ * Ticket's choke points now sanitise going forward — `profiles.description`,
+ * `news_articles.title`, `news_articles.description`, `news_items.title` and
+ * `news_items.description` — through the same `plainVisibleText` the write paths run. See
+ * Ticket #453.
  *
  * This is a `.ts` module rather than a numbered `.sql` file under `db/migrations/`, which is
  * where every other migration in this repo lives, because every migration here is a plain SQL
@@ -16,14 +17,23 @@ import { newsArticles, newsItems, profiles } from "./schema";
  * running TypeScript, and reimplementing `plainVisibleText`'s hidden-node judgement in `plpgsql`
  * is exactly what the Ticket asks this not to do. `scripts/backfill-plain-visible-text.ts` is
  * `db:migrate`'s own next step (see `package.json`), run immediately after `drizzle-kit migrate`
- * against the very same connection — `MIGRATION_DATABASE_URL` in `deploy.yml`'s `migrate` step,
- * so this is still the one write `deploy.yml` makes to production, and the scratch Postgres
- * `ci.yml`'s `migrate` job already stands up for free, where an empty database makes every count
- * below zero.
+ * against the very same connection — `MIGRATION_DATABASE_URL` in `deploy.yml`'s `migrate` step —
+ * and the scratch Postgres `ci.yml`'s `migrate` job already stands up for free, where an empty
+ * database makes every count below zero.
+ *
+ * `db:migrate` runs that script on every deploy, forever, not only the one after this Ticket
+ * merges — so `backfillPlainVisibleText` below, exported for its own tests, is not what the
+ * script calls. It calls `backfillPlainVisibleTextOnce`, which checks the `one_time_backfills`
+ * marker table migration `0025_plain_visible_text_backfill_once` creates (see `db/schema.ts`'s
+ * `oneTimeBackfills`) and does the real scan-and-rewrite below only when that marker is absent,
+ * so a deploy after the first one it runs on is a single primary-key lookup rather than a
+ * rescan of every Company Profile, News Article and News Item.
  *
  * A value already sanitised by an ingest run since this Ticket landed is sanitised again here
  * to no effect: `plainVisibleText` is idempotent, so a second pass changes nothing for a row an
- * ingest run has already rewritten, and this is safe to re-run.
+ * ingest run has already rewritten, and `backfillPlainVisibleText` itself is safe to re-run —
+ * which is what lets a deploy that fails after the scan but before the marker is written simply
+ * retry the whole thing on the next deploy, rather than needing its own recovery path.
  */
 
 export type BackfillReport = {
@@ -231,6 +241,41 @@ export async function backfillPlainVisibleText(
     await backfillNewsItemsTitle(db),
     await backfillNewsItemsDescription(db),
   ];
+}
+
+/** The marker row's name in `one_time_backfills`. See the module comment. */
+const BACKFILL_NAME = "plain-visible-text";
+
+/** Whether `backfillPlainVisibleTextOnce` has already completed, on this database, before. */
+export async function plainVisibleTextBackfillHasRun(
+  db: Database,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ name: oneTimeBackfills.name })
+    .from(oneTimeBackfills)
+    .where(eq(oneTimeBackfills.name, BACKFILL_NAME));
+
+  return row !== undefined;
+}
+
+/**
+ * What `scripts/backfill-plain-visible-text.ts` actually calls: `backfillPlainVisibleText`
+ * above, unless the marker row says it has already run, in which case this does nothing and
+ * returns `null` rather than touching `profiles`, `news_articles` or `news_items` at all. The
+ * marker is written only once that full backfill has returned without throwing, so a run that
+ * fails midway leaves no marker and the next deploy retries the whole (idempotent) backfill
+ * rather than skipping it half-done.
+ */
+export async function backfillPlainVisibleTextOnce(
+  db: Database,
+): Promise<readonly BackfillReport[] | null> {
+  if (await plainVisibleTextBackfillHasRun(db)) {
+    return null;
+  }
+
+  const reports = await backfillPlainVisibleText(db);
+  await db.insert(oneTimeBackfills).values({ name: BACKFILL_NAME });
+  return reports;
 }
 
 /**

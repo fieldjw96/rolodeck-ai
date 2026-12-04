@@ -39,6 +39,13 @@ describe("plainVisibleText", () => {
     expect(plainVisibleText(html)).toBe("Real pitch here.");
   });
 
+  it("does not treat the word 'hidden' inside an unrelated attribute value as the hidden attribute", () => {
+    const html =
+      '<p title="Watch for hidden fees">No hidden fees on this plan.</p>';
+
+    expect(plainVisibleText(html)).toBe("No hidden fees on this plan.");
+  });
+
   it("drops a node hidden by visibility:hidden or opacity:0", () => {
     expect(
       plainVisibleText(
