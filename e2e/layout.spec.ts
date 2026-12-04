@@ -155,6 +155,66 @@ for (const [name, viewport] of [
     await context.close();
   });
 
+  test(`Search result rows hold at ${name}, collapsed and expanded`, async ({
+    browser,
+    app,
+  }) => {
+    const context = await browser.newContext({ viewport });
+    await context.addCookies(
+      app.cookies.map(({ name: cookie, value }) => ({
+        name: cookie,
+        value,
+        url: app.baseURL,
+      })),
+    );
+
+    const page = await context.newPage();
+
+    /**
+     * A row hostile the same way `PROFILE` above is: a single unbroken 44-character name, and a
+     * description well past `ROW_DESCRIPTION_LIMIT` (180) so the row's More control is in play.
+     */
+    const searchProfile = {
+      id: "11111111-1111-1111-1111-111111111111",
+      name: PROFILE.name,
+      description: `${PROFILE.description} ${PROFILE.description}`,
+      sector: "hardware-robotics",
+      stage: "pre-seed",
+      location: null,
+      decision: null,
+    };
+
+    await page.route("**/api/search*", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          profiles: [searchProfile],
+          next_cursor: null,
+        }),
+      });
+    });
+
+    await page.goto(`${app.baseURL}/search?sector=hardware-robotics`);
+
+    const open = page.getByRole("button", {
+      name: `Open ${searchProfile.name}`,
+    });
+    await expect(open).toBeVisible();
+
+    await expectNoHorizontalScroll(page);
+
+    await page
+      .getByRole("button", {
+        name: `Show the whole description of ${searchProfile.name}`,
+      })
+      .click();
+
+    await expectNoHorizontalScroll(page);
+
+    await context.close();
+  });
+
   test(`the Watchlist holds at ${name}`, async ({ browser, app }) => {
     const context = await browser.newContext({ viewport });
     await context.addCookies(
