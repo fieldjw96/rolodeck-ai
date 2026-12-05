@@ -71,7 +71,8 @@ describe("AppLayout", () => {
     expect(mark).toHaveAttribute("alt", "");
     expect(mark).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
-    expect(screen.getByText("Rolodeck AI")).toBeInTheDocument();
+    expect(screen.getByText("Rolodeck")).toBeInTheDocument();
+    expect(screen.queryByText("Rolodeck AI")).not.toBeInTheDocument();
   });
 
   // A User who skipped has a row, so `needsOnboarding` is false for them and they are not asked

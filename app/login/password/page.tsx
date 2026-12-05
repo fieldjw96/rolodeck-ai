@@ -4,7 +4,7 @@ import styles from "../page.module.css";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = {
-  title: "Sign in with a password · Rolodeck AI",
+  title: "Sign in with a password · Rolodeck",
   // Unlisted, so it should not be in an index either. This is not the access control — that is
   // Supabase Auth refusing a password it does not hold — only a matter of not advertising a
   // door nobody but the deploy smoke test is meant to use.

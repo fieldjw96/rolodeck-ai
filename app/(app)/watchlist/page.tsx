@@ -5,7 +5,7 @@ import { ErrorBoundary } from "../../../lib/ui/error-boundary";
 import { Watchlist } from "./watchlist";
 
 export const metadata: Metadata = {
-  title: "Watchlist · Rolodeck AI",
+  title: "Watchlist · Rolodeck",
 };
 
 export default function WatchlistPage() {

@@ -17,7 +17,7 @@ const dmMono = DM_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Rolodeck AI",
+  title: "Rolodeck",
   description: "A swipeable deck of Bay Area startup profiles.",
 };
 

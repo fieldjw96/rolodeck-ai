@@ -64,7 +64,8 @@ describe("the login page", () => {
     expect(mark).toHaveAttribute("aria-hidden", "true");
     // Hidden from the accessibility tree: an unqualified role query excludes it.
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
-    expect(screen.getByText("Rolodeck AI")).toBeInTheDocument();
+    expect(screen.getByText("Rolodeck")).toBeInTheDocument();
+    expect(screen.queryByText("Rolodeck AI")).not.toBeInTheDocument();
   });
 
   it("offers no way to create an account, because Google owns that", () => {
