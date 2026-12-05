@@ -25,6 +25,7 @@ import {
   resolveEvents,
   type ShownEventListing,
 } from "../lib/ingest/event-identity";
+import { plainVisibleText } from "../lib/ingest/plain-visible-text";
 import {
   isLumaSource,
   reduceLumaOrganizerName,
@@ -106,6 +107,30 @@ export type EventIngestReport = {
  *
  * Throws on a Source name that is wrong, for the reason `persistProfiles` gives.
  */
+/**
+ * An Event's own free text — its `name` and its `location` — reduced to the words a person
+ * would actually see, before anything here validates it. See Ticket #453 and
+ * `lib/ingest/plain-visible-text.ts`: a calendar page can carry hidden instruction text the
+ * same way a scraped Profile's description can.
+ *
+ * `name` sanitising to empty is not special-cased: `eventInputSchema`'s `nonBlankString`
+ * rejects it, naming the field, exactly as a Source stating a blank one always was. `location`
+ * is optional, so sanitising it to empty drops the field rather than rejecting the whole Event
+ * for one nobody required. `attendees` is left alone: it is matched to a Company Profile's
+ * `name_key` by exact, case- and whitespace-insensitive comparison, the same reason
+ * `persistProfiles` leaves a Profile's own `name` alone.
+ */
+function sanitizeEventInput(event: EventInput): EventInput {
+  const location =
+    event.location === undefined ? undefined : plainVisibleText(event.location);
+
+  return {
+    ...event,
+    name: plainVisibleText(event.name),
+    location: location === "" ? undefined : location,
+  };
+}
+
 export async function persistEvents(
   db: Database,
   {
@@ -120,7 +145,7 @@ export async function persistEvents(
   const rejections: IngestRejection[] = [];
 
   for (const candidate of candidates) {
-    const parsed = eventInputSchema.safeParse(candidate);
+    const parsed = eventInputSchema.safeParse(sanitizeEventInput(candidate));
 
     if (parsed.success) {
       accepted.push(parsed.data);
@@ -130,6 +155,7 @@ export async function persistEvents(
       rejections.push({
         field: issueField(issue),
         reason: issue.message,
+        // The candidate as the Source gave it, not the sanitised copy. See `persistProfiles`.
         raw: candidate,
       });
     }

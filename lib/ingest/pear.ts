@@ -4,6 +4,7 @@ import {
 } from "../../db/profile-input";
 import { NOT_STATED_STAGE } from "../../db/not-stated-stage";
 import { decodeEntities } from "./entities";
+import { plainVisibleText } from "./plain-visible-text";
 import {
   mapSector,
   sectorFromRawText,
@@ -120,7 +121,9 @@ function parseBox(boxHtml: string, capture: Capture): PearEntryResult {
       boxHtml,
     );
   }
-  const description = trimmed(decodeEntities(descriptionMatch[1] ?? ""));
+  // Dropped through the shared sanitiser, not just flattened: a box's write-up is pasted HTML
+  // and per Ticket #453 may hide instruction text in it that a naive tag-strip would keep.
+  const description = trimmed(plainVisibleText(descriptionMatch[1] ?? ""));
 
   const linkMatch = /<a href="([^"]*)" class="stretched-link"/.exec(boxHtml);
   if (linkMatch === null) {

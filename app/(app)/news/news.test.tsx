@@ -155,4 +155,27 @@ describe("News", () => {
       await screen.findByText("1 article about 1 company"),
     ).toBeInTheDocument();
   });
+
+  it("renders a headline carrying markup-looking text as literal words, never as markup", async () => {
+    const withMarkup = '<img src=x onerror="alert(1)">Still just words.';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          companies: [
+            {
+              ...MERCURY,
+              items: [{ ...MERCURY.items[0], title: withMarkup }],
+            },
+          ],
+        }),
+      ),
+    );
+
+    render(<News />);
+
+    expect(await screen.findByText(withMarkup)).toBeInTheDocument();
+    // A real <img> parsed from this string would be an element, not text.
+    expect(document.querySelector("img")).toBeNull();
+  });
 });

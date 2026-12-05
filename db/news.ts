@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, like, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { plainVisibleText } from "../lib/ingest/plain-visible-text";
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
 import { issueField } from "../lib/zod/issues";
 import { notArchived } from "./archived";
@@ -127,6 +128,30 @@ const nonBlank = z
   .refine((value) => value.trim().length > 0, { message: "must not be blank" });
 
 /**
+ * `title` and `description` as a person would actually read them, run through the one shared
+ * sanitiser before anything here validates them. See Ticket #453 and
+ * `lib/ingest/plain-visible-text.ts`: a feed's standfirst, or its headline, can carry hidden
+ * instruction text the same way a scraped Profile's description can.
+ *
+ * `title` sanitising to empty is not special-cased: `nonBlank` below rejects it, naming the
+ * field, exactly as a feed stating a blank title always was. `description` is nullable rather
+ * than optional in this table, so a description that sanitises to empty is stored `null` rather
+ * than rejecting the whole article for a field nobody required.
+ */
+function sanitizedTitleAndDescription<
+  T extends { readonly title: string; readonly description: string | null },
+>(article: T): T {
+  const description =
+    article.description === null ? null : plainVisibleText(article.description);
+
+  return {
+    ...article,
+    title: plainVisibleText(article.title),
+    description: description === "" ? null : description,
+  };
+}
+
+/**
  * The same shape again, in Zod, for the reason `persistProfiles` gives: this is the last
  * boundary before Postgres, the write runs as the RLS-bypassing ingest role, and a candidate
  * that went wrong between the parser and here is rejected by field name rather than aborting
@@ -190,7 +215,9 @@ export async function persistNewsArticles(
   const rejections: IngestRejection[] = [];
 
   for (const article of articles) {
-    const parsed = articleSchema.safeParse(article);
+    const parsed = articleSchema.safeParse(
+      sanitizedTitleAndDescription(article),
+    );
 
     if (parsed.success) {
       accepted.push(parsed.data);
@@ -200,6 +227,8 @@ export async function persistNewsArticles(
       rejections.push({
         field: issueField(issue),
         reason: issue.message,
+        // The article as read, not the sanitised copy: a rejection worth looking at should
+        // show what the feed actually sent.
         raw: article,
       });
     }
@@ -381,7 +410,9 @@ export async function persistNewsItems(
   let unattributed = 0;
 
   for (const candidate of candidates) {
-    const parsed = candidateSchema.safeParse(candidate);
+    const parsed = candidateSchema.safeParse(
+      sanitizedTitleAndDescription(candidate),
+    );
 
     if (parsed.success) {
       if (parsed.data.confidence > 0) {

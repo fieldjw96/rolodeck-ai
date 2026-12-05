@@ -198,6 +198,24 @@ describe("the Diary", () => {
       LOAD_ERROR_MESSAGE,
     );
   });
+
+  it("renders an Event's name and location carrying markup-looking text as literal words, never as markup", async () => {
+    const withMarkup = '<img src=x onerror="alert(1)">Still just words.';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          events: [{ ...DEMO_DAY, name: withMarkup, location: withMarkup }],
+        }),
+      ),
+    );
+
+    render(<Diary />);
+
+    expect(await screen.findAllByText(withMarkup)).toHaveLength(2);
+    // A real <img> parsed from this string would be an element, not text.
+    expect(document.querySelector("img")).toBeNull();
+  });
 });
 
 describe("an Event's start time", () => {

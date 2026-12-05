@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { IngestRejection } from "../../db/profile-input";
-import { decodeEntities } from "../ingest/entities";
+import { plainVisibleText } from "../ingest/plain-visible-text";
 import { parseXml, type XmlDocument } from "../ingest/xml";
 import { issueField } from "../zod/issues";
 
@@ -144,18 +144,17 @@ const rssDocumentSchema = z.object({
 });
 
 /**
- * An item's `description` as the standfirst the matcher reads: its markup dropped, its entities
- * decoded, its whitespace collapsed. Feeds put HTML here — Techmeme wraps the headline, the
- * byline and an image in it — and a tag or an attribute is not something an article says.
+ * An item's `description` as the standfirst the matcher reads: its markup dropped — hidden
+ * nodes and their text included, per Ticket #453 — its entities decoded, its whitespace
+ * collapsed. Feeds put HTML here — Techmeme wraps the headline, the byline and an image in it
+ * — and a tag or an attribute is not something an article says.
  */
 function descriptionText(html: string | undefined): string | null {
   if (html === undefined) {
     return null;
   }
 
-  const text = decodeEntities(html.replace(/<[^>]*>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim();
+  const text = plainVisibleText(html);
 
   return text === "" ? null : text;
 }
