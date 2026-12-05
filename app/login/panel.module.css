@@ -19,24 +19,22 @@
 }
 
 .brand {
-  /* At least as prominent as the signed-in header's option-D brand (42px/46px): the first
-     thing anyone reads before signing in should not be smaller than what they see after. */
-  --wordmark-size: 2.625rem; /* 42px */
-  --logo-size: 2.875rem; /* 46px */
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
 
+/* Same tokens as the signed-in header's brand (`app/(app)/layout.module.css`), so the first
+   thing anyone reads before signing in is never smaller than what they see after. */
 .icon {
   flex-shrink: 0;
-  width: var(--logo-size);
-  height: var(--logo-size);
+  width: var(--brand-logo-size);
+  height: var(--brand-logo-size);
   border-radius: var(--radius-sm);
 }
 
 .wordmark {
-  font-size: var(--wordmark-size);
+  font-size: var(--brand-wordmark-size);
   font-weight: var(--weight-heavy);
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-tight);

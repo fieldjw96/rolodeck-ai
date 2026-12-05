@@ -21,10 +21,6 @@
 }
 
 .brand {
-  /* Mobile: still bigger than the pre-#466 24px/26px, but D (42px/46px) wraps the nav off its
-     own row below the tablet breakpoint. */
-  --wordmark-size: 2rem; /* 32px */
-  --logo-size: 2.1875rem; /* 35px */
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -32,13 +28,13 @@
 
 .icon {
   flex-shrink: 0;
-  width: var(--logo-size);
-  height: var(--logo-size);
+  width: var(--brand-logo-size);
+  height: var(--brand-logo-size);
   border-radius: var(--radius-sm);
 }
 
 .wordmark {
-  font-size: var(--wordmark-size);
+  font-size: var(--brand-wordmark-size);
   font-weight: var(--weight-heavy);
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-tight);
@@ -116,12 +112,6 @@
 @media (min-width: 48rem) {
   .bar {
     padding: var(--space-5) var(--space-6);
-  }
-
-  .brand {
-    /* Option D from the header mockups: 42px wordmark, 46px logo, 26:24 ratio preserved. */
-    --wordmark-size: 2.625rem; /* 42px */
-    --logo-size: 2.875rem; /* 46px */
   }
 
   .nav {
