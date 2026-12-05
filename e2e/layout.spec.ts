@@ -266,7 +266,7 @@ test("Search holds at 390px with the enlarged header brand", async ({
   });
 
   await page.goto(`${app.baseURL}/search`);
-  await expect(page.getByText("Rolodeck")).toBeVisible();
+  await expect(page.getByText("Rolodeck", { exact: true })).toBeVisible();
 
   const scrollWidth = await page.evaluate(
     () => document.documentElement.scrollWidth,
