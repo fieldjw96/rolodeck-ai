@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 
+import type {
+  RelevanceEvidence,
+  RelevanceTier,
+} from "../../../lib/diary/relevance";
 import { formatEventTime } from "../../../lib/ui/event-time";
 import { StateNotice } from "../../../lib/ui/state-notice";
 import styles from "./diary.module.css";
@@ -23,6 +27,19 @@ export type DiaryEntry = {
   url: string;
   important: boolean;
   kept_companies: string[];
+  /**
+   * How this Event relates to the reader's Watchlist, per Ticket #457: `confirmed` exactly when
+   * `important` is true, otherwise `possible`, `loose` or `none`. Optional for the same reason
+   * `start_time` is: a payload written before Ticket #457 states nothing either way. `tierOf`
+   * below is the one place that reads this field, and it treats a missing value as `none`
+   * unless `important` says otherwise.
+   */
+  relevance?: RelevanceTier;
+  /**
+   * Which companies `relevance` is about, and by what evidence. Empty exactly when `relevance`
+   * is `none`, or absent on a payload written before Ticket #457.
+   */
+  matched_companies?: { name: string; evidence: RelevanceEvidence }[];
   past: boolean;
 };
 
@@ -43,7 +60,10 @@ export const LOAD_ERROR_MESSAGE = "Couldn't load the Diary.";
 
 export const LOADING_DIARY_MESSAGE = "Loading the Diary…";
 
-/** The words that mark an important Event, so the marking never rests on colour alone. */
+/** The words that mark a confirmed Event, so the marking never rests on colour alone. Kept as
+ * the confirmed tier's reason text (CLAUDE.md's `Attendance` is the Source's own statement, and
+ * this is still the honest way to say one was found) rather than invented Source wording, since
+ * `matched_companies` carries no Source for the Diary page to name. */
 export const KEPT_ATTENDING_LABEL = "Kept company attending";
 
 export const SHOW_PAST_LABEL = "Show past Events";
@@ -52,6 +72,16 @@ export const SHOW_PAST_LABEL = "Show past Events";
 export const PAST_EVENTS_HEADING = "Past";
 export const UPCOMING_EVENTS_HEADING = "Upcoming";
 
+/** The headings the two hidden tiers are grouped under, once the reveal control is pressed. */
+export const LOOSE_EVENTS_HEADING = "Loosely linked";
+export const OTHER_EVENTS_HEADING = "Other";
+
+/** Shown instead of the default list when it has nothing in it: no Kept company and no stated
+ * Sector give the Loose and Possible/Confirmed tiers nothing to match, so everything the reader
+ * has is behind the reveal control. */
+export const NO_WATCHLIST_MESSAGE =
+  "Keep a few companies and the Events they attend show up here";
+
 // The second line of each designed state, as in the Deck: what it means, or what to do next.
 const LOADING_DIARY_DETAIL = "Reading the calendar of startup Events.";
 const EMPTY_DIARY_DETAIL =
@@ -59,6 +89,33 @@ const EMPTY_DIARY_DETAIL =
 const EMPTY_DIARY_WITH_PAST_DETAIL =
   "Nothing has been ingested from an events Source yet.";
 const LOAD_ERROR_DETAIL = "Check your connection, then reload the page.";
+const NO_WATCHLIST_DETAIL =
+  "Loosely linked and other Events are still there, one click below.";
+
+/** The words a relevance tier reads as on a card. `none` carries no label at all, per Ticket
+ * #458's Acceptance Criteria — a card with nothing matched shows nothing extra. */
+const TIER_LABELS: Record<Exclude<RelevanceTier, "none">, string> = {
+  confirmed: "Attending",
+  possible: "May attend",
+  loose: "Loosely linked",
+};
+
+/** The one-line reason a matched company earned its tier. `attendance` reuses
+ * `KEPT_ATTENDING_LABEL` rather than naming a Source, which `matched_companies` does not carry.
+ * `sector` names no Sector either, for the same reason: `RelevanceMatch` in
+ * `lib/diary/relevance.ts` carries a company and an evidence kind, never the Sector that
+ * qualified it, so this reads "Same Sector" rather than guessing one. */
+const EVIDENCE_REASONS: Record<RelevanceEvidence, string> = {
+  attendance: KEPT_ATTENDING_LABEL,
+  title: "Named in the event title",
+  link: "Linked to the company's own site",
+  sector: "Same Sector",
+};
+
+/** At most this many Events of one tier show per day in the revealed section before the rest
+ * fold behind a "+N more on <date>" button. The default view's confirmed and possible Events
+ * are never capped. */
+const EVENTS_PER_DAY_TIER_CAP = 5;
 
 async function fetchDiary(includePast: boolean): Promise<DiaryPage> {
   const url = includePast ? "/api/events?include=past" : "/api/events";
@@ -119,6 +176,84 @@ function EventDates({
   );
 }
 
+/**
+ * Which tier a card marks itself with. `important` is read first and always wins, because the
+ * API states it is true exactly when `relevance` is `confirmed` (see `app/api/events/route.ts`)
+ * — so a payload from before Ticket #457, which carries `important` but no `relevance`, still
+ * reads as `confirmed` rather than falling through to `none`.
+ */
+function tierOf(event: DiaryEntry): RelevanceTier {
+  return event.important ? "confirmed" : (event.relevance ?? "none");
+}
+
+/** The names a confirmed card shows: `matched_companies` where it is there, and `kept_companies`
+ * for a payload written before Ticket #457, which carries the names but not the matches. */
+function confirmedCompanyNames(event: DiaryEntry): string[] {
+  const matched = event.matched_companies ?? [];
+  return matched.length > 0
+    ? matched.map((match) => match.name)
+    : event.kept_companies;
+}
+
+/**
+ * The tier label, matched company name(s) and one-line reason on a card, per Ticket #458's
+ * Acceptance Criteria. Never rests on colour alone: each tier carries its own mark, its own
+ * label text and its own border style in `diary.module.css`, on top of the shape and size
+ * `.important` already gives the confirmed tier.
+ */
+function RelevanceBadge({ event }: { event: DiaryEntry }) {
+  const tier = tierOf(event);
+
+  if (tier === "confirmed") {
+    const names = confirmedCompanyNames(event);
+
+    if (names.length === 0) {
+      return null;
+    }
+
+    return (
+      <p className={styles.flag}>
+        <span className={styles.flagMark} aria-hidden="true">
+          ★
+        </span>
+        <span className={styles.tierLabel}>{TIER_LABELS.confirmed}</span>
+        <span className={styles.flagLabel}>{KEPT_ATTENDING_LABEL}:</span>{" "}
+        {names.join(", ")}
+      </p>
+    );
+  }
+
+  if (tier === "none") {
+    return null;
+  }
+
+  const matched = event.matched_companies ?? [];
+
+  if (matched.length === 0) {
+    return null;
+  }
+
+  return (
+    <div
+      className={`${styles.flag} ${tier === "possible" ? styles.flagPossible : styles.flagLoose}`}
+    >
+      <p className={styles.tierLabelRow}>
+        <span className={styles.flagMark} aria-hidden="true">
+          {tier === "possible" ? "◆" : "○"}
+        </span>
+        <span className={styles.tierLabel}>{TIER_LABELS[tier]}</span>
+      </p>
+      <ul className={styles.matchList}>
+        {matched.map((match, index) => (
+          <li key={`${match.name}-${match.evidence}-${index}`}>
+            {match.name} — {EVIDENCE_REASONS[match.evidence]}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function EventItem({ event }: { event: DiaryEntry }) {
   return (
     <article
@@ -144,15 +279,7 @@ function EventItem({ event }: { event: DiaryEntry }) {
       {event.location === null ? null : (
         <p className={styles.location}>{event.location}</p>
       )}
-      {event.important ? (
-        <p className={styles.flag}>
-          <span className={styles.flagMark} aria-hidden="true">
-            ★
-          </span>
-          <span className={styles.flagLabel}>{KEPT_ATTENDING_LABEL}:</span>{" "}
-          {event.kept_companies.join(", ")}
-        </p>
-      ) : null}
+      <RelevanceBadge event={event} />
     </article>
   );
 }
@@ -169,19 +296,159 @@ function EventList({ events }: { events: DiaryEntry[] }) {
   );
 }
 
+/** `events`, grouped by `start_date` in the order they already arrive — soonest first for the
+ * upcoming list, newest-ending first for the past one — so capping per day never needs to
+ * re-sort anything. */
+function dateGroupsOf(
+  events: readonly DiaryEntry[],
+): Array<[string, DiaryEntry[]]> {
+  const groups = new Map<string, DiaryEntry[]>();
+
+  for (const event of events) {
+    const existing = groups.get(event.start_date);
+    if (existing === undefined) {
+      groups.set(event.start_date, [event]);
+    } else {
+      existing.push(event);
+    }
+  }
+
+  return [...groups.entries()];
+}
+
+/**
+ * One tier's share of the revealed section, headed and capped at `EVENTS_PER_DAY_TIER_CAP` per
+ * day: the rest of that day fold behind a "+N more on <date>" button that expands in place.
+ * Renders nothing where `events` is empty, so an all-Keeps reader revealing the control sees
+ * only "Other" and a Sectors-only reader sees only "Loosely linked".
+ */
+function TierGroup({
+  heading,
+  events,
+}: {
+  heading: string;
+  events: DiaryEntry[];
+}) {
+  const [expandedDates, setExpandedDates] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+
+  if (events.length === 0) {
+    return null;
+  }
+
+  return (
+    <section>
+      <h2 className={styles.sectionHeading}>{heading}</h2>
+      <ol className={styles.list}>
+        {dateGroupsOf(events).flatMap(([date, dayEvents]) => {
+          const expanded = expandedDates.has(date);
+          const shown = expanded
+            ? dayEvents
+            : dayEvents.slice(0, EVENTS_PER_DAY_TIER_CAP);
+          const remaining = dayEvents.length - shown.length;
+
+          const items = shown.map((event) => (
+            <li key={event.id}>
+              <EventItem event={event} />
+            </li>
+          ));
+
+          if (remaining > 0) {
+            items.push(
+              <li key={`${date}-more`}>
+                <button
+                  type="button"
+                  className={styles.moreButton}
+                  onClick={() =>
+                    setExpandedDates((prev) => new Set(prev).add(date))
+                  }
+                >
+                  {`+${remaining} more on ${formatDate(date)}`}
+                </button>
+              </li>,
+            );
+          }
+
+          return items;
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/**
+ * `events`, split into the default view — confirmed and possible, never capped — and a reveal
+ * control for everything else, grouped under "Loosely linked" and "Other" once pressed. Collapsed
+ * on every render, per Ticket #458's Acceptance Criteria: the choice is never persisted, and a
+ * fresh fetch always remounts this component rather than reusing its state.
+ *
+ * Where the default view is empty but `events` is not, a designed empty state takes its place:
+ * the reader has no Kept company matching anything here (no Attendance, no title or link match),
+ * which also covers "no stated Sector either" without this component needing to know that fact
+ * directly — in that case `looseEvents` is empty too, so only "Other" ever renders below.
+ */
+function TieredEvents({ events }: { events: DiaryEntry[] }) {
+  const [revealed, setRevealed] = useState(false);
+
+  const defaultEvents = events.filter((event) => {
+    const tier = tierOf(event);
+    return tier === "confirmed" || tier === "possible";
+  });
+  const looseEvents = events.filter((event) => tierOf(event) === "loose");
+  const otherEvents = events.filter((event) => tierOf(event) === "none");
+  const hiddenCount = looseEvents.length + otherEvents.length;
+
+  return (
+    <>
+      {events.length > 0 && defaultEvents.length === 0 ? (
+        <StateNotice title={NO_WATCHLIST_MESSAGE} body={NO_WATCHLIST_DETAIL} />
+      ) : (
+        <EventList events={defaultEvents} />
+      )}
+      {hiddenCount === 0 ? null : (
+        <div className={styles.reveal}>
+          <button
+            type="button"
+            className={styles.revealButton}
+            aria-expanded={revealed}
+            onClick={() => setRevealed((shown) => !shown)}
+          >
+            {`Show ${hiddenCount} loosely linked and other Events`}
+          </button>
+          {revealed ? (
+            <>
+              <TierGroup heading={LOOSE_EVENTS_HEADING} events={looseEvents} />
+              <TierGroup heading={OTHER_EVENTS_HEADING} events={otherEvents} />
+            </>
+          ) : null}
+        </div>
+      )}
+    </>
+  );
+}
+
 /**
  * The calendar of startup Events, read through `GET /api/events` rather than Postgres
- * directly, per CLAUDE.md. Whether an Event is important arrives with it: this component
- * renders `important`, and never works it out.
+ * directly, per CLAUDE.md. Relevance arrives with each Event rather than being worked out here:
+ * this component renders `important`, `relevance` and `matched_companies`, and never computes
+ * any of them (Ticket #457's `classifyEventRelevance` is the one place that does).
  *
- * Every Event is listed, soonest first. An important one is marked three ways, so it reads as
- * important to someone who cannot tell the accent from the rest of the page: the card lifted
- * on a shadow with a larger name, a star, and the words naming the Kept companies attending.
+ * On load, only the confirmed and possible tiers show, soonest first: Ticket #458 replaced the
+ * "every Event is listed" default with "only the ones with a real link to the Watchlist show",
+ * so Jack's Thursday stops being a wall of ten or twenty Events. Everything else — loosely
+ * linked and unrelated Events — sits one click behind a reveal control that names how many there
+ * are, per `TieredEvents` above. A confirmed Event is marked three ways so it reads as such to
+ * someone who cannot tell the accent from the rest of the page: the card lifted on a shadow with
+ * a larger name, a star, and the words naming the Kept companies attending; the possible and
+ * loose tiers get their own mark, label and border rather than relying on colour.
  *
  * With the toggle on, the Events arrive already split into a past group and an upcoming group,
  * each in its own order; this component groups them under a "Past" and an "Upcoming" heading
  * rather than resorting them, and does not recompute which group an Event is in — `past` says
- * that. With the toggle off, the page renders the one list it always has, with no headings.
+ * that. Each group gets its own default view and its own reveal control, since a day's cap is
+ * naturally scoped to the group whose dates it is capping. With the toggle off, the page renders
+ * the one list it always has, with no Past/Upcoming headings.
  */
 export function Diary() {
   const [includePast, setIncludePast] = useState(false);
@@ -250,16 +517,16 @@ export function Diary() {
       <>
         <section>
           <h2 className={styles.sectionHeading}>{PAST_EVENTS_HEADING}</h2>
-          <EventList events={past} />
+          <TieredEvents events={past} />
         </section>
         <section>
           <h2 className={styles.sectionHeading}>{UPCOMING_EVENTS_HEADING}</h2>
-          <EventList events={upcoming} />
+          <TieredEvents events={upcoming} />
         </section>
       </>
     );
   } else {
-    body = <EventList events={state.events} />;
+    body = <TieredEvents events={state.events} />;
   }
 
   const count = state.status === "ready" ? state.events.length : null;

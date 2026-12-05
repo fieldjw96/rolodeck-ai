@@ -138,3 +138,76 @@
 .flagLabel {
   font-weight: var(--weight-semibold);
 }
+
+.tierLabel {
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  font-size: var(--text-xs);
+}
+
+/* The possible and loose tiers are not shaped like a pill the way confirmed is: each keeps its
+   own border style — dashed, dotted, against confirmed's solid `.flag` default — on top of its
+   own mark and label, so none of the three tiers is told apart by colour alone. */
+.flagPossible,
+.flagLoose {
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.flagPossible {
+  border-style: dashed;
+}
+
+.flagLoose {
+  border-style: dotted;
+}
+
+.tierLabelRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+
+.matchList {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.reveal {
+  margin-top: var(--space-3);
+}
+
+.revealButton {
+  padding: var(--space-2) var(--space-4);
+  background: transparent;
+  border: var(--outline-width) solid var(--color-on-canvas);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-on-canvas);
+}
+
+.revealButton:hover,
+.revealButton[aria-expanded="true"] {
+  background: var(--color-on-canvas);
+  color: var(--color-canvas);
+}
+
+.moreButton {
+  padding: var(--space-1) var(--space-3);
+  background: transparent;
+  border: none;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-accent-ink);
+}
+
+.moreButton:hover {
+  text-decoration: underline;
+}

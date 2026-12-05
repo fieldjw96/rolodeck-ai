@@ -13,6 +13,9 @@ import {
   EMPTY_DIARY_WITH_PAST_MESSAGE,
   KEPT_ATTENDING_LABEL,
   LOAD_ERROR_MESSAGE,
+  LOOSE_EVENTS_HEADING,
+  NO_WATCHLIST_MESSAGE,
+  OTHER_EVENTS_HEADING,
   PAST_EVENTS_HEADING,
   SHOW_PAST_LABEL,
   UPCOMING_EVENTS_HEADING,
@@ -29,6 +32,11 @@ const SUMMIT: DiaryEntry = {
   url: "https://example.com/summit",
   important: true,
   kept_companies: ["Quiet Co", "Sprocket"],
+  relevance: "confirmed",
+  matched_companies: [
+    { name: "Quiet Co", evidence: "attendance" },
+    { name: "Sprocket", evidence: "attendance" },
+  ],
   past: false,
 };
 
@@ -42,9 +50,43 @@ const DEMO_DAY: DiaryEntry = {
   url: "https://example.com/demo-day",
   important: false,
   kept_companies: [],
+  relevance: "possible",
+  matched_companies: [{ name: "Acme", evidence: "title" }],
   past: false,
 };
 
+const LOOSE_EVENT: DiaryEntry = {
+  id: "44444444-4444-4444-4444-444444444444",
+  name: "Robotics Mixer",
+  start_date: "2026-11-02",
+  start_time: null,
+  end_date: null,
+  location: null,
+  url: "https://example.com/robotics-mixer",
+  important: false,
+  kept_companies: [],
+  relevance: "loose",
+  matched_companies: [{ name: "Gearworks", evidence: "sector" }],
+  past: false,
+};
+
+const NONE_EVENT: DiaryEntry = {
+  id: "55555555-5555-5555-5555-555555555555",
+  name: "Unrelated Happy Hour",
+  start_date: "2026-11-03",
+  start_time: null,
+  end_date: null,
+  location: null,
+  url: "https://example.com/happy-hour",
+  important: false,
+  kept_companies: [],
+  relevance: "none",
+  matched_companies: [],
+  past: false,
+};
+
+// Past and confirmed, so the headings test below still finds it without pressing the reveal
+// control: that control's own behaviour has tests of its own further down.
 const OLD_MIXER: DiaryEntry = {
   id: "33333333-3333-3333-3333-333333333333",
   name: "Old Founders Mixer",
@@ -53,8 +95,10 @@ const OLD_MIXER: DiaryEntry = {
   end_date: null,
   location: null,
   url: "https://example.com/old-mixer",
-  important: false,
-  kept_companies: [],
+  important: true,
+  kept_companies: ["Old Co"],
+  relevance: "confirmed",
+  matched_companies: [{ name: "Old Co", evidence: "attendance" }],
   past: true,
 };
 
@@ -67,8 +111,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the Diary", () => {
-  it("lists every Event from GET /api/events, in the order it arrives", async () => {
+describe("the Diary's default view", () => {
+  it("lists every confirmed or possible Event from GET /api/events, in the order it arrives", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse({ events: [SUMMIT, DEMO_DAY] }),
     );
@@ -109,22 +153,6 @@ describe("the Diary", () => {
     expect(screen.getByText("Sun, Nov 1, 2026").closest("p")).toHaveTextContent(
       /^Sun, Nov 1, 2026$/,
     );
-  });
-
-  it("marks an important Event in words, naming the Kept companies, and leaves the rest unmarked", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => jsonResponse({ events: [SUMMIT, DEMO_DAY] })),
-    );
-
-    render(<Diary />);
-
-    const [summit, demoDay] = await screen.findAllByRole("article");
-
-    expect(within(summit!).getByText(`${KEPT_ATTENDING_LABEL}:`)).toBeVisible();
-    expect(summit).toHaveTextContent("Quiet Co, Sprocket");
-    expect(within(demoDay!).queryByText(`${KEPT_ATTENDING_LABEL}:`)).toBeNull();
-    expect(summit!.className).not.toBe(demoDay!.className);
   });
 
   it("shows a designed empty state when there are no upcoming Events", async () => {
@@ -215,6 +243,283 @@ describe("the Diary", () => {
     expect(await screen.findAllByText(withMarkup)).toHaveLength(2);
     // A real <img> parsed from this string would be an element, not text.
     expect(document.querySelector("img")).toBeNull();
+  });
+});
+
+describe("the loosely linked and other Events reveal control", () => {
+  it("hides the loose and none tiers by default, reveals them grouped under their own headings on a click, and re-collapses on the next", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          events: [SUMMIT, DEMO_DAY, LOOSE_EVENT, NONE_EVENT],
+        }),
+      ),
+    );
+
+    render(<Diary />);
+
+    await screen.findByRole("heading", { level: 2, name: "Sprocket Summit" });
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Robotics Mixer" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Unrelated Happy Hour" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: LOOSE_EVENTS_HEADING }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: OTHER_EVENTS_HEADING }),
+    ).toBeNull();
+
+    const reveal = screen.getByRole("button", {
+      name: "Show 2 loosely linked and other Events",
+    });
+    expect(reveal).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(reveal);
+
+    expect(reveal).toHaveAttribute("aria-expanded", "true");
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Robotics Mixer" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Unrelated Happy Hour" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: LOOSE_EVENTS_HEADING }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: OTHER_EVENTS_HEADING }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(reveal);
+
+    expect(reveal).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Robotics Mixer" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: LOOSE_EVENTS_HEADING }),
+    ).toBeNull();
+  });
+
+  it("is not rendered when there is nothing to reveal", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ events: [SUMMIT, DEMO_DAY] })),
+    );
+
+    render(<Diary />);
+
+    await screen.findByRole("heading", { level: 2, name: "Sprocket Summit" });
+    expect(
+      screen.queryByRole("button", { name: /loosely linked/i }),
+    ).toBeNull();
+  });
+
+  it("caps a hidden tier at 5 Events per day, expanding the rest behind a '+N more' button", async () => {
+    const day = "2026-12-10";
+    const manyLoose: DiaryEntry[] = Array.from({ length: 6 }, (_, index) => ({
+      ...LOOSE_EVENT,
+      id: `77777777-7777-7777-7777-${String(index).padStart(12, "0")}`,
+      name: `Loose Event ${index + 1}`,
+      start_date: day,
+    }));
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ events: [SUMMIT, ...manyLoose] })),
+    );
+
+    render(<Diary />);
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Show 6 loosely linked and other Events",
+      }),
+    );
+
+    expect(
+      await screen.findAllByRole("heading", { level: 2, name: /^Loose Event/ }),
+    ).toHaveLength(5);
+
+    const moreButton = screen.getByRole("button", { name: /^\+1 more on /i });
+    fireEvent.click(moreButton);
+
+    expect(
+      await screen.findAllByRole("heading", { level: 2, name: /^Loose Event/ }),
+    ).toHaveLength(6);
+    expect(screen.queryByRole("button", { name: /^\+1 more on /i })).toBeNull();
+  });
+});
+
+describe("a card's tier label, matched companies and reason", () => {
+  it("names the tier, the matched company and the reason for confirmed, possible and loose, and shows nothing for none", async () => {
+    const possibleByLink: DiaryEntry = {
+      ...DEMO_DAY,
+      id: "66666666-6666-6666-6666-666666666666",
+      name: "Beacon Night",
+      matched_companies: [{ name: "Beacon", evidence: "link" }],
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          events: [SUMMIT, DEMO_DAY, possibleByLink, LOOSE_EVENT, NONE_EVENT],
+        }),
+      ),
+    );
+
+    render(<Diary />);
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Show 2 loosely linked and other Events",
+      }),
+    );
+
+    const summit = screen
+      .getByRole("heading", { level: 2, name: "Sprocket Summit" })
+      .closest("article");
+    const demoDay = screen
+      .getByRole("heading", { level: 2, name: "Demo Day" })
+      .closest("article");
+    const linkMatch = screen
+      .getByRole("heading", { level: 2, name: "Beacon Night" })
+      .closest("article");
+    const loose = await screen
+      .findByRole("heading", { level: 2, name: "Robotics Mixer" })
+      .then((heading) => heading.closest("article"));
+    const none = screen
+      .getByRole("heading", { level: 2, name: "Unrelated Happy Hour" })
+      .closest("article");
+
+    expect(within(summit!).getByText("Attending")).toBeVisible();
+    expect(within(summit!).getByText(`${KEPT_ATTENDING_LABEL}:`)).toBeVisible();
+    expect(summit).toHaveTextContent("Quiet Co, Sprocket");
+
+    expect(within(demoDay!).getByText("May attend")).toBeVisible();
+    expect(
+      within(demoDay!).getByText("Acme — Named in the event title"),
+    ).toBeVisible();
+
+    expect(within(linkMatch!).getByText("May attend")).toBeVisible();
+    expect(
+      within(linkMatch!).getByText("Beacon — Linked to the company's own site"),
+    ).toBeVisible();
+
+    expect(within(loose!).getByText("Loosely linked")).toBeVisible();
+    expect(within(loose!).getByText("Gearworks — Same Sector")).toBeVisible();
+
+    expect(within(none!).queryByText("Attending")).toBeNull();
+    expect(within(none!).queryByText("May attend")).toBeNull();
+    expect(within(none!).queryByText("Loosely linked")).toBeNull();
+    expect(within(none!).queryByRole("list")).toBeNull();
+  });
+});
+
+describe("the empty Watchlist state", () => {
+  it("shows a designed empty state above the reveal control when nothing is confirmed or possible, leaving only 'Other' to reveal", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ events: [NONE_EVENT] })),
+    );
+
+    render(<Diary />);
+
+    expect(await screen.findByText(NO_WATCHLIST_MESSAGE)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Show 1 loosely linked and other Events",
+      }),
+    );
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: OTHER_EVENTS_HEADING }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: LOOSE_EVENTS_HEADING }),
+    ).toBeNull();
+  });
+
+  it("shows the empty state with only 'Loosely linked' to reveal for a Sectors-only reader with no Keep-matched Event", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ events: [LOOSE_EVENT] })),
+    );
+
+    render(<Diary />);
+
+    expect(await screen.findByText(NO_WATCHLIST_MESSAGE)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Show 1 loosely linked and other Events",
+      }),
+    );
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: LOOSE_EVENTS_HEADING }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: OTHER_EVENTS_HEADING }),
+    ).toBeNull();
+  });
+});
+
+describe("a payload from before relevance existed", () => {
+  it("still marks an important Event in words, with no relevance or matched_companies field at all", async () => {
+    const legacyImportant: DiaryEntry = {
+      id: "88888888-8888-8888-8888-888888888888",
+      name: "Legacy Important Event",
+      start_date: "2026-11-05",
+      start_time: null,
+      end_date: null,
+      location: null,
+      url: "https://example.com/legacy-important",
+      important: true,
+      kept_companies: ["Acme"],
+      past: false,
+    };
+    delete legacyImportant.relevance;
+    delete legacyImportant.matched_companies;
+
+    const legacyOther: DiaryEntry = {
+      ...legacyImportant,
+      id: "99999999-9999-9999-9999-999999999999",
+      name: "Legacy Other Event",
+      important: false,
+      kept_companies: [],
+    };
+    delete legacyOther.relevance;
+    delete legacyOther.matched_companies;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ events: [legacyImportant, legacyOther] }),
+      ),
+    );
+
+    render(<Diary />);
+
+    const important = await screen
+      .findByRole("heading", { level: 2, name: "Legacy Important Event" })
+      .then((heading) => heading.closest("article"));
+
+    expect(within(important!).getByText("Attending")).toBeVisible();
+    expect(
+      within(important!).getByText(`${KEPT_ATTENDING_LABEL}:`),
+    ).toBeVisible();
+    expect(important).toHaveTextContent("Acme");
+
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Legacy Other Event" }),
+    ).toBeNull();
   });
 });
 
