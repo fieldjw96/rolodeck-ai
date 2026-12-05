@@ -147,12 +147,8 @@
 }
 
 /* The possible and loose tiers are not shaped like a pill the way confirmed is: each keeps its
-   own border style — solid, dashed, dotted — on top of its own mark and label, so none of the
-   three tiers is told apart by colour alone. */
-.flagConfirmed {
-  border-style: solid;
-}
-
+   own border style — dashed, dotted, against confirmed's solid `.flag` default — on top of its
+   own mark and label, so none of the three tiers is told apart by colour alone. */
 .flagPossible,
 .flagLoose {
   flex-direction: column;

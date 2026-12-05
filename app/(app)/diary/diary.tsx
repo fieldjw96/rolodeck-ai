@@ -212,7 +212,7 @@ function RelevanceBadge({ event }: { event: DiaryEntry }) {
     }
 
     return (
-      <p className={`${styles.flag} ${styles.flagConfirmed}`}>
+      <p className={styles.flag}>
         <span className={styles.flagMark} aria-hidden="true">
           ★
         </span>
