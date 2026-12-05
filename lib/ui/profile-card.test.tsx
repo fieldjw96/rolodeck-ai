@@ -166,6 +166,25 @@ describe("a Profile card", () => {
     expect(screen.getByText("Hardware")).toBeInTheDocument();
   });
 
+  it("renders a description carrying markup-looking text as literal words, never as markup", () => {
+    const withMarkup = '<img src=x onerror="alert(1)">Still just words.';
+
+    render(
+      <ProfileCard
+        id={SAMPLE_ID}
+        headingLevel={2}
+        name="Acme"
+        description={withMarkup}
+        sector="Hardware"
+        stage="Seed"
+      />,
+    );
+
+    expect(screen.getByText(withMarkup)).toBeInTheDocument();
+    // A real <img> parsed from this string would be an element, not text.
+    expect(document.querySelector("img")).toBeNull();
+  });
+
   it("pairs Location with its value when the Profile states one", () => {
     render(
       <ProfileCard

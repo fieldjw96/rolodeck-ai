@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { plainVisibleText } from "../lib/ingest/plain-visible-text";
 import { issueField } from "../lib/zod/issues";
 import { archivedNow, nameKeysOf, notArchived } from "./archived";
 import { assignCompanyIds } from "./company-identity";
@@ -43,6 +44,46 @@ export type ProfileCandidate = {
   readonly input: ProfileInput;
   readonly provenance: ProfileProvenance;
 };
+
+/**
+ * A candidate's own free-text fields, reduced to the words a person would actually see before
+ * anything else here reads them. See Ticket #453 and `lib/ingest/plain-visible-text.ts`: a
+ * Source's page can carry hidden instruction text addressed at an AI reader rather than a
+ * human, and this is the one place every candidate — HTML-parsed or built from a Source's own
+ * JSON, per `yc-company-page.ts`, `speedrun.ts` and `south-park-commons.ts` alike — passes
+ * through on its way to `candidateSchema` below.
+ *
+ * `name` is left alone: it is a short natural-key field read from a page's own heading or
+ * title, never the free prose this Ticket is about, and `name_key` already treats two spellings
+ * that differ only in case or spacing as the same company — trimming it here would be a second,
+ * silent rule about what a stored name looks like. `description` sanitising to empty is not
+ * special-cased: it is already `nonBlankString` in `profileInputSchema`, so a candidate that
+ * lost all its visible text is rejected by that schema, naming the field, exactly as a Source
+ * stating a blank one always was. `location` is nullable, so sanitising it to empty drops the
+ * field — and its provenance, which must agree per `candidateSchema`'s own `superRefine` below
+ * — rather than rejecting the whole candidate for a field nobody required.
+ */
+function sanitizeCandidate(candidate: ProfileCandidate): ProfileCandidate {
+  const { input, provenance } = candidate;
+  const location =
+    input.location === undefined ? undefined : plainVisibleText(input.location);
+  const locationEmptied = input.location !== undefined && location === "";
+
+  return {
+    input: {
+      ...input,
+      description: plainVisibleText(input.description),
+      ...(locationEmptied
+        ? { location: undefined }
+        : location === undefined
+          ? {}
+          : { location }),
+    },
+    provenance: locationEmptied
+      ? { ...provenance, location: null }
+      : provenance,
+  };
+}
 
 /**
  * The same shape again, in Zod. The type above says a caller has already validated; this
@@ -187,7 +228,8 @@ export async function persistProfiles(
   const rejections: IngestRejection[] = [];
 
   for (const candidate of candidates) {
-    const parsed = candidateSchema.safeParse(candidate);
+    const sanitized = sanitizeCandidate(candidate);
+    const parsed = candidateSchema.safeParse(sanitized);
 
     if (parsed.success) {
       accepted.push(parsed.data);
@@ -197,6 +239,8 @@ export async function persistProfiles(
       rejections.push({
         field: issueField(issue),
         reason: issue.message,
+        // The candidate as the Source gave it, not the sanitised copy: a rejection worth
+        // looking at should show what the Source actually sent.
         raw: candidate,
       });
     }

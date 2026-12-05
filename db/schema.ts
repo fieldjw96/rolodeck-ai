@@ -1053,4 +1053,29 @@ export const jobPostings = pgTable(
 );
 
 export type JobPostingRow = typeof jobPostings.$inferSelect;
+
+/**
+ * A one-time backfill's name, and when it finished — nothing else ever reads or writes this
+ * table but `scripts/backfill-plain-visible-text.ts`, over `MIGRATION_DATABASE_URL`, which logs
+ * in as Supabase's own `postgres` and so bypasses RLS regardless. RLS is still enabled, with no
+ * policy, per CLAUDE.md's rule that it is a backstop on every table rather than only where a
+ * policy happens to be worth writing.
+ *
+ * This is what makes a backfill that cannot be a plain `.sql` migration — Ticket #453's rule
+ * against reimplementing `plainVisibleText`'s hidden-node judgement in `plpgsql` — still run
+ * exactly once rather than on every future deploy: `db:migrate` runs
+ * `scripts/backfill-plain-visible-text.ts` after every `drizzle-kit migrate`, forever, so without
+ * a durable marker it would rescan every Company Profile, News Article and News Item on every
+ * deploy from now on. See `db/plain-visible-text-backfill.ts`.
+ */
+export const oneTimeBackfills = pgTable(
+  "one_time_backfills",
+  {
+    name: text("name").primaryKey(),
+    completedAt: timestamp("completed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  () => [],
+).enableRLS();
 export type NewJobPostingRow = typeof jobPostings.$inferInsert;

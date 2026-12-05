@@ -1,0 +1,56 @@
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+
+import {
+  backfillPlainVisibleTextOnce,
+  summariseBackfill,
+} from "../db/plain-visible-text-backfill";
+import * as schema from "../db/schema";
+
+/**
+ * `db:migrate`'s own next step — see `package.json` — run immediately after `drizzle-kit
+ * migrate` against the very same `DATABASE_URL`: `MIGRATION_DATABASE_URL` in `deploy.yml`'s
+ * `migrate` step. That means this runs on every deploy, forever, not only the one after Ticket
+ * #453 merges, so it calls `backfillPlainVisibleTextOnce` rather than `backfillPlainVisibleText`
+ * itself — see `db/plain-visible-text-backfill.ts` for the marker table that makes a deploy
+ * after the first one here a single cheap lookup rather than a rescan of every Company Profile,
+ * News Article and News Item. The scratch Postgres `ci.yml`'s `migrate` job stands up for free
+ * has no marker row yet, so it always exercises the real backfill once.
+ *
+ * Connects directly with `postgres`, the same driver `drizzle-kit` itself uses, rather than
+ * through `db/connection.ts`'s `getDb()`: that connection refuses to log in as anything but
+ * `rolodeck_app`, which cannot run this — the role deliberately holds no privilege outside
+ * `asUser()`, and in any case the DDL `drizzle-kit migrate` just ran needs a role this one
+ * is not. See `db/plain-visible-text-backfill.ts` for why this is a script and not a numbered
+ * `.sql` migration, and CLAUDE.md and docs/adr/0014 for why `DATABASE_URL` is the privileged
+ * connection for the length of a migrate step and nowhere else.
+ */
+async function main(): Promise<void> {
+  const url = process.env.DATABASE_URL;
+
+  if (url === undefined || url === "") {
+    throw new Error(
+      "DATABASE_URL is not set. This runs as db:migrate's own next step, over the same " +
+        "connection drizzle-kit migrate just used; it is not meant to be run on its own.",
+    );
+  }
+
+  const client = postgres(url, { prepare: false });
+
+  try {
+    const db = drizzle(client, { schema });
+    const reports = await backfillPlainVisibleTextOnce(db);
+    console.log(
+      reports === null
+        ? "plain-visible-text backfill already ran; skipping."
+        : summariseBackfill(reports),
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});
