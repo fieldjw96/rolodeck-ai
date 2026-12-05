@@ -30,6 +30,7 @@ function toJson(event: DiaryEvent) {
     matched_companies: event.matchedCompanies.map((match) => ({
       name: match.company,
       evidence: match.evidence,
+      sector: match.sector,
     })),
     past: event.past,
   };

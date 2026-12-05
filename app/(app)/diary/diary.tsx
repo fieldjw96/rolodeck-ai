@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { SECTOR_LABELS } from "../../../db/sector-labels";
 import type {
   RelevanceEvidence,
   RelevanceTier,
@@ -37,9 +38,16 @@ export type DiaryEntry = {
   relevance?: RelevanceTier;
   /**
    * Which companies `relevance` is about, and by what evidence. Empty exactly when `relevance`
-   * is `none`, or absent on a payload written before Ticket #457.
+   * is `none`, or absent on a payload written before Ticket #457. `sector` is the Sector slug
+   * that qualified a `sector`-evidence match (a plain `string`, as `lib/ui/profile-card.tsx`
+   * already types it, rather than the Zod-backed `Sector`, so this client component never
+   * imports Zod), present exactly when `evidence` is `"sector"`.
    */
-  matched_companies?: { name: string; evidence: RelevanceEvidence }[];
+  matched_companies?: {
+    name: string;
+    evidence: RelevanceEvidence;
+    sector?: string;
+  }[];
   past: boolean;
 };
 
@@ -102,15 +110,34 @@ const TIER_LABELS: Record<Exclude<RelevanceTier, "none">, string> = {
 
 /** The one-line reason a matched company earned its tier. `attendance` reuses
  * `KEPT_ATTENDING_LABEL` rather than naming a Source, which `matched_companies` does not carry.
- * `sector` names no Sector either, for the same reason: `RelevanceMatch` in
- * `lib/diary/relevance.ts` carries a company and an evidence kind, never the Sector that
- * qualified it, so this reads "Same Sector" rather than guessing one. */
-const EVIDENCE_REASONS: Record<RelevanceEvidence, string> = {
+ * `sector` is the only evidence that takes the match itself rather than a fixed string, since
+ * its reason names the Sector label that qualified it. */
+const FIXED_EVIDENCE_REASONS: Record<
+  Exclude<RelevanceEvidence, "sector">,
+  string
+> = {
   attendance: KEPT_ATTENDING_LABEL,
   title: "Named in the event title",
   link: "Linked to the company's own site",
-  sector: "Same Sector",
 };
+
+/** The one-line reason text for a single `matched_companies` entry. */
+function reasonFor(match: {
+  evidence: RelevanceEvidence;
+  sector?: string;
+}): string {
+  if (match.evidence === "sector") {
+    if (!match.sector) {
+      return "Same Sector";
+    }
+
+    const label =
+      SECTOR_LABELS[match.sector as keyof typeof SECTOR_LABELS] ?? match.sector;
+    return `Same Sector: ${label}`;
+  }
+
+  return FIXED_EVIDENCE_REASONS[match.evidence];
+}
 
 /** At most this many Events of one tier show per day in the revealed section before the rest
  * fold behind a "+N more on <date>" button. The default view's confirmed and possible Events
@@ -246,7 +273,7 @@ function RelevanceBadge({ event }: { event: DiaryEntry }) {
       <ul className={styles.matchList}>
         {matched.map((match, index) => (
           <li key={`${match.name}-${match.evidence}-${index}`}>
-            {match.name} — {EVIDENCE_REASONS[match.evidence]}
+            {match.name} — {reasonFor(match)}
           </li>
         ))}
       </ul>
