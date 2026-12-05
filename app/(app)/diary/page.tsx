@@ -4,7 +4,7 @@ import { ErrorBoundary } from "../../../lib/ui/error-boundary";
 import { Diary } from "./diary";
 
 export const metadata: Metadata = {
-  title: "Diary · Rolodeck AI",
+  title: "Diary · Rolodeck",
 };
 
 export default function DiaryPage() {

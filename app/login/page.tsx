@@ -4,7 +4,7 @@ import { GoogleSignIn } from "./google-sign-in";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
-  title: "Sign in · Rolodeck AI",
+  title: "Sign in · Rolodeck",
 };
 
 type LoginPageProps = {

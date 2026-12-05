@@ -4,7 +4,7 @@ import { ErrorBoundary } from "../../../lib/ui/error-boundary";
 import { Deck } from "./deck";
 
 export const metadata: Metadata = {
-  title: "Deck · Rolodeck AI",
+  title: "Deck · Rolodeck",
 };
 
 export default function DeckPage() {

@@ -25,7 +25,8 @@ describe("the unlisted password form", () => {
     expect(mark).toHaveAttribute("alt", "");
     expect(mark).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
-    expect(screen.getByText("Rolodeck AI")).toBeInTheDocument();
+    expect(screen.getByText("Rolodeck")).toBeInTheDocument();
+    expect(screen.queryByText("Rolodeck AI")).not.toBeInTheDocument();
   });
 
   it("says nothing about a failure that has not happened", () => {
