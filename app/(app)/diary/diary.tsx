@@ -183,7 +183,7 @@ function EventDates({
  * reads as `confirmed` rather than falling through to `none`.
  */
 function tierOf(event: DiaryEntry): RelevanceTier {
-  return event.important ? "confirmed" : event.relevance ?? "none";
+  return event.important ? "confirmed" : (event.relevance ?? "none");
 }
 
 /** The names a confirmed card shows: `matched_companies` where it is there, and `kept_companies`
