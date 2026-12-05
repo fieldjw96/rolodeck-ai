@@ -4,7 +4,7 @@ import { ErrorBoundary } from "../../../lib/ui/error-boundary";
 import { News } from "./news";
 
 export const metadata: Metadata = {
-  title: "News · Rolodeck AI",
+  title: "News · Rolodeck",
 };
 
 export default function NewsPage() {

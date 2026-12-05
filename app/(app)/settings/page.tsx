@@ -4,7 +4,7 @@ import { ErrorBoundary } from "../../../lib/ui/error-boundary";
 import { Settings } from "./settings";
 
 export const metadata: Metadata = {
-  title: "Settings · Rolodeck AI",
+  title: "Settings · Rolodeck",
 };
 
 export default function SettingsPage() {

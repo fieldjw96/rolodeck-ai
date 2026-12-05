@@ -29,12 +29,12 @@ export function GoogleSignIn({ error }: { error?: unknown }) {
           src={icon}
           alt=""
           aria-hidden="true"
-          width={24}
-          height={24}
+          width={46}
+          height={46}
           unoptimized
           className={styles.icon}
         />
-        <p className={styles.wordmark}>Rolodeck AI</p>
+        <p className={styles.wordmark}>Rolodeck</p>
       </div>
       <h1 className={styles.title}>Sign in</h1>
       <p className={styles.subtitle}>

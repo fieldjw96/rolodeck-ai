@@ -86,6 +86,19 @@
   --focus-ring-width: 3px;
   --focus-ring-offset: 2px;
   --transition-fast: 120ms ease;
+  /* The signed-in header's brand and the login panel's, both: option D from the header
+     mockups (42px wordmark / 46px logo) once there is room for it, and a size still bigger
+     than the pre-#466 24px/26px below that, so the header's account area keeps its place on
+     the first row at 390px. */
+  --brand-wordmark-size: 2rem; /* 32px */
+  --brand-logo-size: 2.1875rem; /* 35px */
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --brand-wordmark-size: 2.625rem; /* 42px */
+    --brand-logo-size: 2.875rem; /* 46px */
+  }
 }
 
 @media (prefers-color-scheme: dark) {

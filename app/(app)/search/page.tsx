@@ -5,7 +5,7 @@ import { ErrorBoundary } from "../../../lib/ui/error-boundary";
 import { Search } from "./search";
 
 export const metadata: Metadata = {
-  title: "Search · Rolodeck AI",
+  title: "Search · Rolodeck",
 };
 
 export default function SearchPage() {
