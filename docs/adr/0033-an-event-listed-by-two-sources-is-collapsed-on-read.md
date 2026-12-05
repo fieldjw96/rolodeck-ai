@@ -74,6 +74,16 @@ union-find, in this order:
    every Event it lists, and two different Events can start at the same minute in one city. A
    bucket of Listings sharing a start and a venue is not a group; only the pairs in it whose
    titles agree are joined.
+4. **The same start, an exactly equal title, and one null venue beside a stated one, is also the
+   same Event.** Added by Ticket #459: rule 2's bucket is keyed on the venue itself, so a Listing
+   that states no venue at all never reaches the bucket of one that names "San Francisco, CA",
+   however well their titles agree — a null venue is silence about where the Event is, not a
+   second Source disagreeing with the first. Rule 4 reads the title exactly, not through
+   `titlesAreCompatible`'s reduced, prefix-tolerant form: with only one Listing's venue to go on
+   rather than two agreeing, the exact title is what keeps a Source's "Founders Mixer" from
+   joining every other Source's "Founders Mixer SF" at the same minute. Rule 3 is unchanged by
+   this: two Listings that both state a venue, even the same one, are never joined here — only a
+   pair where one side is silent.
 
 **A URL that names a website is not an identity**, which is rule 1's version of docs/adr/0028's
 "a platform host is not an identity". Techmeme's conference feed states

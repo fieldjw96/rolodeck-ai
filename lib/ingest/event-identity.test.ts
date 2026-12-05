@@ -529,7 +529,7 @@ describe("what the rules refuse to join", () => {
     expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
   });
 
-  it("leaves a stated venue and a missing one apart", () => {
+  it("still leaves a stated venue and a missing one apart when the titles disagree", () => {
     const rows = [
       row("a", {
         name: "Sprocket Summit",
@@ -538,7 +538,7 @@ describe("what the rules refuse to join", () => {
         url: "https://luma.com/one",
       }),
       row("b", {
-        name: "Sprocket Summit",
+        name: "Series A Fundraising Workshop",
         startDate: "2026-12-01",
         location: null,
         url: "https://example.com/two",
@@ -546,6 +546,7 @@ describe("what the rules refuse to join", () => {
     ];
 
     expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
   });
 
   it("joins two rows that both state no venue and the same day, titles agreeing", () => {
@@ -568,6 +569,103 @@ describe("what the rules refuse to join", () => {
       groups: 0,
       rows: 0,
     });
+  });
+});
+
+describe("rule 4: a null venue beside a stated one, Ticket #459", () => {
+  it("joins same-title Listings with a null venue and a stated one", () => {
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: null,
+        url: "https://example.com/one",
+      }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+        url: "https://example.com/two",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
+    expect(resolveEvents(rows).joins).toEqual([
+      { rule: "title+start+null-venue", ids: ["a", "b"] },
+    ]);
+  });
+
+  it("leaves two Events at one minute in one city apart when their titles disagree, even with a null venue on one side", () => {
+    const rows = [
+      row("a", {
+        name: "Agentics Foundation Meetup",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: null,
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Series A Fundraising Workshop",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+        url: "https://luma.com/two",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("requires the exact title, not the reduced prefix-tolerant form rule 2 allows", () => {
+    const rows = [
+      row("a", {
+        name: AGENTICS_LUMA,
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: null,
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: AGENTICS_MEETUP,
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+        url: "https://luma.com/two",
+      }),
+    ];
+
+    // The reduced forms agree ("agentics foundation"), but the exact normalised titles do not,
+    // so rule 4 leaves them apart. Rule 2 cannot join them either: it buckets on the exact
+    // venue, and one of these states none.
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+  });
+
+  it("never the start and a stated venue alone: two different stated venues stay apart", () => {
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+        url: "https://example.com/one",
+      }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "Oakland, CA",
+        url: "https://example.com/two",
+      }),
+    ];
+
+    // Rule 3's "never the start and the venue alone" still holds: neither venue here is null,
+    // so rule 4 does not apply, and rule 2's bucket (keyed on the venue itself) never puts them
+    // together either.
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
   });
 });
 

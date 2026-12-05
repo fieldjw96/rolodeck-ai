@@ -16,6 +16,10 @@ import { BAY_AREA_CITIES } from "../location/bay-area";
  * is two Events in the Diary, and docs/adr/0030 left de-duplicating an Event that Cerebral
  * Valley and a Luma calendar both list out of scope. On 1 December 2026 the Diary showed "How to
  * train LLMs to beat frontier models" three times at 6:00 PM, and that is this file.
+ *
+ * Ticket #459 added rule 4 below: a null venue beside a stated one, at the same start under the
+ * exact same title, is still one Event. docs/adr/0033's rule 3 ("never the start and the venue
+ * alone") is unchanged — rule 4 only ever joins a pair where one side states no venue at all.
  */
 
 /**
@@ -37,11 +41,16 @@ export type EventIdentityRow = {
 };
 
 /**
- * The rule that joined two Listings: the same canonical page, the same non-URL identifier, or
- * the same start with a compatible title and venue. Carried so the coverage report can say what
- * is holding a group together without naming the Event.
+ * The rule that joined two Listings: the same canonical page, the same non-URL identifier, the
+ * same start with a compatible title and venue, or the same start with an exactly equal title
+ * and one null venue beside a stated one. Carried so the coverage report can say what is holding
+ * a group together without naming the Event.
  */
-export type EventJoinRule = "url" | "external-id" | "title+start+venue";
+export type EventJoinRule =
+  | "url"
+  | "external-id"
+  | "title+start+venue"
+  | "title+start+null-venue";
 
 /** One join the rules made. `ids` is in id order, so a pair reads the same however it arrived. */
 export type EventJoin = {
@@ -361,6 +370,17 @@ function bucketsOf(
 }
 
 /**
+ * The title as rule 2b compares it: the same start, exactly equal once normalised — never the
+ * reduced, prefix-tolerant form `titlesAreCompatible` allows for rule 2, because this rule has
+ * no stated venue on both sides to lean on. Null where the title is empty, so two untitled rows
+ * are never read as agreeing about anything.
+ */
+function exactTitleKey(name: string): string | null {
+  const normalised = normalisedEventTitle(name);
+  return normalised.length === 0 ? null : normalised;
+}
+
+/**
  * The join keys one row states under rule 1: the canonical page its `url` names, the canonical
  * page a URL-shaped `externalId` names, and — only where that identifier is not a URL at all — the
  * identifier itself, trimmed and case-folded. A set, so a row that states one page as both its
@@ -456,6 +476,14 @@ function nonIdentifyingKeysOf(
  *    nearly everything, and two different Events can start at the same minute in one city, so a
  *    bucket of rows sharing a start and a venue is not a group — only the pairs within it whose
  *    titles agree are joined.
+ * 4. **The same start, an exactly equal title, and one null venue beside a stated one, is the
+ *    same Event.** A Listing that states no venue is silent about where the Event is, not
+ *    disagreeing with one that names "San Francisco, CA" — so where rule 2's exact venue match
+ *    leaves the pair apart for stating different amounts of the same thing, this rule joins
+ *    them anyway. `exactTitleKey` rather than `titlesAreCompatible`'s reduced, prefix-tolerant
+ *    form, because this rule has only one Listing's venue to go on rather than two agreeing:
+ *    the exact title is what keeps "Founders Mixer" (no venue stated) from joining every other
+ *    Source's "Founders Mixer SF" at the same minute.
  */
 export function resolveEvents(
   rows: readonly EventIdentityRow[],
@@ -511,6 +539,28 @@ export function resolveEvents(
 
         if (titlesAreCompatible(first.name, second.name)) {
           join("title+start+venue", first, second);
+        }
+      }
+    }
+  }
+
+  // Rule 4: the same evening, the same title exactly, and a venue one Listing names where the
+  // other is silent. Bucketed on the start and the title alone — the venue is read pairwise
+  // below, since a bucket with two different stated venues joins neither to the other, only
+  // each to a null one.
+  for (const [, bucket] of bucketsOf(rows, (row) => {
+    const title = exactTitleKey(row.name);
+    return title === null ? [] : [`${startKey(row)}\u0000${title}`];
+  })) {
+    for (let i = 0; i < bucket.length; i += 1) {
+      for (let j = i + 1; j < bucket.length; j += 1) {
+        const first = bucket[i]!;
+        const second = bucket[j]!;
+        const firstVenue = venueKey(first.location);
+        const secondVenue = venueKey(second.location);
+
+        if ((firstVenue === null) !== (secondVenue === null)) {
+          join("title+start+null-venue", first, second);
         }
       }
     }
