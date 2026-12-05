@@ -238,3 +238,40 @@ for (const [name, viewport] of [
     await context.close();
   });
 }
+
+/**
+ * Ticket #466's own check, literally: the enlarged header brand (42px/46px desktop, scaled
+ * down below the tablet breakpoint) must not widen Search's page past a 390px phone.
+ */
+test("Search holds at 390px with the enlarged header brand", async ({
+  browser,
+  app,
+}) => {
+  const context = await browser.newContext({ viewport: PHONE });
+  await context.addCookies(
+    app.cookies.map(({ name: cookie, value }) => ({
+      name: cookie,
+      value,
+      url: app.baseURL,
+    })),
+  );
+
+  const page = await context.newPage();
+  await page.route("**/api/search*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ profiles: [], next_cursor: null }),
+    });
+  });
+
+  await page.goto(`${app.baseURL}/search`);
+  await expect(page.getByText("Rolodeck")).toBeVisible();
+
+  const scrollWidth = await page.evaluate(
+    () => document.documentElement.scrollWidth,
+  );
+  expect(scrollWidth).toBeLessThanOrEqual(390);
+
+  await context.close();
+});
