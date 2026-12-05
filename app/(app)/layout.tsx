@@ -51,12 +51,12 @@ export default async function AppLayout({
               src={icon}
               alt=""
               aria-hidden="true"
-              width={26}
-              height={26}
+              width={46}
+              height={46}
               unoptimized
               className={styles.icon}
             />
-            <span className={styles.wordmark}>Rolodeck AI</span>
+            <span className={styles.wordmark}>Rolodeck</span>
           </div>
           <Nav />
           <div className={styles.account}>

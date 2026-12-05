@@ -10,7 +10,7 @@ import { Onboarding } from "./onboarding";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Before your Deck · Rolodeck AI",
+  title: "Before your Deck · Rolodeck",
 };
 
 /**
