@@ -215,9 +215,7 @@ describe("classifyEventRelevance: loose", () => {
       classifyEventRelevance(event, [FINTECH_KEEP], NO_USER_PROFILE),
     ).toEqual({
       tier: "loose",
-      matched: [
-        { company: "Unkept Fintech Co", evidence: "sector", sector: "fintech" },
-      ],
+      matched: [{ company: "Unkept Fintech Co", evidence: "sector" }],
     });
   });
 
@@ -250,9 +248,7 @@ describe("classifyEventRelevance: loose", () => {
 
     expect(classifyEventRelevance(event, [], userProfile)).toEqual({
       tier: "loose",
-      matched: [
-        { company: "Climate Co", evidence: "sector", sector: "climate-energy" },
-      ],
+      matched: [{ company: "Climate Co", evidence: "sector" }],
     });
   });
 
@@ -334,13 +330,7 @@ describe("classifyEventRelevance: precedence", () => {
       classifyEventRelevance(event, [noTitleMatch], NO_USER_PROFILE),
     ).toEqual({
       tier: "loose",
-      matched: [
-        {
-          company: "Loosely Related Co",
-          evidence: "sector",
-          sector: "fintech",
-        },
-      ],
+      matched: [{ company: "Loosely Related Co", evidence: "sector" }],
     });
   });
 

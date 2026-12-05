@@ -871,7 +871,7 @@ describe("classifying an Event's relevance", () => {
     expect(event?.important).toBe(false);
     expect(event?.relevance).toBe("loose");
     expect(event?.matchedCompanies).toEqual([
-      { company: "Random Fintech Co", evidence: "sector", sector: "fintech" },
+      { company: "Random Fintech Co", evidence: "sector" },
     ]);
   });
 

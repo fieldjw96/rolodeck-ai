@@ -36,9 +36,6 @@ export type RelevanceEvidence = "attendance" | "title" | "link" | "sector";
 export type RelevanceMatch = {
   readonly company: string;
   readonly evidence: RelevanceEvidence;
-  /** The Sector that qualified a `sector`-evidence match, for a reader-facing "Same Sector:
-   * <label>" reason. Present exactly when `evidence` is `sector`. */
-  readonly sector?: Sector;
 };
 
 export type EventRelevance = {
@@ -268,11 +265,7 @@ export function classifyEventRelevance(
       (attendee) =>
         attendee.sector !== "other" && careSectors.has(attendee.sector),
     )
-    .map((attendee) => ({
-      company: attendee.name,
-      evidence: "sector" as const,
-      sector: attendee.sector,
-    }));
+    .map((attendee) => ({ company: attendee.name, evidence: "sector" }));
 
   if (loose.length > 0) {
     return { tier: "loose", matched: loose };

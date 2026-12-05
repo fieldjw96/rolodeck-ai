@@ -66,9 +66,7 @@ const LOOSE_EVENT: DiaryEntry = {
   important: false,
   kept_companies: [],
   relevance: "loose",
-  matched_companies: [
-    { name: "Gearworks", evidence: "sector", sector: "hardware-robotics" },
-  ],
+  matched_companies: [{ name: "Gearworks", evidence: "sector" }],
   past: false,
 };
 
@@ -396,9 +394,7 @@ describe("a card's tier label, matched companies and reason", () => {
     ).toBeVisible();
 
     expect(within(loose!).getByText("Loosely linked")).toBeVisible();
-    expect(
-      within(loose!).getByText("Gearworks — Same Sector: Hardware & robotics"),
-    ).toBeVisible();
+    expect(within(loose!).getByText("Gearworks — Same Sector")).toBeVisible();
 
     expect(within(none!).queryByText("Attending")).toBeNull();
     expect(within(none!).queryByText("May attend")).toBeNull();
