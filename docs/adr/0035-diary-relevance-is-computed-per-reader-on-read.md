@@ -73,16 +73,23 @@ site moves, or a platform that changes its URL structure — leaves the Event's 
 was: re-read the same way, for the same hints, and never marked important by the same company
 again.
 
+## The 60-day window
+
+The Diary's upcoming view bounds Events to a 60-day window, a floor chosen to constrain the
+view to what a reader could plausibly plan around. Events starting more than 60 days in the
+future are out of scope; past Events shown in the second half are uncapped. Where enforced,
+this window is a read-time filter applied on every call to `readDiary`, never stored.
+
 ## Default view and the reveal
 
-Where a reader has Kept at least one company, the default Diary view shows Events in the
+Where a reader has Kept at least one company, the default Diary view shows all Events in the
 confirmed and possible tiers, ordered soonest-first, with no per-day cap. All loosely linked and
 unrelated Events (loose and none tiers) are hidden by default and appear only behind a reveal
 control that the Diary page renders once per day, labeling it with the count of hidden Events
-and their tiers. Each day's reveal also applies a 5-per-day-per-tier cap: the first five
-confirmed Events of one day show, then the next five, and so on, with a "+N more" toggle for
-each tier. This keeps a day with many Events readable: an Event the reader does not uncover
-stays in the Diary and stays queryable, only hidden from the first scan.
+and their tiers. Within each tier (loose and other), the reveal also applies a 5-per-day cap:
+the first five Events of one day show, then a "+N more on <date>" toggle for the rest. This
+keeps a day with many loosely linked or other Events readable: an Event the reader does not
+uncover stays in the Diary and stays queryable, only hidden from the first scan.
 
 Where a reader has never Kept a company all Events read as `none` and all are hidden; the Diary
 page shows an empty state tied to the number of Keeps instead of a list.
