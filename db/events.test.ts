@@ -20,6 +20,7 @@ import {
   readDiary,
   readEventsForProfile,
   readHostMatchProfiles,
+  readKeptCount,
 } from "./events";
 import { archivedNow } from "./archived";
 import { recordSwipe } from "./deck";
@@ -815,6 +816,73 @@ describe("reading the Diary", () => {
     );
     expect(theirs.map((event) => event.important)).toEqual([false]);
     expect((await diary()).map((event) => event.important)).toEqual([true]);
+  });
+});
+
+/**
+ * `readKeptCount`, per Ticket #470: the same set `readDiary` reads into `keptCompanies` and
+ * hands to `classifyEventRelevance`, by the same Kept semantics as `readKeptProfiles` — newest
+ * decision, Siblings collapsed to one, Archived excluded — but reported as the one number
+ * `GET /api/events` sends beside `events` so the Diary page can tell "Kept nothing" apart from
+ * "Kept something that matched nothing".
+ */
+describe("readKeptCount", () => {
+  const keptCount = (userId = JACK) =>
+    asUser(scratch.db, userId, (tx) => readKeptCount(tx, userId));
+
+  it("is 0 when the reader has Kept nothing", async () => {
+    await expect(keptCount()).resolves.toBe(0);
+  });
+
+  it("counts one Keep", async () => {
+    await keep(await company("Sprocket"));
+
+    await expect(keptCount()).resolves.toBe(1);
+  });
+
+  it("counts a company once however many Siblings it has", async () => {
+    const siblingA = await company("Sprocket", { source: "show-hn" });
+    await company("Sprocket", { source: "sec-form-d" });
+    await keep(siblingA);
+
+    await expect(keptCount()).resolves.toBe(1);
+  });
+
+  it("does not count a company whose every Sibling is Archived", async () => {
+    const onlySibling = await company("Sprocket");
+    await keep(onlySibling);
+    await scratch.db
+      .update(profiles)
+      .set(archivedNow("source-stated-exit"))
+      .where(eq(profiles.id, onlySibling));
+
+    await expect(keptCount()).resolves.toBe(0);
+  });
+
+  it("does not count a Keep that a later Pass on a Sibling supersedes", async () => {
+    const siblingA = await company("Sprocket", { source: "show-hn" });
+    const siblingB = await company("Sprocket", { source: "sec-form-d" });
+    await scratch.db.insert(swipes).values({
+      userId: JACK,
+      profileId: siblingA,
+      decision: "keep",
+      decidedAt: new Date("2026-09-01T00:00:00Z"),
+    });
+    await scratch.db.insert(swipes).values({
+      userId: JACK,
+      profileId: siblingB,
+      decision: "pass",
+      decidedAt: new Date("2026-09-02T00:00:00Z"),
+    });
+
+    await expect(keptCount()).resolves.toBe(0);
+  });
+
+  it("counts only the reader's own Keeps, not another User's", async () => {
+    await keep(await company("Sprocket"), SOMEONE_ELSE);
+
+    await expect(keptCount(JACK)).resolves.toBe(0);
+    await expect(keptCount(SOMEONE_ELSE)).resolves.toBe(1);
   });
 });
 

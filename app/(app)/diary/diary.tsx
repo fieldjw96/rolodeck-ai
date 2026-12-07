@@ -45,12 +45,20 @@ export type DiaryEntry = {
 
 type DiaryPage = {
   events: DiaryEntry[];
+  /**
+   * The reader's number of Kept companies, per Ticket #470. Optional for the same reason
+   * `start_time` is: a payload written before this field existed — a mock in `e2e/`, say —
+   * states nothing either way. `TieredEvents` below treats a missing value as it always
+   * behaved before this field existed: the "Keep a few companies" notice, shown exactly when
+   * nothing in the section matched.
+   */
+  kept_count?: number;
 };
 
 type DiaryState =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; events: DiaryEntry[] };
+  | { status: "ready"; events: DiaryEntry[]; keptCount?: number };
 
 /** A designed empty state rather than a blank list, as on the Deck and the Watchlist. */
 export const EMPTY_DIARY_MESSAGE = "No upcoming Events in the Diary.";
@@ -76,11 +84,17 @@ export const UPCOMING_EVENTS_HEADING = "Upcoming";
 export const LOOSE_EVENTS_HEADING = "Loosely linked";
 export const OTHER_EVENTS_HEADING = "Other";
 
-/** Shown instead of the default list when it has nothing in it: no Kept company and no stated
- * Sector give the Loose and Possible/Confirmed tiers nothing to match, so everything the reader
- * has is behind the reveal control. */
+/** Shown instead of the default list when the reader has Kept nothing at all: no Kept company
+ * and no stated Sector give the Loose and Possible/Confirmed tiers nothing to match, so
+ * everything the reader has is behind the reveal control. Never shown once `kept_count > 0` —
+ * see `NO_MATCHING_EVENTS_MESSAGE`, which takes over from here per Ticket #470. */
 export const NO_WATCHLIST_MESSAGE =
   "Keep a few companies and the Events they attend show up here";
+
+/** Shown instead of the default list when the reader has Kept companies but none of them
+ * matched a confirmed or possible Event in this section, per Ticket #470: the reader has not
+ * done nothing, the Diary just has nothing to show them yet. */
+export const NO_MATCHING_EVENTS_MESSAGE = "No matching events yet";
 
 // The second line of each designed state, as in the Deck: what it means, or what to do next.
 const LOADING_DIARY_DETAIL = "Reading the calendar of startup Events.";
@@ -91,6 +105,14 @@ const EMPTY_DIARY_WITH_PAST_DETAIL =
 const LOAD_ERROR_DETAIL = "Check your connection, then reload the page.";
 const NO_WATCHLIST_DETAIL =
   "Loosely linked and other Events are still there, one click below.";
+
+/** The body of `NO_MATCHING_EVENTS_MESSAGE`, naming how many companies the reader Kept —
+ * singular for 1, per Ticket #470's Acceptance Criteria. */
+function noMatchingEventsDetail(keptCount: number): string {
+  const company = keptCount === 1 ? "company" : "companies";
+  const match = keptCount === 1 ? "matches" : "match";
+  return `None of your ${keptCount} Kept ${company} ${match} an Event yet. Loosely linked and other Events are one click below.`;
+}
 
 /** The words a relevance tier reads as on a card. `none` carries no label at all, per Ticket
  * #458's Acceptance Criteria — a card with nothing matched shows nothing extra. */
@@ -108,7 +130,9 @@ const TIER_LABELS: Record<Exclude<RelevanceTier, "none">, string> = {
 const EVIDENCE_REASONS: Record<RelevanceEvidence, string> = {
   attendance: KEPT_ATTENDING_LABEL,
   title: "Named in the event title",
+  venue: "Named in the event location",
   link: "Linked to the company's own site",
+  slug: "Named in the event link",
   sector: "Same Sector",
 };
 
@@ -383,12 +407,23 @@ function TierGroup({
  * on every render, per Ticket #458's Acceptance Criteria: the choice is never persisted, and a
  * fresh fetch always remounts this component rather than reusing its state.
  *
- * Where the default view is empty but `events` is not, a designed empty state takes its place:
- * the reader has no Kept company matching anything here (no Attendance, no title or link match),
- * which also covers "no stated Sector either" without this component needing to know that fact
- * directly — in that case `looseEvents` is empty too, so only "Other" ever renders below.
+ * Where the default view is empty but `events` is not, a designed empty state takes its place,
+ * keyed on `keptCount` rather than on whether anything matched, per Ticket #470: `keptCount` of
+ * `0` (or not sent at all, for a payload from before this field existed) shows
+ * `NO_WATCHLIST_MESSAGE` — the reader has Kept nothing, so there was never anything to match.
+ * A `keptCount` above `0` shows `NO_MATCHING_EVENTS_MESSAGE` instead, naming how many companies
+ * the reader Kept: they have done the thing the old message asked for, and the Diary just has
+ * nothing to show them in this section yet. "Keep a few companies" must never show once
+ * `keptCount` is positive. Checked independently for each caller, so the Past and Upcoming
+ * sections each get their own notice.
  */
-function TieredEvents({ events }: { events: DiaryEntry[] }) {
+function TieredEvents({
+  events,
+  keptCount,
+}: {
+  events: DiaryEntry[];
+  keptCount?: number;
+}) {
   const [revealed, setRevealed] = useState(false);
 
   const defaultEvents = events.filter((event) => {
@@ -399,13 +434,20 @@ function TieredEvents({ events }: { events: DiaryEntry[] }) {
   const otherEvents = events.filter((event) => tierOf(event) === "none");
   const hiddenCount = looseEvents.length + otherEvents.length;
 
+  const showEmptyNotice = events.length > 0 && defaultEvents.length === 0;
+  const emptyNotice =
+    keptCount !== undefined && keptCount > 0 ? (
+      <StateNotice
+        title={NO_MATCHING_EVENTS_MESSAGE}
+        body={noMatchingEventsDetail(keptCount)}
+      />
+    ) : (
+      <StateNotice title={NO_WATCHLIST_MESSAGE} body={NO_WATCHLIST_DETAIL} />
+    );
+
   return (
     <>
-      {events.length > 0 && defaultEvents.length === 0 ? (
-        <StateNotice title={NO_WATCHLIST_MESSAGE} body={NO_WATCHLIST_DETAIL} />
-      ) : (
-        <EventList events={defaultEvents} />
-      )}
+      {showEmptyNotice ? emptyNotice : <EventList events={defaultEvents} />}
       {hiddenCount === 0 ? null : (
         <div className={styles.reveal}>
           <button
@@ -414,7 +456,7 @@ function TieredEvents({ events }: { events: DiaryEntry[] }) {
             aria-expanded={revealed}
             onClick={() => setRevealed((shown) => !shown)}
           >
-            {`Show ${hiddenCount} loosely linked and other Events`}
+            {`${revealed ? "Hide" : "Show"} ${hiddenCount} loosely linked and other Events`}
           </button>
           {revealed ? (
             <>
@@ -460,7 +502,11 @@ export function Diary() {
     fetchDiary(includePast)
       .then((page) => {
         if (current) {
-          setState({ status: "ready", events: page.events });
+          setState({
+            status: "ready",
+            events: page.events,
+            keptCount: page.kept_count,
+          });
         }
       })
       .catch((error: unknown) => {
@@ -517,16 +563,16 @@ export function Diary() {
       <>
         <section>
           <h2 className={styles.sectionHeading}>{PAST_EVENTS_HEADING}</h2>
-          <TieredEvents events={past} />
+          <TieredEvents events={past} keptCount={state.keptCount} />
         </section>
         <section>
           <h2 className={styles.sectionHeading}>{UPCOMING_EVENTS_HEADING}</h2>
-          <TieredEvents events={upcoming} />
+          <TieredEvents events={upcoming} keptCount={state.keptCount} />
         </section>
       </>
     );
   } else {
-    body = <TieredEvents events={state.events} />;
+    body = <TieredEvents events={state.events} keptCount={state.keptCount} />;
   }
 
   const count = state.status === "ready" ? state.events.length : null;
