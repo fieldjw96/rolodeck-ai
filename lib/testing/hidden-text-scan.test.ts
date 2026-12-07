@@ -30,9 +30,7 @@ describe("findHiddenText", () => {
       .map((char) => String.fromCodePoint(0xe0000 + char.codePointAt(0)!))
       .join("");
 
-    expect(findHiddenText(tagged)).toEqual([
-      { kind: "unicode-tag", count: 2 },
-    ]);
+    expect(findHiddenText(tagged)).toEqual([{ kind: "unicode-tag", count: 2 }]);
   });
 
   it("counts control characters other than tab, newline and carriage return", () => {

@@ -1,4 +1,7 @@
-import { hasHostileCharacters, plainVisibleText } from "../ingest/plain-visible-text";
+import {
+  hasHostileCharacters,
+  plainVisibleText,
+} from "../ingest/plain-visible-text";
 
 /**
  * A `<` or `&` is the two characters `plainVisibleText`'s own markup pass (`sanitiseMarkup`,

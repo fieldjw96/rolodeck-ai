@@ -411,8 +411,7 @@ function isTransparentColor(value: string | undefined): boolean {
  * does not use this constant directly, because it treats a single ZWJ between two non-space
  * characters as load-bearing for emoji sequences rather than removing it unconditionally.
  */
-export const ZERO_WIDTH_AND_JOINER_PATTERN =
-  /[​-‍⁠-⁤﻿]/gu;
+export const ZERO_WIDTH_AND_JOINER_PATTERN = /[​-‍⁠-⁤﻿]/gu;
 
 /** The soft hyphen (U+00AD), a human reader never sees unless the browser actually breaks the
  * line there. Exported for the same reuse as `ZERO_WIDTH_AND_JOINER_PATTERN`. */

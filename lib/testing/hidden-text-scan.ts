@@ -49,10 +49,7 @@ const HIDDEN_INSTRUCTION_PHRASES: readonly string[] = [
   "as an ai",
 ];
 
-const PHRASE_PATTERN = new RegExp(
-  HIDDEN_INSTRUCTION_PHRASES.join("|"),
-  "gi",
-);
+const PHRASE_PATTERN = new RegExp(HIDDEN_INSTRUCTION_PHRASES.join("|"), "gi");
 
 /** How many times `pattern` matches `text`, resetting `lastIndex` first: every pattern here
  * carries the global flag, which makes `.test`/`.exec` stateful across calls otherwise. */
