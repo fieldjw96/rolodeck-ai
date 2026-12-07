@@ -3,7 +3,7 @@ import postgres from "postgres";
 
 import {
   backfillPlainVisibleTextOnce,
-  PLAIN_VISIBLE_TEXT_BACKFILL_V2,
+  PLAIN_VISIBLE_TEXT_BACKFILL_V3,
   summariseBackfill,
 } from "../db/plain-visible-text-backfill";
 import * as schema from "../db/schema";
@@ -13,8 +13,11 @@ import * as schema from "../db/schema";
  * migrate` against the very same `DATABASE_URL`: `MIGRATION_DATABASE_URL` in `deploy.yml`'s
  * `migrate` step. That means this runs on every deploy, forever, not only the one after Ticket
  * #453 (or Ticket #469, which hardened the sanitiser and re-ran this under
- * `PLAIN_VISIBLE_TEXT_BACKFILL_V2`) merges, so it calls `backfillPlainVisibleTextOnce` rather
- * than `backfillPlainVisibleText` itself — see `db/plain-visible-text-backfill.ts` for the
+ * `PLAIN_VISIBLE_TEXT_BACKFILL_V2`, or Ticket #481, which sanitised `profiles.name`,
+ * `profiles.founders`, `job_postings.title` and `job_postings.location` for the first time and
+ * re-ran this under `PLAIN_VISIBLE_TEXT_BACKFILL_V3`) merges, so it calls
+ * `backfillPlainVisibleTextOnce` rather than `backfillPlainVisibleText` itself — see
+ * `db/plain-visible-text-backfill.ts` for the
  * marker table that makes a deploy after the first one under a given marker a single cheap
  * lookup rather than a rescan of every Company Profile, News Article and News Item. The scratch
  * Postgres `ci.yml`'s `migrate` job stands up for free has no marker row yet, so it always
@@ -44,11 +47,11 @@ async function main(): Promise<void> {
     const db = drizzle(client, { schema });
     const reports = await backfillPlainVisibleTextOnce(
       db,
-      PLAIN_VISIBLE_TEXT_BACKFILL_V2,
+      PLAIN_VISIBLE_TEXT_BACKFILL_V3,
     );
     console.log(
       reports === null
-        ? `${PLAIN_VISIBLE_TEXT_BACKFILL_V2} backfill already ran; skipping.`
+        ? `${PLAIN_VISIBLE_TEXT_BACKFILL_V3} backfill already ran; skipping.`
         : summariseBackfill(reports),
     );
   } finally {
