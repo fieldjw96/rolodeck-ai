@@ -73,13 +73,6 @@ site moves, or a platform that changes its URL structure — leaves the Event's 
 was: re-read the same way, for the same hints, and never marked important by the same company
 again.
 
-## The 60-day window
-
-The Diary's upcoming view bounds Events to a 60-day window, a floor chosen to constrain the
-view to what a reader could plausibly plan around. Events starting more than 60 days in the
-future are out of scope; past Events shown in the second half are uncapped. Where enforced,
-this window is a read-time filter applied on every call to `readDiary`, never stored.
-
 ## Default view and the reveal
 
 Where a reader has Kept at least one company, the default Diary view shows all Events in the
