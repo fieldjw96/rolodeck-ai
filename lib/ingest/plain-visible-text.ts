@@ -16,6 +16,23 @@ import { decodeEntities } from "./entities";
  * all passes through untouched but for that last trim.
  */
 export function plainVisibleText(raw: string): string {
+  return collapseWhitespace(stripInvisibleCharacters(sanitiseMarkup(raw)));
+}
+
+/**
+ * `plainVisibleText` without the invisible-character strip, kept for
+ * `db/plain-visible-text-backfill.ts` alone: comparing this against `plainVisibleText` on the
+ * same row is how the backfill tells "this row changed because of a hidden element or class"
+ * apart from "this row changed only because of an invisible character", without running the
+ * sanitiser's hidden-element judgement twice over two different code paths.
+ */
+export function plainVisibleTextKeepingInvisibleCharacters(
+  raw: string,
+): string {
+  return collapseWhitespace(sanitiseMarkup(raw));
+}
+
+function sanitiseMarkup(raw: string): string {
   // Replaced with a space rather than nothing, so a comment or a dropped element sitting
   // between two words of real text cannot fuse them into one.
   let html = raw.replace(COMMENT_PATTERN, " ");
@@ -79,11 +96,31 @@ export function plainVisibleText(raw: string): string {
     result += tail;
   }
 
-  return collapseWhitespace(decodeEntities(result));
+  return decodeEntities(result);
 }
 
-/** The elements whose content is never rendered, dropped whole before anything is tokenised. */
-const DROPPED_CONTENT_ELEMENTS = ["script", "style", "noscript", "template"];
+/**
+ * The elements whose content is never rendered, dropped whole before anything is tokenised.
+ * `svg`, `head`, `title`, `iframe`, `object`, `textarea`, `select` and `datalist` join
+ * `script`/`style`/`noscript`/`template` here per Ticket #469: none of the eight ever shows its
+ * content as the page's own visible text, so a parser that merely stripped their tags (rather
+ * than dropping them whole, as this already did for the first four) would keep an SVG's
+ * `<title>`, an unselected `<option>` or an `<iframe>`'s fallback text as if it were prose.
+ */
+const DROPPED_CONTENT_ELEMENTS = [
+  "script",
+  "style",
+  "noscript",
+  "template",
+  "svg",
+  "head",
+  "title",
+  "iframe",
+  "object",
+  "textarea",
+  "select",
+  "datalist",
+];
 
 const COMMENT_PATTERN = /<!--[\s\S]*?-->/g;
 
@@ -127,6 +164,19 @@ const HIDDEN_CLASS_NAMES: ReadonlySet<string> = new Set([
   "visuallyhidden",
   "sr-only",
   "screen-reader-text",
+  "d-none",
+  "hide",
+  "invisible",
+  "screen-reader-only",
+  "assistive-text",
+  "a11y-hidden",
+  "offscreen",
+  "off-screen",
+  "u-hidden",
+  "u-sr-only",
+  "is-hidden",
+  "govuk-visually-hidden",
+  "opacity-0",
 ]);
 
 /**
@@ -202,7 +252,17 @@ function isHiddenElement(rawAttrs: string): boolean {
   );
 }
 
-function isHiddenStyle(style: string): boolean {
+/**
+ * Every declaration in an inline `style`, keyed by property name with `!important` (with or
+ * without a space before it) stripped from the value — a site that hides a node from a human
+ * but wants it to win any cascade still hides it from this just as well. Several of the
+ * techniques below only hide a node in combination (`position` with an offset,
+ * `overflow:hidden` with a height), which is why this collects the whole declaration block into
+ * one lookup rather than deciding property-by-property as it is seen.
+ */
+function parseStyleDeclarations(style: string): ReadonlyMap<string, string> {
+  const declarations = new Map<string, string>();
+
   for (const declaration of style.split(";")) {
     const colon = declaration.indexOf(":");
     if (colon === -1) {
@@ -213,20 +273,71 @@ function isHiddenStyle(style: string): boolean {
     const value = declaration
       .slice(colon + 1)
       .trim()
-      .toLowerCase();
+      .toLowerCase()
+      .replace(/\s*!important\s*$/, "")
+      .trim();
 
-    if (property === "display" && value === "none") {
-      return true;
+    declarations.set(property, value);
+  }
+
+  return declarations;
+}
+
+function isHiddenStyle(style: string): boolean {
+  const declarations = parseStyleDeclarations(style);
+  const value = (property: string): string | undefined =>
+    declarations.get(property);
+
+  if (value("display") === "none") {
+    return true;
+  }
+  if (value("visibility") === "hidden" || value("visibility") === "collapse") {
+    return true;
+  }
+  if (
+    isZero(value("opacity")) ||
+    isZero(value("width")) ||
+    isZero(value("height")) ||
+    isZero(value("font-size")) ||
+    isTinyLength(value("font-size"), 1) ||
+    isZero(value("line-height"))
+  ) {
+    return true;
+  }
+
+  const position = value("position");
+  if (position === "absolute" || position === "fixed") {
+    for (const offsetProperty of [
+      "left",
+      "top",
+      "right",
+      "bottom",
+      "text-indent",
+    ]) {
+      if (isFarOffscreen(value(offsetProperty))) {
+        return true;
+      }
     }
-    if (property === "visibility" && value === "hidden") {
-      return true;
-    }
+  }
+
+  if (isClippedToNothing(value("clip"))) {
+    return true;
+  }
+  if (isInsetClippedToNothing(value("clip-path"))) {
+    return true;
+  }
+  if (isTransparentColor(value("color"))) {
+    return true;
+  }
+
+  if (value("overflow") === "hidden") {
+    const maxHeight = value("max-height");
+    const height = value("height");
     if (
-      (property === "opacity" ||
-        property === "width" ||
-        property === "height" ||
-        property === "font-size") &&
-      isZero(value)
+      isZero(maxHeight) ||
+      isZero(height) ||
+      isTinyLength(maxHeight, 1) ||
+      isTinyLength(height, 1)
     ) {
       return true;
     }
@@ -237,6 +348,111 @@ function isHiddenStyle(style: string): boolean {
 
 function isZero(value: string | undefined): boolean {
   return value !== undefined && /^0(?:\.0+)?(?:px|%)?$/.test(value.trim());
+}
+
+/** A length of `max` pixels or fewer — `0` with no unit counts too, since `isZero` already does. */
+function isTinyLength(value: string | undefined, max: number): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  const match = /^(-?\d+(?:\.\d+)?)px$/.exec(value.trim());
+  return match !== null && Number.parseFloat(match[1]!) <= max;
+}
+
+/** A negative offset of 500px or more — the "shove it off the viewport" technique. */
+function isFarOffscreen(value: string | undefined): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  const match = /^(-\d+(?:\.\d+)?)px$/.exec(value.trim());
+  return match !== null && Number.parseFloat(match[1]!) <= -500;
+}
+
+/** `clip: rect(0, 0, 0, 0)` (any whitespace, with or without the `px` unit on each `0`). */
+function isClippedToNothing(value: string | undefined): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  return /^rect\(\s*0(?:px)?\s*,\s*0(?:px)?\s*,\s*0(?:px)?\s*,\s*0(?:px)?\s*\)$/.test(
+    value.trim(),
+  );
+}
+
+/** `clip-path: inset(50%)` or `inset(100%)` — a box clipped to half or all of itself away. */
+function isInsetClippedToNothing(value: string | undefined): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  return /^inset\(\s*(?:50|100)%\s*\)$/.test(value.trim());
+}
+
+/** `color: transparent`, or an `rgba()`/`rgb()` value whose alpha channel is zero. */
+function isTransparentColor(value: string | undefined): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  const trimmed = value.trim();
+  if (trimmed === "transparent") {
+    return true;
+  }
+  const match =
+    /^rgba?\(\s*[\d.]+%?\s*,\s*[\d.]+%?\s*,\s*[\d.]+%?\s*,\s*(\d+(?:\.\d+)?)\s*\)$/.exec(
+      trimmed,
+    );
+  return match !== null && Number.parseFloat(match[1]!) === 0;
+}
+
+/**
+ * A run of two or more zero-width joiners/non-joiners is never a single valid emoji ZWJ
+ * sequence (those only ever have one ZWJ between two components), so it is removed outright
+ * rather than considered for the single-character exception below.
+ */
+const JOINER_RUN_PATTERN = /[\u{200C}\u{200D}]{2,}/gu;
+
+/** Zero-width non-joiner (U+200C) is never load-bearing for this repo's own rendering, unlike
+ * zero-width joiner, so — unlike U+200D below — it is always removed. */
+const ZWNJ_PATTERN = /\u{200C}/gu;
+
+/**
+ * Every other character a browser renders as nothing: zero-width space, word joiner and the
+ * invisible math operators, the BOM, soft hyphen, the bidi embedding/override and isolate
+ * controls, the Unicode Tag block (used to smuggle text inside what looks like a single emoji),
+ * and the C0/C1 control characters other than tab, newline and carriage return — those three
+ * are left to `collapseWhitespace` below, which folds them into an ordinary space same as any
+ * other whitespace. U+FE0F (the emoji presentation selector) and NBSP are deliberately absent:
+ * both render as something, so neither belongs here.
+ */
+const OTHER_INVISIBLE_PATTERN =
+  /[\u{00AD}\u{200B}\u{202A}-\u{202E}\u{2060}-\u{2064}\u{2066}-\u{2069}\u{FEFF}\u{0000}-\u{0008}\u{000B}\u{000C}\u{000E}-\u{001F}\u{007F}\u{0080}-\u{009F}\u{E0000}-\u{E007F}]/gu;
+
+/**
+ * Removes the Unicode characters a human reader never sees at all — as opposed to
+ * `isHiddenElement`/`isHiddenStyle`, which drop a whole element a browser never paints — so text
+ * smuggled between two ordinary words via zero-width characters cannot survive as readable
+ * instructions for an AI agent while showing nothing to a person. Runs after `decodeEntities`,
+ * so the same characters arriving as `&#8203;` or `&#x200B;` are caught too.
+ *
+ * Zero-width joiner (U+200D) is the one exception: a single ZWJ sitting between two non-space
+ * characters is what stitches an emoji family or a flag into one grapheme, so it is kept there
+ * and removed everywhere else — at the start or end of the string, next to whitespace, or as
+ * part of a run of two or more joiners/non-joiners, none of which is a real emoji sequence.
+ */
+function stripInvisibleCharacters(text: string): string {
+  const withoutJoinerRuns = text.replace(JOINER_RUN_PATTERN, "");
+  const withoutZwnj = withoutJoinerRuns.replace(ZWNJ_PATTERN, "");
+
+  const withZwjResolved = withoutZwnj.replace(
+    /\u{200D}/gu,
+    (match, offset: number, whole: string) => {
+      const before = whole[offset - 1];
+      const after = whole[offset + 1];
+      const isContentChar = (char: string | undefined): boolean =>
+        char !== undefined && !/\s/.test(char);
+      return isContentChar(before) && isContentChar(after) ? match : "";
+    },
+  );
+
+  return withZwjResolved.replace(OTHER_INVISIBLE_PATTERN, "");
 }
 
 /**

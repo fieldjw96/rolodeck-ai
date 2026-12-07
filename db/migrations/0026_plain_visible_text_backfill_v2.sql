@@ -1,0 +1,15 @@
+-- Ticket #469: hardens `lib/ingest/plain-visible-text.ts` against invisible Unicode
+-- characters and several more element/style hiding techniques it previously let through, and
+-- re-runs the one-time backfill migration `0025` performed, so every already-stored row gets
+-- the benefit of the stricter sanitiser too.
+--
+-- This migration carries no schema change: `one_time_backfills` already exists (migration
+-- `0025`), and `scripts/backfill-plain-visible-text.ts` writes a new marker row,
+-- `plain-visible-text-v2` (`PLAIN_VISIBLE_TEXT_BACKFILL_V2` in
+-- `db/plain-visible-text-backfill.ts`), rather than reusing `plain-visible-text`, which a
+-- production database already carries from the first backfill and which `db:migrate`'s
+-- marker check would otherwise treat as "already done" forever. It exists as an empty,
+-- numbered migration purely so `db:migrate`'s own next step — the TypeScript backfill script,
+-- which cannot itself be a plain `.sql` migration; see `db/plain-visible-text-backfill.ts` —
+-- has a dated place in `db/migrations/` recording when the stricter sanitiser's backfill ran,
+-- the same way migration `0025` did for the original one.
