@@ -3,6 +3,7 @@ import {
   diaryQuerySchema,
   diaryToday,
   readDiary,
+  readKeptCount,
   type DiaryEvent,
 } from "../../../db/events";
 import { asUser } from "../../../db/rls";
@@ -43,6 +44,11 @@ function toJson(event: DiaryEvent) {
  * server as the signed-in user, per CLAUDE.md, so the RLS policies are underneath the answer as
  * well as the `where` clause. `important` is part of what the query returns; the page only
  * renders it.
+ *
+ * `kept_count` is the reader's number of Kept companies (`readKeptCount`), independent of how
+ * many Events matched anything and of `include=past`: the Diary page uses it to decide which
+ * empty state to show rather than inferring it from whether any Event classified as `confirmed`
+ * or `possible`, per Ticket #470.
  */
 export const GET = authenticated(async (request, user) => {
   const query = diaryQuerySchema.safeParse({
@@ -53,13 +59,16 @@ export const GET = authenticated(async (request, user) => {
     return unprocessable(query.error);
   }
 
-  const diary = await asUser(getDb(), user.id, (tx) =>
-    readDiary(tx, {
+  const { diary, keptCount } = await asUser(getDb(), user.id, async (tx) => {
+    const diary = await readDiary(tx, {
       userId: user.id,
       today: diaryToday(),
       includePast: query.data.include === "past",
-    }),
-  );
+    });
+    const keptCount = await readKeptCount(tx, user.id);
 
-  return Response.json({ events: diary.map(toJson) });
+    return { diary, keptCount };
+  });
+
+  return Response.json({ events: diary.map(toJson), kept_count: keptCount });
 });
