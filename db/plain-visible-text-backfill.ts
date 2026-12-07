@@ -1,15 +1,19 @@
 import { eq } from "drizzle-orm";
 
-import { plainVisibleText } from "../lib/ingest/plain-visible-text";
+import {
+  plainVisibleText,
+  plainVisibleTextKeepingInvisibleCharacters,
+} from "../lib/ingest/plain-visible-text";
 import type { Database } from "./connection";
 import { newsArticles, newsItems, oneTimeBackfills, profiles } from "./schema";
 
 /**
- * Migration `0025`: a backfill, meant to run exactly once, of every already-stored field this
- * Ticket's choke points now sanitise going forward — `profiles.description`,
- * `news_articles.title`, `news_articles.description`, `news_items.title` and
- * `news_items.description` — through the same `plainVisibleText` the write paths run. See
- * Ticket #453.
+ * Migration `0025` (and, for the stricter sanitiser Ticket #469 hardened, migration `0026`
+ * under a second marker — see `BACKFILL_NAME_V2` below): a backfill, meant to run exactly once
+ * per marker, of every already-stored field this Ticket's choke points now sanitise going
+ * forward — `profiles.description`, `news_articles.title`, `news_articles.description`,
+ * `news_items.title` and `news_items.description` — through the same `plainVisibleText` the
+ * write paths run. See Ticket #453.
  *
  * This is a `.ts` module rather than a numbered `.sql` file under `db/migrations/`, which is
  * where every other migration in this repo lives, because every migration here is a plain SQL
@@ -21,19 +25,25 @@ import { newsArticles, newsItems, oneTimeBackfills, profiles } from "./schema";
  * and the scratch Postgres `ci.yml`'s `migrate` job already stands up for free, where an empty
  * database makes every count below zero.
  *
- * `db:migrate` runs that script on every deploy, forever, not only the one after this Ticket
- * merges — so `backfillPlainVisibleText` below, exported for its own tests, is not what the
- * script calls. It calls `backfillPlainVisibleTextOnce`, which checks the `one_time_backfills`
- * marker table migration `0025_plain_visible_text_backfill_once` creates (see `db/schema.ts`'s
- * `oneTimeBackfills`) and does the real scan-and-rewrite below only when that marker is absent,
- * so a deploy after the first one it runs on is a single primary-key lookup rather than a
- * rescan of every Company Profile, News Article and News Item.
+ * `db:migrate` runs that script on every deploy, forever, not only the one after a Ticket that
+ * hardens `plainVisibleText` merges — so `backfillPlainVisibleText` below, exported for its own
+ * tests, is not what the script calls. It calls `backfillPlainVisibleTextOnce`, which checks
+ * the `one_time_backfills` marker table migration `0025_plain_visible_text_backfill_once`
+ * creates (see `db/schema.ts`'s `oneTimeBackfills`) and does the real scan-and-rewrite below
+ * only when the marker it is given is absent, so a deploy after the first one to use a given
+ * marker is a single primary-key lookup rather than a rescan of every Company Profile, News
+ * Article and News Item. A later Ticket that hardens the sanitiser again re-runs this under a
+ * new marker name of its own, per the module comment on `BACKFILL_NAME_V2`, rather than this
+ * module growing a marker per Ticket forever — each new marker retires the one before it as
+ * `scripts/backfill-plain-visible-text.ts`'s own choice of marker, with the old marker rows left
+ * in `one_time_backfills` as a harmless record of when each ran.
  *
- * A value already sanitised by an ingest run since this Ticket landed is sanitised again here
- * to no effect: `plainVisibleText` is idempotent, so a second pass changes nothing for a row an
- * ingest run has already rewritten, and `backfillPlainVisibleText` itself is safe to re-run —
- * which is what lets a deploy that fails after the scan but before the marker is written simply
- * retry the whole thing on the next deploy, rather than needing its own recovery path.
+ * A value already sanitised by an ingest run since the relevant Ticket landed is sanitised
+ * again here to no effect: `plainVisibleText` is idempotent, so a second pass changes nothing
+ * for a row an ingest run has already rewritten, and `backfillPlainVisibleText` itself is safe
+ * to re-run — which is what lets a deploy that fails after the scan but before the marker is
+ * written simply retry the whole thing on the next deploy, rather than needing its own recovery
+ * path.
  */
 
 export type BackfillReport = {
@@ -49,6 +59,14 @@ export type BackfillReport = {
    * zero for a nullable column, which stores an empty sanitised value as `null` instead.
    */
   readonly leftNotNullEmpty: number;
+  /**
+   * Of `changed`, the rows that changed only because `plainVisibleText` now strips an invisible
+   * character — that is, `plainVisibleTextKeepingInvisibleCharacters` on the same stored value
+   * is identical to the stored value, so no hidden element, class or style is why this row
+   * moved. Lets Ticket #469's re-run report how much of its effect is the new invisible-
+   * character handling specifically, without ever printing a row's own text.
+   */
+  readonly changedForInvisibleCharactersOnly: number;
 };
 
 /** A `NOT NULL` text column: a row that would sanitise to empty is left alone and counted. */
@@ -73,6 +91,7 @@ async function backfillRequiredColumn<Row extends { readonly id: string }>(
   let changed = 0;
   let unchanged = 0;
   let leftNotNullEmpty = 0;
+  let changedForInvisibleCharactersOnly = 0;
 
   await db.transaction(async (tx) => {
     for (const row of rows) {
@@ -85,11 +104,21 @@ async function backfillRequiredColumn<Row extends { readonly id: string }>(
       } else {
         await update(tx, row.id, sanitised);
         changed += 1;
+        if (changedOnlyForInvisibleCharacters(row.value)) {
+          changedForInvisibleCharactersOnly += 1;
+        }
       }
     }
   });
 
-  return { table, column, changed, unchanged, leftNotNullEmpty };
+  return {
+    table,
+    column,
+    changed,
+    unchanged,
+    leftNotNullEmpty,
+    changedForInvisibleCharactersOnly,
+  };
 }
 
 /** A nullable text column: a row that sanitises to empty is stored `null`, never rejected. */
@@ -113,6 +142,7 @@ async function backfillNullableColumn<Row extends { readonly id: string }>(
 ): Promise<BackfillReport> {
   let changed = 0;
   let unchanged = 0;
+  let changedForInvisibleCharactersOnly = 0;
 
   await db.transaction(async (tx) => {
     for (const row of rows) {
@@ -129,11 +159,31 @@ async function backfillNullableColumn<Row extends { readonly id: string }>(
       } else {
         await update(tx, row.id, next);
         changed += 1;
+        if (changedOnlyForInvisibleCharacters(row.value)) {
+          changedForInvisibleCharactersOnly += 1;
+        }
       }
     }
   });
 
-  return { table, column, changed, unchanged, leftNotNullEmpty: 0 };
+  return {
+    table,
+    column,
+    changed,
+    unchanged,
+    leftNotNullEmpty: 0,
+    changedForInvisibleCharactersOnly,
+  };
+}
+
+/**
+ * Whether a stored value's only reason for changing is the invisible-character strip, rather
+ * than a hidden element, class or style `plainVisibleText` already caught before Ticket #469 —
+ * true when sanitising with the invisible-character strip skipped reproduces the stored value
+ * exactly, since that means nothing else about the sanitiser's judgement of this row changed.
+ */
+function changedOnlyForInvisibleCharacters(original: string): boolean {
+  return plainVisibleTextKeepingInvisibleCharacters(original) === original;
 }
 
 async function backfillProfilesDescription(
@@ -243,38 +293,57 @@ export async function backfillPlainVisibleText(
   ];
 }
 
-/** The marker row's name in `one_time_backfills`. See the module comment. */
-const BACKFILL_NAME = "plain-visible-text";
+/**
+ * The marker row's name in `one_time_backfills` from migration `0025`, the first time this
+ * backfill ran, over Ticket #453's sanitiser. Kept only so tests can simulate a database that
+ * has that marker but not `PLAIN_VISIBLE_TEXT_BACKFILL_V2` — the exact state production is in
+ * after this Ticket's migration `0026` deploys but before the hardened backfill below has had
+ * its own first run.
+ */
+export const PLAIN_VISIBLE_TEXT_BACKFILL_V1 = "plain-visible-text";
 
-/** Whether `backfillPlainVisibleTextOnce` has already completed, on this database, before. */
+/**
+ * The marker row's name this Ticket (#469) backfills under. A new name rather than reusing
+ * `PLAIN_VISIBLE_TEXT_BACKFILL_V1` is what makes the re-run happen at all: production already
+ * carries that marker from the first backfill, and `backfillPlainVisibleTextOnce` below treats
+ * a marker's presence as "never rescan" regardless of whether the sanitiser it last ran under
+ * has since been hardened.
+ */
+export const PLAIN_VISIBLE_TEXT_BACKFILL_V2 = "plain-visible-text-v2";
+
+/** Whether `backfillPlainVisibleTextOnce` has already completed, under this marker, before. */
 export async function plainVisibleTextBackfillHasRun(
   db: Database,
+  markerName: string = PLAIN_VISIBLE_TEXT_BACKFILL_V2,
 ): Promise<boolean> {
   const [row] = await db
     .select({ name: oneTimeBackfills.name })
     .from(oneTimeBackfills)
-    .where(eq(oneTimeBackfills.name, BACKFILL_NAME));
+    .where(eq(oneTimeBackfills.name, markerName));
 
   return row !== undefined;
 }
 
 /**
  * What `scripts/backfill-plain-visible-text.ts` actually calls: `backfillPlainVisibleText`
- * above, unless the marker row says it has already run, in which case this does nothing and
- * returns `null` rather than touching `profiles`, `news_articles` or `news_items` at all. The
- * marker is written only once that full backfill has returned without throwing, so a run that
- * fails midway leaves no marker and the next deploy retries the whole (idempotent) backfill
- * rather than skipping it half-done.
+ * above, unless the given marker row says it has already run, in which case this does nothing
+ * and returns `null` rather than touching `profiles`, `news_articles` or `news_items` at all.
+ * The marker is written only once that full backfill has returned without throwing, so a run
+ * that fails midway leaves no marker and the next deploy retries the whole (idempotent)
+ * backfill rather than skipping it half-done. Defaults to `PLAIN_VISIBLE_TEXT_BACKFILL_V2`, the
+ * marker this Ticket's re-run uses, rather than to the original Ticket #453 marker, which a
+ * production database has already written and would otherwise make this a permanent no-op.
  */
 export async function backfillPlainVisibleTextOnce(
   db: Database,
+  markerName: string = PLAIN_VISIBLE_TEXT_BACKFILL_V2,
 ): Promise<readonly BackfillReport[] | null> {
-  if (await plainVisibleTextBackfillHasRun(db)) {
+  if (await plainVisibleTextBackfillHasRun(db, markerName)) {
     return null;
   }
 
   const reports = await backfillPlainVisibleText(db);
-  await db.insert(oneTimeBackfills).values({ name: BACKFILL_NAME });
+  await db.insert(oneTimeBackfills).values({ name: markerName });
   return reports;
 }
 
@@ -286,7 +355,8 @@ export function summariseBackfill(reports: readonly BackfillReport[]): string {
   return reports
     .map(
       (report) =>
-        `${report.table}.${report.column}: changed ${report.changed}, ` +
+        `${report.table}.${report.column}: changed ${report.changed} ` +
+        `(${report.changedForInvisibleCharactersOnly} for invisible characters only), ` +
         `unchanged ${report.unchanged}, left NOT NULL and empty ${report.leftNotNullEmpty}`,
     )
     .join("\n");
