@@ -19,6 +19,7 @@ import {
   reducedEventTitle,
   resolveEvents,
   titlesAreCompatible,
+  titleWithVenueSuffixDropped,
   venueKey,
   type EventIdentityRow,
   type ShownEventListing,
@@ -195,6 +196,61 @@ describe("a title reduced to what identity depends on", () => {
       false,
     );
     expect(titlesAreCompatible("", "Agentics Foundation")).toBe(false);
+  });
+});
+
+describe("a title with a trailing venue mention dropped", () => {
+  const LANGCHAIN_SUFFIXED =
+    "LangChain Presents: Engineering Persistent Agents at the Exploratorium";
+  const LANGCHAIN_BARE = "LangChain Presents: Engineering Persistent Agents";
+  const EXPLORATORIUM_ADDRESS = "Exploratorium, Pier 15, San Francisco, CA";
+
+  it("drops 'at the <venue>' when <venue> is this Listing's own venue name", () => {
+    expect(
+      titleWithVenueSuffixDropped(LANGCHAIN_SUFFIXED, EXPLORATORIUM_ADDRESS),
+    ).toBe(LANGCHAIN_BARE);
+    expect(
+      titleWithVenueSuffixDropped(
+        "LangChain Presents: Engineering Persistent Agents at the Exploratorium",
+        "Exploratorium",
+      ),
+    ).toBe(LANGCHAIN_BARE);
+  });
+
+  it("drops '@ <venue>', ' - <venue>' and ' | <venue>' the same way", () => {
+    expect(
+      titleWithVenueSuffixDropped(
+        "Founders Dinner @ Exploratorium",
+        "Exploratorium",
+      ),
+    ).toBe("Founders Dinner");
+    expect(
+      titleWithVenueSuffixDropped(
+        "Founders Dinner - Exploratorium",
+        EXPLORATORIUM_ADDRESS,
+      ),
+    ).toBe("Founders Dinner");
+    expect(
+      titleWithVenueSuffixDropped(
+        "Founders Dinner | Exploratorium",
+        EXPLORATORIUM_ADDRESS,
+      ),
+    ).toBe("Founders Dinner");
+  });
+
+  it("leaves an arbitrary trailing 'at Somewhere' alone when it is not this Listing's venue", () => {
+    expect(
+      titleWithVenueSuffixDropped(
+        "Founders Dinner at Somewhere",
+        EXPLORATORIUM_ADDRESS,
+      ),
+    ).toBe("Founders Dinner at Somewhere");
+  });
+
+  it("leaves the title alone where the Listing states no location at all", () => {
+    expect(titleWithVenueSuffixDropped(LANGCHAIN_SUFFIXED, null)).toBe(
+      LANGCHAIN_SUFFIXED,
+    );
   });
 });
 
@@ -601,6 +657,145 @@ describe("a null venue joining a stated one", () => {
     ];
 
     expect(resolveEvents(rows).groups).toEqual([["a", "b", "c"]]);
+  });
+});
+
+describe("a date-only Listing joining a timed one", () => {
+  const LANGCHAIN_TITLE = "LangChain Presents: Engineering Persistent Agents";
+  const LANGCHAIN_WITH_VENUE_SUFFIX = `${LANGCHAIN_TITLE} at the Exploratorium`;
+
+  const langchainTimed = (id: string) =>
+    row(id, {
+      name: LANGCHAIN_TITLE,
+      startDate: "2026-12-08",
+      startTime: "18:00",
+      location: "Exploratorium",
+      url: `https://luma.com/${id}`,
+    });
+
+  const langchainDateOnly = (id: string, location: string) =>
+    row(id, {
+      name: LANGCHAIN_WITH_VENUE_SUFFIX,
+      startDate: "2026-12-08",
+      startTime: null,
+      location,
+      url: `https://example.com/${id}`,
+    });
+
+  it("joins the LangChain pair: a 6:00 PM Listing and a date-only one at the same venue", () => {
+    const rows = [
+      langchainTimed("a"),
+      langchainDateOnly("b", "Exploratorium, Pier 15, San Francisco, CA"),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
+    expect(resolveEvents(rows).joins).toEqual([
+      { rule: "title+start+venue", ids: ["a", "b"] },
+    ]);
+  });
+
+  it("stays two where the date-only Listing states a different venue", () => {
+    const rows = [
+      langchainTimed("a"),
+      langchainDateOnly(
+        "b",
+        "Moscone Center, 747 Howard St, San Francisco, CA",
+      ),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("joins neither of a 6:00 PM and an 8:00 PM Listing sharing a title and a venue", () => {
+    const sixPm = langchainTimed("a");
+    const eightPm = row("c", {
+      name: LANGCHAIN_TITLE,
+      startDate: "2026-12-08",
+      startTime: "20:00",
+      location: "Exploratorium",
+      url: "https://luma.com/c",
+    });
+    const dateOnly = langchainDateOnly(
+      "b",
+      "Exploratorium, Pier 15, San Francisco, CA",
+    );
+
+    const rows = [sixPm, dateOnly, eightPm];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"], ["c"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("leaves two differently-timed Listings apart on their own, with no date-only Listing", () => {
+    const rows = [
+      langchainTimed("a"),
+      row("c", {
+        name: LANGCHAIN_TITLE,
+        startDate: "2026-12-08",
+        startTime: "20:00",
+        location: "Exploratorium",
+        url: "https://luma.com/c",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["c"]]);
+  });
+
+  it("stays two where the date-only Listing's title is not compatible", () => {
+    const rows = [
+      langchainTimed("a"),
+      row("b", {
+        name: "Series A Fundraising Workshop",
+        startDate: "2026-12-08",
+        startTime: null,
+        location: "Exploratorium, Pier 15, San Francisco, CA",
+        url: "https://example.com/b",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("still joins two date-only Listings stating the same venue, as rule 2 already did", () => {
+    const rows = [
+      langchainDateOnly("a", "Exploratorium, Pier 15, San Francisco, CA"),
+      langchainDateOnly("b", "Exploratorium, Pier 15, San Francisco, CA"),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
+    expect(resolveEvents(rows).joins).toEqual([
+      { rule: "title+start+venue", ids: ["a", "b"] },
+    ]);
+  });
+
+  it("decides the ambiguous case the same way whatever order the rows arrive in", () => {
+    const sixPm = langchainTimed("a");
+    const dateOnly = langchainDateOnly(
+      "b",
+      "Exploratorium, Pier 15, San Francisco, CA",
+    );
+    const eightPm = row("c", {
+      name: LANGCHAIN_TITLE,
+      startDate: "2026-12-08",
+      startTime: "20:00",
+      location: "Exploratorium",
+      url: "https://luma.com/c",
+    });
+    const rows = [sixPm, dateOnly, eightPm];
+    const expected = JSON.stringify(resolveEvents(rows));
+
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const shuffled = [...rows];
+
+      for (let i = shuffled.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!];
+      }
+
+      expect(JSON.stringify(resolveEvents(shuffled))).toBe(expected);
+    }
   });
 });
 

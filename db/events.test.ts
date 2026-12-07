@@ -370,6 +370,22 @@ describe("persistEvents", () => {
     expect(row?.location).toBe("San Francisco");
   });
 
+  it("strips a trailing date and time leaked into an Event's name", async () => {
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        {
+          ...SUMMIT,
+          name: "Sprocket Summit, Mon, Dec 7, 2026, 7:00 PM",
+        },
+      ],
+    });
+
+    const [row] = await scratch.db.select().from(events);
+
+    expect(row?.name).toBe("Sprocket Summit");
+  });
+
   it("stores a location that sanitises to empty as null", async () => {
     await persistEvents(scratch.db, {
       source: "luma",
