@@ -5,6 +5,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   backfillPlainVisibleText,
   backfillPlainVisibleTextOnce,
+  PLAIN_VISIBLE_TEXT_BACKFILL_V1,
+  PLAIN_VISIBLE_TEXT_BACKFILL_V2,
   summariseBackfill,
 } from "./plain-visible-text-backfill";
 import { newsArticles, newsItems, oneTimeBackfills, profiles } from "./schema";
@@ -83,6 +85,24 @@ describe("backfillPlainVisibleText", () => {
       changed: 1,
       unchanged: 0,
       leftNotNullEmpty: 0,
+      changedForInvisibleCharactersOnly: 0,
+    });
+  });
+
+  it("counts a row separately when it changed only because of an invisible character", async () => {
+    const id = await insertProfile("Payroll for small teams.​");
+
+    const reports = await backfillPlainVisibleText(scratch.db);
+
+    const [row] = await scratch.db
+      .select({ description: profiles.description })
+      .from(profiles)
+      .where(eq(profiles.id, id));
+    expect(row?.description).toBe("Payroll for small teams.");
+
+    expect(reportFor(reports, "profiles", "description")).toMatchObject({
+      changed: 1,
+      changedForInvisibleCharactersOnly: 1,
     });
   });
 
@@ -266,5 +286,45 @@ describe("backfillPlainVisibleTextOnce", () => {
       .from(profiles)
       .where(eq(profiles.id, id));
     expect(row?.description).toBe(hiddenAfterwards);
+  });
+
+  it("re-runs under the v2 marker even though the v1 marker already ran, cleaning an invisible-character payload but leaving a clean row untouched", async () => {
+    await scratch.db
+      .insert(oneTimeBackfills)
+      .values({ name: PLAIN_VISIBLE_TEXT_BACKFILL_V1 });
+
+    const invisibleId = await insertProfile("Payroll for small teams.​");
+    const cleanId = await insertProfile("Already plain and clean.");
+
+    const reports = await backfillPlainVisibleTextOnce(scratch.db);
+
+    expect(reports).not.toBeNull();
+    expect(reportFor(reports!, "profiles", "description")).toMatchObject({
+      changed: 1,
+      unchanged: 1,
+      changedForInvisibleCharactersOnly: 1,
+    });
+
+    const [invisibleRow] = await scratch.db
+      .select({ description: profiles.description })
+      .from(profiles)
+      .where(eq(profiles.id, invisibleId));
+    expect(invisibleRow?.description).toBe("Payroll for small teams.");
+
+    const [cleanRow] = await scratch.db
+      .select({ description: profiles.description })
+      .from(profiles)
+      .where(eq(profiles.id, cleanId));
+    expect(cleanRow?.description).toBe("Already plain and clean.");
+
+    const markers = await scratch.db
+      .select({ name: oneTimeBackfills.name })
+      .from(oneTimeBackfills);
+    expect(markers.map((marker) => marker.name).sort()).toEqual(
+      [PLAIN_VISIBLE_TEXT_BACKFILL_V1, PLAIN_VISIBLE_TEXT_BACKFILL_V2].sort(),
+    );
+
+    // The v2 marker now exists, so a third call does nothing further.
+    expect(await backfillPlainVisibleTextOnce(scratch.db)).toBeNull();
   });
 });
