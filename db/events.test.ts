@@ -1346,6 +1346,49 @@ describe("collapsing the Listings of one Event in the Diary", () => {
     expect(read[0]?.keptCompanies).toEqual(["Sprocket"]);
   });
 
+  it("classes a de-duplicated Event once, with attendees unioned across its Listings", async () => {
+    // Ticket #471: the two Listings share a title and a start and differ only in whether a
+    // venue was stated, so `resolveEvents` now joins them per docs/adr/0033's rule 2. Neither
+    // attendee is Kept, so nothing here is `confirmed` or `possible` — only `loose`, which is
+    // the tier that proves both Listings' Attendances were read rather than just the shown one's.
+    await keep(await company("Mondly", { sector: "fintech" }));
+    await company("Random Fintech Co", { sector: "fintech" });
+    await company("Quiet Fintech Co", { sector: "fintech" });
+
+    // A Listing with no stated venue: `location` left unset, the same shape a real Source
+    // leaves it in rather than a parser filling one in.
+    const llmOnLumaNoVenue: EventInput = {
+      externalId: LUMA_PAGE,
+      name: LLM_TITLE,
+      startDate: "2026-12-01",
+      startTime: "18:00",
+      url: LUMA_PAGE,
+      attendees: ["Random Fintech Co"],
+    };
+
+    await persistEvents(scratch.db, {
+      source: "cerebral-valley-sf",
+      events: [
+        llmOnLumaNoVenue,
+        { ...LLM_ON_AWS, attendees: ["Quiet Fintech Co"] },
+      ],
+    });
+
+    const read = await diary();
+
+    expect(await eventRowCount()).toBe(2);
+    expect(read).toHaveLength(1);
+    expect(read[0]?.relevance).toBe("loose");
+    expect(
+      [...(read[0]?.matchedCompanies ?? [])].sort((first, second) =>
+        first.company.localeCompare(second.company),
+      ),
+    ).toEqual([
+      { company: "Quiet Fintech Co", evidence: "sector" },
+      { company: "Random Fintech Co", evidence: "sector" },
+    ]);
+  });
+
   it("fills a field the shown Listing leaves blank from a sibling Listing", async () => {
     await persistEvents(scratch.db, {
       source: "luma-ai-events-sf",
