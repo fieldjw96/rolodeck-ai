@@ -682,7 +682,9 @@ export function Diary() {
     );
   } else if (
     state.events.length === 0 &&
-    (state.pastEvents === null || state.pastEvents.length === 0)
+    (state.pastEvents === null || state.pastEvents.length === 0) &&
+    !state.pastLoading &&
+    !state.pastError
   ) {
     body = includePast ? (
       <StateNotice
