@@ -1,0 +1,11 @@
+-- Ticket #481: Ticket #476 (v2) hardened the sanitiser against invisible characters but left
+-- `profiles.name`, each founder's `name`/`role`/`bio`, and `job_postings.title`/`location`
+-- unsanitised at every write path. This re-runs the backfill a third time, over those columns
+-- specifically, under a new marker so a production database that already carries
+-- `plain-visible-text-v2` from Ticket #476 rescans rather than treating this as already done.
+--
+-- Carries no schema change, the same reason migrations `0025` and `0026` did not: this is
+-- purely a dated place in `db/migrations/` for `db:migrate`'s own next step —
+-- `scripts/backfill-plain-visible-text.ts`, which now writes the `plain-visible-text-v3` marker
+-- (`PLAIN_VISIBLE_TEXT_BACKFILL_V3` in `db/plain-visible-text-backfill.ts`) — to be recorded
+-- against. See that module for why the backfill itself is a TypeScript script rather than SQL.

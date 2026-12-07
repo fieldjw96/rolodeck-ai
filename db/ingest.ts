@@ -9,6 +9,7 @@ import type { Database } from "./connection";
 import { companyPartition } from "./deck";
 import {
   profileInputSchema,
+  type Founder,
   type IngestRejection,
   type ProfileInput,
 } from "./profile-input";
@@ -53,15 +54,17 @@ export type ProfileCandidate = {
  * JSON, per `yc-company-page.ts`, `speedrun.ts` and `south-park-commons.ts` alike — passes
  * through on its way to `candidateSchema` below.
  *
- * `name` is left alone: it is a short natural-key field read from a page's own heading or
- * title, never the free prose this Ticket is about, and `name_key` already treats two spellings
- * that differ only in case or spacing as the same company — trimming it here would be a second,
- * silent rule about what a stored name looks like. `description` sanitising to empty is not
- * special-cased: it is already `nonBlankString` in `profileInputSchema`, so a candidate that
- * lost all its visible text is rejected by that schema, naming the field, exactly as a Source
- * stating a blank one always was. `location` is nullable, so sanitising it to empty drops the
- * field — and its provenance, which must agree per `candidateSchema`'s own `superRefine` below
- * — rather than rejecting the whole candidate for a field nobody required.
+ * `name` is sanitised too, per Ticket #481: it still carries `name_key`'s own case- and
+ * whitespace-insensitive identity, so sanitising it here is a second, deliberate rule rather
+ * than a silent one, and the one that keeps a name's hidden characters from making it a
+ * different company key from its clean twin. `description` and `name` sanitising to empty are
+ * not special-cased: both are already `nonBlankString` in `profileInputSchema`, so a candidate
+ * that lost all its visible text in either is rejected by that schema, naming the field, exactly
+ * as a Source stating a blank one always was. `location` is nullable, so sanitising it to empty
+ * drops the field — and its provenance, which must agree per `candidateSchema`'s own
+ * `superRefine` below — rather than rejecting the whole candidate for a field nobody required.
+ * Each founder's `name`, `role` and `bio` get the same treatment as `sanitizeFounders` below
+ * describes.
  */
 function sanitizeCandidate(candidate: ProfileCandidate): ProfileCandidate {
   const { input, provenance } = candidate;
@@ -72,17 +75,44 @@ function sanitizeCandidate(candidate: ProfileCandidate): ProfileCandidate {
   return {
     input: {
       ...input,
+      name: plainVisibleText(input.name),
       description: plainVisibleText(input.description),
       ...(locationEmptied
         ? { location: undefined }
         : location === undefined
           ? {}
           : { location }),
+      ...(input.founders === undefined
+        ? {}
+        : { founders: sanitizeFounders(input.founders) }),
     },
     provenance: locationEmptied
       ? { ...provenance, location: null }
       : provenance,
   };
+}
+
+/**
+ * Each founder's `name` sanitised the way the company's own `name` is above — a founder with no
+ * visible name left is rejected by `founderSchema`'s own `nonBlankString`, naming the field,
+ * exactly as a blank one always was. `role` and `bio` are optional, so a sanitised empty value
+ * drops the field rather than rejecting the founder for one nobody required, the same rule
+ * `sanitizeCandidate` applies to `location`.
+ */
+function sanitizeFounders(founders: readonly Founder[]): Founder[] {
+  return founders.map((founder) => {
+    const role =
+      founder.role === undefined ? undefined : plainVisibleText(founder.role);
+    const bio =
+      founder.bio === undefined ? undefined : plainVisibleText(founder.bio);
+
+    return {
+      ...founder,
+      name: plainVisibleText(founder.name),
+      role: role === "" ? undefined : role,
+      bio: bio === "" ? undefined : bio,
+    };
+  });
 }
 
 /**

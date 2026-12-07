@@ -16,6 +16,8 @@ import {
   startRouteHarness,
   type RouteHarness,
 } from "../../../../../lib/api/testing/route-harness";
+import { findHiddenText } from "../../../../../lib/testing/hidden-text-scan";
+import { hostileFixtureFor } from "../../../../../lib/testing/hostile-text-fixtures";
 import { GET } from "./route";
 
 let harness: RouteHarness;
@@ -196,6 +198,39 @@ describe("GET /api/profiles/:id/roles", () => {
         posted_at: "2026-06-01T00:00:00.000Z",
       },
     ]);
+  });
+});
+
+/**
+ * Ticket #481's own guard for a posting `recordBoardCheck`'s `sanitizePosting` never
+ * sanitised — a row written before this Ticket's migration. Inserted straight into
+ * `job_postings`, bypassing the write path entirely, the same reason the other two routes' own
+ * versions of this test write straight into `profiles`.
+ */
+describe("GET /api/profiles/:id/roles against a row ingest never sanitised", () => {
+  it("sends no hidden text on the wire, and keeps the visible title and location", async () => {
+    const [id] = await harness.seed(1);
+    await harness.scratch.db.insert(jobPostings).values({
+      profileId: id!,
+      provider: "lever",
+      externalId: "hostile-posting",
+      title: hostileFixtureFor("Senior Robotics Engineer"),
+      location: hostileFixtureFor("San Francisco, CA"),
+      employmentType: "full-time",
+      isInternship: false,
+      isBayArea: true,
+      url: "https://jobs.lever.co/acme/hostile-posting",
+      postedAt: null,
+      closedAt: null,
+    });
+
+    const body = await readOk(id!);
+
+    expect(findHiddenText(JSON.stringify(body))).toEqual([]);
+    expect(body.roles[0]).toMatchObject({
+      title: "Senior Robotics Engineer",
+      location: "San Francisco, CA",
+    });
   });
 });
 

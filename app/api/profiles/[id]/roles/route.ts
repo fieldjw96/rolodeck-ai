@@ -13,6 +13,7 @@ import { asUser } from "../../../../../db/rls";
 import { profiles } from "../../../../../db/schema";
 import { authenticated } from "../../../../../lib/api/authenticated";
 import { notFound, unprocessable } from "../../../../../lib/api/responses";
+import { wireText, wireTextNullable } from "../../../../../lib/api/wire-text";
 
 /** The dynamic segment is external input like anything else. See `../../swipe.ts`. */
 const paramsSchema = z.object({ id: z.guid("must be a Profile id") });
@@ -40,10 +41,12 @@ const responseSchema = z.object({
   has_board: z.boolean(),
 });
 
+/** `title` and `location` are run through `wireText` per Ticket #481: ingest already sanitises
+ * both, but this is the guard for a row an ingest run or the backfill has not reached yet. */
 function toJson(role: OpenRole) {
   return {
-    title: role.title,
-    location: role.location,
+    title: wireText(role.title),
+    location: wireTextNullable(role.location),
     employment_type: role.employmentType,
     is_internship: role.isInternship,
     url: role.url,

@@ -5,20 +5,22 @@ import { readNewsForProfile, type NewsEntry } from "../../../../../db/news";
 import { asUser } from "../../../../../db/rls";
 import { authenticated } from "../../../../../lib/api/authenticated";
 import { unprocessable } from "../../../../../lib/api/responses";
+import { wireText } from "../../../../../lib/api/wire-text";
 
 /** The dynamic segment is external input like anything else. See `../../swipe.ts`. */
 const paramsSchema = z.object({ id: z.guid("must be a Profile id") });
 
 type NewsContext = { params: Promise<{ id: string }> };
 
-/** An article on the wire, matching `GET /api/news`'s own item shape. */
+/** An article on the wire, matching `GET /api/news`'s own item shape, `title` and `source_name`
+ * run through `wireText` the same way. */
 function toJson(item: NewsEntry) {
   return {
     id: item.id,
-    title: item.title,
+    title: wireText(item.title),
     url: item.url,
     published_at: item.publishedAt.toISOString(),
-    source_name: item.sourceName,
+    source_name: wireText(item.sourceName),
     confidence: item.confidence,
   };
 }

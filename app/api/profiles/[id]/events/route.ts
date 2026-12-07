@@ -9,6 +9,7 @@ import {
 import { asUser } from "../../../../../db/rls";
 import { authenticated } from "../../../../../lib/api/authenticated";
 import { unprocessable } from "../../../../../lib/api/responses";
+import { wireText, wireTextNullable } from "../../../../../lib/api/wire-text";
 
 /** The dynamic segment is external input like anything else. See `../../swipe.ts`. */
 const paramsSchema = z.object({ id: z.guid("must be a Profile id") });
@@ -16,16 +17,17 @@ const paramsSchema = z.object({ id: z.guid("must be a Profile id") });
 type EventsContext = { params: Promise<{ id: string }> };
 
 /** An Event on the wire, matching `GET /api/events`'s own item shape, minus the Diary-only
- * `important` and `kept_companies`: every Event here is already this one company's own. */
+ * `important` and `kept_companies`: every Event here is already this one company's own.
+ * `name` and `location` are run through `wireText` the same way. */
 function toJson(event: ProfileEvent) {
   return {
     id: event.id,
-    name: event.name,
+    name: wireText(event.name),
     start_date: event.startDate,
     // As on `GET /api/events`: `"HH:MM"` in the Event's own local time, or null.
     start_time: event.startTime,
     end_date: event.endDate,
-    location: event.location,
+    location: wireTextNullable(event.location),
     url: event.url,
   };
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { httpUrlSchema } from "../lib/zod/http-url";
 import { issueField } from "../lib/zod/issues";
 import { NOT_STATED_STAGE } from "./not-stated-stage";
 import { SECTOR_LABELS as SECTOR_LABEL_TEXT } from "./sector-labels";
@@ -110,9 +111,11 @@ const nonBlankString = z
 
 /**
  * Restricted to http(s) rather than any URL scheme z.url() would otherwise accept, so a
- * scraped `javascript:` or `data:` value is rejected here instead of surviving as a link.
+ * scraped `javascript:` or `data:` value is rejected here instead of surviving as a link, and —
+ * per Ticket #481 — rejected outright, naming the field, if it carries a zero-width, bidi,
+ * Unicode tag or control character. See `lib/zod/http-url.ts`.
  */
-const httpUrl = z.url({ protocol: /^https?$/ });
+const httpUrl = httpUrlSchema;
 
 /**
  * One person a Source states is behind the company, as the Source stated them. Only the name

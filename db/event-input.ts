@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { httpUrlSchema } from "../lib/zod/http-url";
 import { issueField } from "../lib/zod/issues";
 import type { IngestRejection } from "./profile-input";
 
@@ -46,7 +47,8 @@ export const eventInputSchema = z
     location: nonBlankString.optional(),
     // Restricted to http(s) for the reason `profileInputSchema` gives for `website`: the Diary
     // renders this as a link, and a scraped `javascript:` URL must not survive to become one.
-    url: z.url({ protocol: /^https?$/ }),
+    // See `lib/zod/http-url.ts` for the hostile-character rejection Ticket #481 added.
+    url: httpUrlSchema,
     /**
      * Company names the Source itself states take part in the Event. Never inferred: ADR 0002
      * rules out invented data, and a guessed attendance is worse than none. Matched to Company

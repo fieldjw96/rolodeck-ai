@@ -14,6 +14,8 @@ import {
   startRouteHarness,
   type RouteHarness,
 } from "../../../lib/api/testing/route-harness";
+import { findHiddenText } from "../../../lib/testing/hidden-text-scan";
+import { hostileFixtureFor } from "../../../lib/testing/hostile-text-fixtures";
 import { seedProfiles, seedSiblings } from "../../../db/testing/seed-profiles";
 import { POST as keep } from "../profiles/[id]/keep/route";
 import { GET } from "./route";
@@ -238,6 +240,37 @@ describe("GET /api/search with input it will not accept", () => {
     await expect(response.json()).resolves.toMatchObject({
       error: "invalid request",
       field: "cursor",
+    });
+  });
+});
+
+/**
+ * Ticket #481's own guard for a row `sanitizeCandidate` has not sanitised — a row written
+ * before this Ticket's migration, or by an ingest path a future Ticket adds. `seedSiblings`
+ * writes straight into `profiles`, the way a Source's own insert would, so the hostile `name`,
+ * `description` and `location` below reach `GET /api/search` exactly as unsanitised as a row
+ * from before this Ticket. `wireText`, which `toJson` now runs over every one of them, is what
+ * this asserts caught it anyway.
+ */
+describe("GET /api/search against a row ingest never sanitised", () => {
+  it("sends no hidden text on the wire, and keeps the visible name, description and location", async () => {
+    await seedSiblings(harness.scratch.db, {
+      name: hostileFixtureFor("Acme"),
+      sources: [
+        {
+          source: "yc",
+          sector: "ai-ml",
+          location: hostileFixtureFor("San Francisco, CA"),
+        },
+      ],
+    });
+
+    const body = await found("?sector=ai-ml");
+
+    expect(findHiddenText(JSON.stringify(body))).toEqual([]);
+    expect(body.profiles[0]).toMatchObject({
+      name: "Acme",
+      location: "San Francisco, CA",
     });
   });
 });

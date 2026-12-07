@@ -14,6 +14,8 @@ import {
   startRouteHarness,
   type RouteHarness,
 } from "../../../lib/api/testing/route-harness";
+import { findHiddenText } from "../../../lib/testing/hidden-text-scan";
+import { hostileFixtureFor } from "../../../lib/testing/hostile-text-fixtures";
 import { swipes } from "../../../db/schema";
 import { seedSiblings } from "../../../db/testing/seed-profiles";
 import { POST as keep } from "./[id]/keep/route";
@@ -258,6 +260,48 @@ describe("GET /api/profiles and an Archived company", () => {
     expect(
       (await dealt("?filter=kept")).profiles.map((profile) => profile.id),
     ).toEqual([live]);
+  });
+});
+
+/**
+ * Ticket #481's own guard for a row `sanitizeCandidate` has not sanitised, the same reason
+ * `GET /api/search`'s own version of this test exists: `seedSiblings` writes straight into
+ * `profiles`, so the hostile `name`, `description`, `location` and founder `name`/`role`/`bio`
+ * below reach `GET /api/profiles` exactly as unsanitised as a row from before this Ticket.
+ */
+describe("GET /api/profiles against a row ingest never sanitised", () => {
+  it("sends no hidden text on the wire, and keeps every visible field", async () => {
+    await seedSiblings(harness.scratch.db, {
+      name: hostileFixtureFor("Acme"),
+      sources: [
+        {
+          source: "yc",
+          location: hostileFixtureFor("San Francisco, CA"),
+          founders: [
+            {
+              name: hostileFixtureFor("Ada Example"),
+              role: hostileFixtureFor("Co-founder & CEO"),
+              bio: hostileFixtureFor("Built robots before this."),
+            },
+          ],
+        },
+      ],
+    });
+
+    const body = await dealt();
+
+    expect(findHiddenText(JSON.stringify(body))).toEqual([]);
+    expect(body.profiles[0]).toMatchObject({
+      name: "Acme",
+      location: "San Francisco, CA",
+      founders: [
+        {
+          name: "Ada Example",
+          role: "Co-founder & CEO",
+          bio: "Built robots before this.",
+        },
+      ],
+    });
   });
 });
 
