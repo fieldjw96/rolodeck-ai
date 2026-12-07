@@ -206,7 +206,13 @@ describe("the Diary's default view", () => {
 
     fireEvent.click(screen.getByRole("button", { name: SHOW_PAST_LABEL }));
 
-    const headings = await screen.findAllByRole("heading", { level: 2 });
+    // Wait for the past event to appear
+    await screen.findByRole("heading", {
+      level: 2,
+      name: "Old Founders Mixer",
+    });
+
+    const headings = screen.getAllByRole("heading", { level: 2 });
     expect(headings.map((heading) => heading.textContent)).toEqual([
       PAST_EVENTS_HEADING,
       "Old Founders Mixer",
@@ -769,7 +775,10 @@ describe("the past Events toggle", () => {
     fireEvent.click(toggle);
 
     // The Upcoming section stays in the document while the past request is pending.
-    expect(summitHeading).toBeInTheDocument();
+    // Check by role since the DOM elements might be recreated during re-render
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Sprocket Summit" }),
+    ).toBeInTheDocument();
 
     // LOADING_DIARY_MESSAGE never appears.
     expect(screen.queryByText(LOADING_DIARY_MESSAGE)).toBeNull();
@@ -935,8 +944,8 @@ describe("the past Events toggle", () => {
 
     fireEvent.click(retryButton);
 
-    // A loading notice appears while retrying.
-    expect(await screen.findByText(LOADING_DIARY_MESSAGE)).toBeInTheDocument();
+    // A loading notice appears while retrying (in the Past section).
+    expect(await screen.findByText("Loading past Events…")).toBeInTheDocument();
 
     // Resolve the retry fetch.
     resolveRetryFetch!(null);

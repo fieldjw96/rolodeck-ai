@@ -84,6 +84,9 @@ export const KEPT_ATTENDING_LABEL = "Kept company attending";
 export const SHOW_PAST_LABEL = "Show past Events";
 export const HIDE_PAST_LABEL = "Hide past Events";
 
+const LOADING_PAST_EVENTS_MESSAGE = "Loading past Events…";
+const LOADING_PAST_EVENTS_DETAIL = "Fetching Events from the past.";
+
 /** The headings the past and upcoming Events are grouped under, once the toggle is on. */
 export const PAST_EVENTS_HEADING = "Past";
 export const UPCOMING_EVENTS_HEADING = "Upcoming";
@@ -247,8 +250,8 @@ function PastSectionNotice({
     return (
       <StateNotice
         busy
-        title={LOADING_DIARY_MESSAGE}
-        body={LOADING_DIARY_DETAIL}
+        title={LOADING_PAST_EVENTS_MESSAGE}
+        body={LOADING_PAST_EVENTS_DETAIL}
       />
     );
   }
