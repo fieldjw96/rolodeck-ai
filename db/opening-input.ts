@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { isBayArea } from "../lib/location/bay-area";
+import { httpUrlSchema } from "../lib/zod/http-url";
 import { issueField } from "../lib/zod/issues";
 import type { IngestRejection } from "./profile-input";
 
@@ -90,8 +91,9 @@ const statedSchema = z.strictObject({
   // http(s) only, for the reason `profileInputSchema` gives for `website`: the Open roles UI
   // Ticket renders this as a link, and a scraped `javascript:` URL must not survive to become
   // one. The check constraint on the column says the same thing to anything that reaches
-  // Postgres another way.
-  url: z.url({ protocol: /^https?$/ }),
+  // Postgres another way. See `lib/zod/http-url.ts` for the hostile-character rejection Ticket
+  // #481 added.
+  url: httpUrlSchema,
   /**
    * When the board says the posting was published, or null where it states nothing. A Date
    * rather than a string: each provider states it its own way — an ISO instant, an offset

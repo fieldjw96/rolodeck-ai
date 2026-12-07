@@ -9,6 +9,7 @@ import {
   sql,
 } from "drizzle-orm";
 
+import { plainVisibleText } from "../lib/ingest/plain-visible-text";
 import { notArchived } from "./archived";
 import type { Database } from "./connection";
 import type {
@@ -171,6 +172,30 @@ export type BoardCheckResult = {
  * `first_seen_at` is deliberately not in the update: ingest holds no grant on it, and the date a
  * posting was first read is not something a later run may rewrite.
  */
+/**
+ * One posting's `title` and `location` run through `plainVisibleText`, per Ticket #481: a
+ * board's own page can carry the same hidden instruction text a company's description can, and
+ * this is the one place every posting passes through on its way to `jobPostings`, written or
+ * not. `title` is `notNull`, so a posting that sanitises to no visible text at all is left out
+ * of the write entirely — never inserted, and closed like any posting the board no longer lists
+ * in a way `recordBoardCheck` can act on, since it is no longer in `listed` below — rather than
+ * writing a blank title the Roles tab would show as an empty link. `location` is nullable, so
+ * sanitising it to empty drops it to null instead of dropping the whole posting, the same rule
+ * `sanitizeCandidate` in `db/ingest.ts` applies to a Company Profile's own `location`.
+ */
+function sanitizePosting(posting: JobPostingInput): JobPostingInput | null {
+  const title = plainVisibleText(posting.title);
+
+  if (title === "") {
+    return null;
+  }
+
+  const location =
+    posting.location === null ? null : plainVisibleText(posting.location);
+
+  return { ...posting, title, location: location === "" ? null : location };
+}
+
 export async function recordBoardCheck(
   db: Database,
   { check, at }: { check: BoardCheck; at: Date },
@@ -200,10 +225,14 @@ export async function recordBoardCheck(
     // One statement cannot update the same row twice — Postgres refuses an `on conflict do
     // update` that would — so a board listing one posting under the same identifier twice costs
     // the duplicate rather than the whole check. Boards are not supposed to; scraped data is
-    // hostile anyway.
+    // hostile anyway. Sanitised, and a posting left with no visible title dropped, before the
+    // dedupe: see `sanitizePosting`.
     const listedPostings = [
       ...new Map(
-        check.postings.map((posting) => [posting.externalId, posting]),
+        check.postings
+          .map((posting) => sanitizePosting(posting))
+          .filter((posting): posting is JobPostingInput => posting !== null)
+          .map((posting) => [posting.externalId, posting]),
       ).values(),
     ];
 

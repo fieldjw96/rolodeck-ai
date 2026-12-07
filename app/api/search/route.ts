@@ -7,15 +7,21 @@ import {
 } from "../../../db/search";
 import { authenticated } from "../../../lib/api/authenticated";
 import { unprocessable } from "../../../lib/api/responses";
+import { wireText, wireTextNullable } from "../../../lib/api/wire-text";
 
+/**
+ * `name`, `description` and `location` are run through `wireText` per Ticket #481: ingest
+ * already sanitises all three, but this is the guard for a row an ingest run or the backfill
+ * has not reached yet.
+ */
 function toJson(profile: SearchProfile) {
   return {
     id: profile.id,
-    name: profile.name,
-    description: profile.description,
+    name: wireText(profile.name),
+    description: wireText(profile.description),
     sector: profile.sector,
     stage: profile.stage,
-    location: profile.location,
+    location: wireTextNullable(profile.location),
     created_at: profile.createdAt.toISOString(),
     decision: profile.decision,
   };

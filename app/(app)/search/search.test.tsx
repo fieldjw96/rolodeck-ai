@@ -4,9 +4,14 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { wireText } from "../../../lib/api/wire-text";
+import { findHiddenText } from "../../../lib/testing/hidden-text-scan";
+import { hostileFixtureFor } from "../../../lib/testing/hostile-text-fixtures";
 
 /** A real (if minimal) `URLSearchParams`, the same approach `watchlist.test.tsx` takes: `Search`'s
  * own `.getAll()` and `.toString()` calls behave exactly as they do against the real thing. */
@@ -701,5 +706,99 @@ describe("a page of Search that never arrives", () => {
     );
 
     vi.useRealTimers();
+  });
+});
+
+/**
+ * Ticket #481: the box browser's safety tool flagged "hidden instructions for AI agents" on the
+ * Search page, with nothing visible to a human and no obvious DOM node — reached through
+ * `name`, the `aria-label` of the More/Less button, the visually hidden `Open {name}` span, the
+ * open Dialog's own `label`/`aria-label`, and (once the Roles tab is fetched) a posting's
+ * `title`. This renders the whole payload the real `GET /api/search` and
+ * `GET /api/profiles/:id/roles` would send — each hostile fixture run through `wireText`, the
+ * same guard those routes' own `toJson` runs, so the stub is what the wire boundary would
+ * actually answer with — and scans `document.body.innerHTML`, which is what
+ * `screen.getByText` alone would miss: every attribute, the clipped `Open {name}` label, and
+ * the Roles tab's own markup once it has loaded.
+ */
+describe("Search against hostile fixtures", () => {
+  const hostileName = hostileFixtureFor("Acme");
+  const hostileDescription = hostileFixtureFor("Acme builds warehouse robots.");
+  const hostileLocation = hostileFixtureFor("San Francisco, CA");
+  const hostileRoleTitle = hostileFixtureFor("Senior Robotics Engineer");
+
+  /** What `GET /api/search` and `GET /api/profiles/:id/roles` actually send: each fixture run
+   * through the same `wireText` their real `toJson` runs it through. */
+  const hostileRow: Row = {
+    ...acme,
+    name: wireText(hostileName),
+    description: wireText(hostileDescription),
+    location: wireText(hostileLocation),
+  };
+
+  function stubHostileSearchAndRoles(): void {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.startsWith("/api/search")) {
+        return jsonResponse({ profiles: [hostileRow], next_cursor: null });
+      }
+
+      if (url.includes("/roles")) {
+        return jsonResponse({
+          roles: [
+            {
+              title: wireText(hostileRoleTitle),
+              location: null,
+              employment_type: "full-time",
+              is_internship: false,
+              url: "https://acme.example/careers/1",
+              posted_at: null,
+            },
+          ],
+          has_board: true,
+        });
+      }
+
+      return { ok: true, status: 200 } as Response;
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+  }
+
+  it("carries no hidden text into the row, and still shows the visible pitch and name", async () => {
+    stubHostileSearchAndRoles();
+
+    render(<Search />);
+    pick("Sector", /Hardware & robotics/);
+
+    await screen.findByText("Acme");
+
+    expect(findHiddenText(document.body.innerHTML)).toEqual([]);
+    expect(
+      screen.getByText("Acme builds warehouse robots."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("San Francisco, CA")).toBeInTheDocument();
+  });
+
+  it("carries no hidden text into the open Dialog or its Roles tab, and still shows the role title", async () => {
+    stubHostileSearchAndRoles();
+
+    render(<Search />);
+    pick("Sector", /Hardware & robotics/);
+
+    await screen.findByText("Acme");
+    fireEvent.click(screen.getByRole("button", { name: "Open Acme" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Acme" });
+    fireEvent.click(within(dialog).getByRole("tab", { name: /Roles/ }));
+
+    await waitFor(() => {
+      expect(
+        within(dialog).getByText("Senior Robotics Engineer"),
+      ).toBeInTheDocument();
+    });
+
+    expect(findHiddenText(document.body.innerHTML)).toEqual([]);
   });
 });

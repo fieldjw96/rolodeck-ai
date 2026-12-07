@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { plainVisibleText } from "../lib/ingest/plain-visible-text";
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
+import { httpUrlSchema } from "../lib/zod/http-url";
 import { issueField } from "../lib/zod/issues";
 import { notArchived } from "./archived";
 import type { Database } from "./connection";
@@ -161,7 +162,7 @@ const candidateSchema = z.strictObject({
   profileId: z.guid(),
   title: nonBlank,
   description: z.string().nullable(),
-  url: z.url({ protocol: /^https?$/ }),
+  url: httpUrlSchema,
   publishedAt: z.date(),
   sourceName: nonBlank,
   confidence: z
@@ -181,7 +182,7 @@ export type NewsIngestReport = {
 const articleSchema = z.strictObject({
   title: nonBlank,
   description: z.string().nullable(),
-  url: z.url({ protocol: /^https?$/ }),
+  url: httpUrlSchema,
   publishedAt: z.date(),
   sourceName: nonBlank,
   /** Defaulted rather than optional, so one shape reaches the insert whoever built it. */

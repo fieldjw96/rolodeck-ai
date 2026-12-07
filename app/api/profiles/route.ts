@@ -6,26 +6,43 @@ import {
   readKeptProfiles,
   type DeckProfile,
 } from "../../../db/deck";
+import type { Founder } from "../../../db/profile-input";
 import { asUser } from "../../../db/rls";
 import { authenticated } from "../../../lib/api/authenticated";
 import { unprocessable } from "../../../lib/api/responses";
+import { wireText, wireTextNullable } from "../../../lib/api/wire-text";
+
+/** A founder on the wire, `name`/`role`/`bio` run through `wireText` for the reason `toJson`
+ * below gives. */
+function founderToJson(founder: Founder) {
+  return {
+    ...founder,
+    name: wireText(founder.name),
+    role: founder.role === undefined ? undefined : wireText(founder.role),
+    bio: founder.bio === undefined ? undefined : wireText(founder.bio),
+  };
+}
 
 /**
  * A Profile on the wire. Keys are the column names, which is also where `next_cursor` gets
  * its shape; `sources` is the one key that is not a column, because a company's Sources are a
  * fact about its Siblings rather than about the row. The Deck sends no owner because a Company Profile has none: it is Catalogue, the
  * same row for every User. See docs/adr/0019.
+ *
+ * `name`, `description`, `location` and each founder's `name`/`role`/`bio` are run through
+ * `wireText` per Ticket #481: ingest already sanitises every one of them, but this is the guard
+ * for a row an ingest run or the backfill has not reached yet.
  */
 function toJson(profile: DeckProfile) {
   return {
     id: profile.id,
-    name: profile.name,
-    description: profile.description,
+    name: wireText(profile.name),
+    description: wireText(profile.description),
     sector: profile.sector,
     stage: profile.stage,
     website: profile.website,
-    location: profile.location,
-    founders: profile.founders,
+    location: wireTextNullable(profile.location),
+    founders: profile.founders?.map(founderToJson) ?? null,
     links: profile.links,
     // Every Source that found the company, not the one Source whose row won the Deck's order:
     // `source` is still left out for the reason the comment above gives. See docs/adr/0028.
