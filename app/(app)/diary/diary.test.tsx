@@ -11,8 +11,10 @@ import {
   Diary,
   EMPTY_DIARY_MESSAGE,
   EMPTY_DIARY_WITH_PAST_MESSAGE,
+  HIDE_PAST_LABEL,
   KEPT_ATTENDING_LABEL,
   LOAD_ERROR_MESSAGE,
+  LOADING_DIARY_MESSAGE,
   LOOSE_EVENTS_HEADING,
   NO_MATCHING_EVENTS_MESSAGE,
   NO_WATCHLIST_MESSAGE,
@@ -709,5 +711,252 @@ describe("an Event's start time", () => {
     });
 
     expect(start).toHaveAttribute("datetime", "2026-11-01");
+  });
+});
+
+describe("the past Events toggle", () => {
+  it("reads 'Show past Events' while past Events are hidden and 'Hide past Events' while they are shown", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ events: [SUMMIT, DEMO_DAY] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Diary />);
+
+    const toggle = await screen.findByRole("button", { name: SHOW_PAST_LABEL });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveTextContent(HIDE_PAST_LABEL);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveTextContent(SHOW_PAST_LABEL);
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("never renders LOADING_DIARY_MESSAGE after the first load, even while fetching past Events", async () => {
+    let resolvePastFetch: ((value: unknown) => void) | null = null;
+    const pastFetchPromise = new Promise((resolve) => {
+      resolvePastFetch = resolve;
+    });
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("include=past")) {
+        await pastFetchPromise;
+      }
+      return jsonResponse({
+        events: url.includes("include=past")
+          ? [OLD_MIXER, SUMMIT, DEMO_DAY]
+          : [SUMMIT, DEMO_DAY],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Diary />);
+
+    // First load completes, Upcoming events are visible.
+    const summitHeading = await screen.findByRole("heading", {
+      level: 2,
+      name: "Sprocket Summit",
+    });
+    expect(summitHeading).toBeInTheDocument();
+
+    // Click the toggle to show past Events.
+    const toggle = screen.getByRole("button", { name: SHOW_PAST_LABEL });
+    fireEvent.click(toggle);
+
+    // The Upcoming section stays in the document while the past request is pending.
+    expect(summitHeading).toBeInTheDocument();
+
+    // LOADING_DIARY_MESSAGE never appears.
+    expect(screen.queryByText(LOADING_DIARY_MESSAGE)).toBeNull();
+
+    // Resolve the past fetch.
+    resolvePastFetch?.(null);
+
+    // Now the Past section appears with the Old Mixer event.
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Old Founders Mixer" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(LOADING_DIARY_MESSAGE)).toBeNull();
+  });
+
+  it("fetches /api/events?include=past only once, reusing the past list on hide and show", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      jsonResponse({
+        events: url.includes("include=past")
+          ? [OLD_MIXER, SUMMIT, DEMO_DAY]
+          : [SUMMIT, DEMO_DAY],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Diary />);
+
+    await screen.findByRole("heading", { level: 2, name: "Sprocket Summit" });
+
+    // Initial fetch for upcoming only.
+    expect(fetchMock).toHaveBeenCalledWith("/api/events");
+
+    const toggle = screen.getByRole("button", { name: SHOW_PAST_LABEL });
+
+    // Show past Events.
+    fireEvent.click(toggle);
+    await screen.findByRole("heading", { level: 2, name: "Old Founders Mixer" });
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/events?include=past");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Hide past Events.
+    fireEvent.click(toggle);
+    await screen.findByText(PAST_EVENTS_HEADING, { selector: "h2" });
+    // No new fetch.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Show past Events again.
+    fireEvent.click(toggle);
+    // Still no new fetch.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not start another fetch if the toggle is pressed while the first past fetch is in flight", async () => {
+    let resolvePastFetch: ((value: unknown) => void) | null = null;
+    const pastFetchPromise = new Promise((resolve) => {
+      resolvePastFetch = resolve;
+    });
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("include=past")) {
+        await pastFetchPromise;
+      }
+      return jsonResponse({
+        events: url.includes("include=past")
+          ? [OLD_MIXER, SUMMIT, DEMO_DAY]
+          : [SUMMIT, DEMO_DAY],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Diary />);
+
+    await screen.findByRole("heading", { level: 2, name: "Sprocket Summit" });
+
+    const toggle = screen.getByRole("button", { name: SHOW_PAST_LABEL });
+
+    // Click the toggle to start the past fetch.
+    fireEvent.click(toggle);
+
+    // Press it again while the fetch is in flight.
+    fireEvent.click(toggle);
+
+    // Then press it one more time to show past again.
+    fireEvent.click(toggle);
+
+    // Resolve the fetch.
+    resolvePastFetch?.(null);
+
+    // Should have called fetch exactly twice: once for upcoming, once for past.
+    await screen.findByRole("heading", { level: 2, name: "Old Founders Mixer" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows an inline error with a Retry button in the Past section if the past fetch fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    let resolvePastFetch: ((value: unknown) => void) | null = null;
+    const pastFetchPromise = new Promise((resolve) => {
+      resolvePastFetch = resolve;
+    });
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("include=past")) {
+        await pastFetchPromise;
+        return { ok: false, status: 500 } as Response;
+      }
+      return jsonResponse({ events: [SUMMIT, DEMO_DAY] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Diary />);
+
+    await screen.findByRole("heading", { level: 2, name: "Sprocket Summit" });
+
+    const toggle = screen.getByRole("button", { name: SHOW_PAST_LABEL });
+    fireEvent.click(toggle);
+
+    // Resolve the failed fetch.
+    resolvePastFetch?.(null);
+
+    // The Upcoming section stays visible.
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Sprocket Summit" }),
+    ).toBeInTheDocument();
+
+    // The error notice appears in the Past section with a Retry button.
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      LOAD_ERROR_MESSAGE,
+    );
+    const retryButton = screen.getByRole("button", { name: "Retry" });
+    expect(retryButton).toBeInTheDocument();
+
+    // Clicking Retry refetches the past Events.
+    let resolveRetryFetch: ((value: unknown) => void) | null = null;
+    const retryFetchPromise = new Promise((resolve) => {
+      resolveRetryFetch = resolve;
+    });
+
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.includes("include=past")) {
+        await retryFetchPromise;
+      }
+      return jsonResponse({
+        events: url.includes("include=past")
+          ? [OLD_MIXER, SUMMIT, DEMO_DAY]
+          : [SUMMIT, DEMO_DAY],
+      });
+    });
+
+    fireEvent.click(retryButton);
+
+    // A loading notice appears while retrying.
+    expect(await screen.findByText(LOADING_DIARY_MESSAGE)).toBeInTheDocument();
+
+    // Resolve the retry fetch.
+    resolveRetryFetch?.(null);
+
+    // The past Events now load successfully.
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Old Founders Mixer" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("computes the header count over both past and upcoming when past is shown, and over upcoming only otherwise", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      jsonResponse({
+        events: url.includes("include=past")
+          ? [OLD_MIXER, SUMMIT, DEMO_DAY]
+          : [SUMMIT, DEMO_DAY],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Diary />);
+
+    // Initial: 2 Upcoming events.
+    expect(await screen.findByText("2 Events")).toBeInTheDocument();
+
+    const toggle = screen.getByRole("button", { name: SHOW_PAST_LABEL });
+    fireEvent.click(toggle);
+
+    // After showing past: 3 total (1 Past + 2 Upcoming).
+    expect(await screen.findByText("3 Events")).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+
+    // Back to 2 (Upcoming only).
+    expect(await screen.findByText("2 Events")).toBeInTheDocument();
   });
 });
