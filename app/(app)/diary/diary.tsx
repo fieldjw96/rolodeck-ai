@@ -476,14 +476,14 @@ function TieredEvents({
  * this component renders `important`, `relevance` and `matched_companies`, and never computes
  * any of them (Ticket #457's `classifyEventRelevance` is the one place that does).
  *
- * On load, only the confirmed and possible tiers show, soonest first: Ticket #458 replaced the
- * "every Event is listed" default with "only the ones with a real link to the Watchlist show",
- * so Jack's Thursday stops being a wall of ten or twenty Events. Everything else — loosely
- * linked and unrelated Events — sits one click behind a reveal control that names how many there
- * are, per `TieredEvents` above. A confirmed Event is marked three ways so it reads as such to
- * someone who cannot tell the accent from the rest of the page: the card lifted on a shadow with
- * a larger name, a star, and the words naming the Kept companies attending; the possible and
- * loose tiers get their own mark, label and border rather than relying on colour.
+ * On load, only the confirmed and possible tiers show, soonest first: the default view shows
+ * Events with a real link to the Watchlist (confirmed) or a hint in the Event's title, venue or
+ * link (possible), so Jack's Thursday stops being a wall of ten or twenty Events. Everything
+ * else — loosely linked and unrelated Events — sits one click behind a reveal control that names
+ * how many there are, per `TieredEvents` above. A confirmed Event is marked three ways so it
+ * reads as such to someone who cannot tell the accent from the rest of the page: the card lifted
+ * on a shadow with a larger name, a star, and the words naming the Kept companies attending; the
+ * possible and loose tiers get their own mark, label and border rather than relying on colour.
  *
  * With the toggle on, the Events arrive already split into a past group and an upcoming group,
  * each in its own order; this component groups them under a "Past" and an "Upcoming" heading

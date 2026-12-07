@@ -210,9 +210,23 @@ roles are read from. One per Company Profile, and only ever one a page of theirs
 `docs/adr/0029`.
 _Avoid_: ATS, careers page, jobs page
 
+**Relevance**:
+How strongly one Event relates to one reader's Watchlist, computed fresh on every Diary read and
+stored nowhere — no migration, no column, and never an Attendance. Four tiers: **confirmed** when
+a Kept company has a stored Attendance, **possible** when the Event's title, link, venue or slug
+names a Kept company but no Attendance is stated, **loose** when an attending company (Kept or
+not) is in a Sector the reader cares about, and **none** when nothing above holds. Per Ticket
+#457, one Event gets the single strongest tier that applies. Where a user has Kept companies, the
+default Diary view shows confirmed and possible Events soonest first, and hides loosely linked
+and unrelated ones behind a reveal control that also names how many are there and applies a
+5-per-day-per-tier cap.
+_Avoid_: score, ranking, priority
+
 **Diary**:
-The calendar of startup Events in the reader's area. It leaves out earnings calls and
-public-company media events, and always shows an Event a Kept company attends.
+The calendar of startup Events in the reader's area, ranked by relevance to that reader's Keeps.
+It leaves out earnings calls and public-company media events, and always shows an Event a Kept
+company attends (confirmed tier). The default view shows only Events with a confirmed or possible
+relevance, and hides loosely linked and other Events unless the reader chooses to see them.
 _Avoid_: calendar, agenda
 
 **Event**:
