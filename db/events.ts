@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import {
   classifyEventRelevance,
+  distinctiveNameWordsOf,
   RELEVANCE_TIERS,
   type RelevanceEvent,
   type RelevanceKeptCompany,
@@ -597,6 +598,7 @@ export async function readDiary(
   ).map((profile) => ({
     name: profile.name,
     nameKey: nameKeyOfText(profile.name),
+    distinctiveNameWords: distinctiveNameWordsOf(profile.name),
     websiteHost: normaliseWebsiteHost(profile.website),
     sector: profile.sector as Sector,
   }));
@@ -692,6 +694,7 @@ export async function readDiary(
       const relevanceEvent: RelevanceEvent = {
         name: event.name,
         url: event.url,
+        location: event.location,
         keptAttendees: keptCompaniesAttending,
         attendees: attendeesAttending,
       };
@@ -754,6 +757,24 @@ export async function readDiary(
   // disagreeing about when an Event is: the reader is told both days, under the heading each
   // belongs to, rather than one of them being dropped by whichever Listing won the preference.
   return [...shown(past, true), ...shown(await upcoming, false)];
+}
+
+/**
+ * How many companies the reader currently Keeps — the same set `readDiary` passes to
+ * `classifyEventRelevance` as `keptCompanies`: `readKeptProfiles`' Siblings-collapsed,
+ * newest-decision, Archived-excluded count. A separate function rather than a second field on
+ * `readDiary`'s return type per Ticket #470, since #459's tests call that type and shape.
+ *
+ * Independent of how many Events match anything and of `include=past`: it answers "how many
+ * companies has this reader Kept", not "how many of them this Diary found a match for", which
+ * is what lets `GET /api/events` tell the Diary page the empty state it should show even when
+ * every Event classifies as `none`.
+ */
+export async function readKeptCount(
+  db: Database,
+  userId: string,
+): Promise<number> {
+  return (await readKeptProfiles(db, userId)).length;
 }
 
 /** An Event as the Watchlist card's Events tab shows it: no `important` or `keptCompanies`,
