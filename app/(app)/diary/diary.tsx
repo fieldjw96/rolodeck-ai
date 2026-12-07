@@ -551,14 +551,20 @@ export function Diary() {
   const [includePast, setIncludePast] = useState(false);
   const [state, setState] = useState<DiaryState>({ status: "loading" });
   const pastFetchInFlightRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  // Track whether the component is mounted to prevent setState on unmounted component.
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Initial fetch for upcoming events only.
   useEffect(() => {
-    let current = true;
-
     fetchDiary(false)
       .then((page) => {
-        if (current) {
+        if (isMountedRef.current) {
           setState({
             status: "ready",
             events: page.events,
@@ -571,14 +577,10 @@ export function Diary() {
       })
       .catch((error: unknown) => {
         console.error(error);
-        if (current) {
+        if (isMountedRef.current) {
           setState({ status: "error" });
         }
       });
-
-    return () => {
-      current = false;
-    };
   }, []);
 
   // Fetch past events when includePast becomes true for the first time.
@@ -592,12 +594,11 @@ export function Diary() {
       return;
     }
 
-    let current = true;
     pastFetchInFlightRef.current = true;
 
     fetchDiary(true)
       .then((page) => {
-        if (current) {
+        if (isMountedRef.current) {
           const past = page.events.filter((event) => event.past);
           setState((prev) =>
             prev.status === "ready"
@@ -613,7 +614,7 @@ export function Diary() {
       })
       .catch((error: unknown) => {
         console.error(error);
-        if (current) {
+        if (isMountedRef.current) {
           setState((prev) =>
             prev.status === "ready"
               ? { ...prev, pastLoading: false, pastError: true }
@@ -622,14 +623,10 @@ export function Diary() {
         }
       })
       .finally(() => {
-        if (current) {
+        if (isMountedRef.current) {
           pastFetchInFlightRef.current = false;
         }
       });
-
-    return () => {
-      current = false;
-    };
   }, [includePast, state]);
 
   const togglePast = () => {
