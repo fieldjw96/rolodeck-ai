@@ -403,6 +403,57 @@ function isTransparentColor(value: string | undefined): boolean {
 }
 
 /**
+ * Zero-width space, zero-width joiner and non-joiner, word joiner, the invisible math
+ * operators, and the byte-order mark — every character Ticket #481's hidden-text scan and URL
+ * rule name as "zero-width and joiner characters". Exported so `lib/testing/hidden-text-scan.ts`
+ * and the URL-rejection rule in `db/profile-input.ts`, `db/opening-input.ts`, `db/event-input.ts`
+ * and `db/news.ts` reuse this range rather than restating it; `stripInvisibleCharacters` below
+ * does not use this constant directly, because it treats a single ZWJ between two non-space
+ * characters as load-bearing for emoji sequences rather than removing it unconditionally.
+ */
+export const ZERO_WIDTH_AND_JOINER_PATTERN =
+  /[​-‍⁠-⁤﻿]/gu;
+
+/** The soft hyphen (U+00AD), a human reader never sees unless the browser actually breaks the
+ * line there. Exported for the same reuse as `ZERO_WIDTH_AND_JOINER_PATTERN`. */
+export const SOFT_HYPHEN_PATTERN = /­/gu;
+
+/** The bidi embedding, override and isolate controls, which can reorder what a human reads
+ * without the underlying characters changing at all. Exported for the same reuse. */
+export const BIDI_CONTROL_PATTERN = /[‪-‮⁦-⁩]/gu;
+
+/** The Unicode Tag block, used to smuggle text inside what looks like a single emoji — see
+ * `toTagBlock` in `plain-visible-text.test.ts`. Exported for the same reuse. */
+export const UNICODE_TAG_PATTERN = /[\u{E0000}-\u{E007F}]/gu;
+
+/** Every C0/C1 control character other than tab, newline and carriage return, which render as
+ * whitespace rather than nothing. Exported for the same reuse. */
+export const OTHER_CONTROL_CHARACTER_PATTERN =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u0080-\u009F]/gu;
+
+const HOSTILE_URL_CHARACTER_PATTERNS = [
+  ZERO_WIDTH_AND_JOINER_PATTERN,
+  SOFT_HYPHEN_PATTERN,
+  BIDI_CONTROL_PATTERN,
+  UNICODE_TAG_PATTERN,
+  OTHER_CONTROL_CHARACTER_PATTERN,
+];
+
+/**
+ * Whether `text` carries any of the characters above. This is the check a URL field a Source
+ * states runs before it is accepted — `db/profile-input.ts`'s `httpUrl`, `db/opening-input.ts`'s
+ * posting `url`, and the Event and News `url` schemas — per Ticket #481: a URL is rejected,
+ * naming the field, rather than text-sanitised, because rewriting a link a company's own site or
+ * board states is not this repo's to do.
+ */
+export function hasHostileCharacters(text: string): boolean {
+  return HOSTILE_URL_CHARACTER_PATTERNS.some((pattern) => {
+    pattern.lastIndex = 0;
+    return pattern.test(text);
+  });
+}
+
+/**
  * A run of two or more zero-width joiners/non-joiners is never a single valid emoji ZWJ
  * sequence (those only ever have one ZWJ between two components), so it is removed outright
  * rather than considered for the single-character exception below.

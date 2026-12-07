@@ -9,27 +9,34 @@ import {
 import { asUser } from "../../../db/rls";
 import { authenticated } from "../../../lib/api/authenticated";
 import { unprocessable } from "../../../lib/api/responses";
+import { wireText, wireTextNullable } from "../../../lib/api/wire-text";
 
-/** An Event on the wire. Keys are the column names, as on `GET /api/profiles`. */
+/**
+ * An Event on the wire. Keys are the column names, as on `GET /api/profiles`. `name`, `location`,
+ * `kept_companies` and `matched_companies[].name` are run through `wireText` per Ticket #481,
+ * even though every one of them is already a sanitised `profiles.name` or Event field: this is
+ * the guard for a row an ingest run or the backfill has not reached yet, the same reason
+ * `GET /api/search` and `GET /api/profiles` run it.
+ */
 function toJson(event: DiaryEvent) {
   return {
     id: event.id,
-    name: event.name,
+    name: wireText(event.name),
     start_date: event.startDate,
     // `"HH:MM"` in the Event's own local time, or null where its Source stated only a date.
     // Already trimmed to the minute by `readDiary`; nothing is reshaped here.
     start_time: event.startTime,
     end_date: event.endDate,
-    location: event.location,
+    location: wireTextNullable(event.location),
     url: event.url,
     important: event.important,
-    kept_companies: event.keptCompanies,
+    kept_companies: event.keptCompanies.map(wireText),
     // How this Event relates to the reader's Watchlist, per Ticket #457: `confirmed` exactly
     // when `important` is true, and otherwise `possible`, `loose` or `none`. The Diary page
     // does not act on this yet — that is part 2 — so it is sent ahead of the UI that reads it.
     relevance: event.relevance,
     matched_companies: event.matchedCompanies.map((match) => ({
-      name: match.company,
+      name: wireText(match.company),
       evidence: match.evidence,
     })),
     past: event.past,

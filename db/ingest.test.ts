@@ -322,8 +322,10 @@ describe("persistProfiles idempotency", () => {
     const rows = await scratch.db.select().from(profiles);
 
     expect(rows).toHaveLength(1);
-    // The key is insensitive to case and spacing; the row still keeps the latest spelling.
-    expect(rows[0]?.name).toBe("  SPROCKET  ");
+    // The key is insensitive to case and spacing; the row keeps the latest spelling, with its
+    // own surrounding whitespace collapsed by `sanitizeCandidate`'s `plainVisibleText` pass
+    // (Ticket #481) rather than preserved verbatim.
+    expect(rows[0]?.name).toBe("SPROCKET");
     expect(rows[0]?.nameKey).toBe("sprocket");
   });
 
