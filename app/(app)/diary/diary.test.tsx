@@ -817,7 +817,13 @@ describe("the past Events toggle", () => {
 
     // Hide past Events.
     fireEvent.click(toggle);
-    await screen.findByText(PAST_EVENTS_HEADING, { selector: "h2" });
+    // Page returns to upcoming-only view, so no Past heading should exist
+    expect(
+      screen.queryByText(PAST_EVENTS_HEADING, { selector: "h2" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Sprocket Summit" }),
+    ).toBeInTheDocument();
     // No new fetch.
     expect(fetchMock).toHaveBeenCalledTimes(2);
 

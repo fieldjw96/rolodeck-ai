@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type {
   RelevanceEvidence,
@@ -584,7 +584,7 @@ export function Diary() {
   }, []);
 
   // Fetch past events when includePast becomes true for the first time.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!includePast || state.status !== "ready") {
       return;
     }
@@ -649,6 +649,7 @@ export function Diary() {
 
   const retryPastFetch = () => {
     if (state.status === "ready") {
+      pastFetchInFlightRef.current = false;
       setState((prev) =>
         prev.status === "ready"
           ? { ...prev, pastLoading: true, pastError: false }
