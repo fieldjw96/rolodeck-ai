@@ -457,12 +457,17 @@ function nonIdentifyingKeysOf(
  *    said nothing about where has not stated a *different* venue — it has stated none, which is
  *    the one thing every stated venue is compatible with. Two Listings that both state no venue
  *    are still only ever compared against each other through this same rule, not against a third
- *    with a venue neither of them named.
+ *    with a venue neither of them named. A null-venue Listing that is title-compatible with two
+ *    Listings whose stated venues resolve to two different Events is joined to neither: joining
+ *    both would merge those two Events through the null one, which is two different, stated
+ *    venues joined on the strength of a title match with a third row rather than with each other
+ *    — the comparison rule 3 refuses.
  * 3. **Never the start and the venue alone.** Cerebral Valley states "San Francisco, CA" for
  *    nearly everything, and two different Events can start at the same minute in one city, so a
  *    bucket of rows sharing a start and a venue is not a group — only the pairs within it whose
  *    titles agree are joined. That still holds where one side's venue is null: a null venue joins
- *    a stated one only where the titles agree too.
+ *    a stated one only where the titles agree too, and only where it does not bridge two stated
+ *    venues that were never themselves compared.
  */
 export function resolveEvents(
   rows: readonly EventIdentityRow[],
@@ -526,7 +531,12 @@ export function resolveEvents(
   // Rule 2's null-venue case: a Listing that stated no venue is not in any bucket above but its
   // own, so it never meets a Listing that stated one there. It still joins one, at the same
   // start and a compatible title, because a Source silent about where is not a Source stating a
-  // different place.
+  // different place — but only where every title-compatible, venue-stating Listing at that start
+  // already resolves to the same Event by the rules above. Two *different* stated venues were
+  // never compared to each other — that comparison is exactly what rule 3 refuses — so a null
+  // Listing that is title-compatible with both must not become the bridge that joins them
+  // anyway. Where that happens, the null Listing is left out of both rather than guessed into
+  // one.
   for (const [, bucket] of bucketsOf(rows, (row) => [startKey(row)])) {
     const withoutVenue = bucket.filter(
       (row) => venueKey(row.location) === null,
@@ -534,10 +544,13 @@ export function resolveEvents(
     const withVenue = bucket.filter((row) => venueKey(row.location) !== null);
 
     for (const first of withoutVenue) {
-      for (const second of withVenue) {
-        if (titlesAreCompatible(first.name, second.name)) {
-          join("title+start+venue", first, second);
-        }
+      const compatible = withVenue.filter((second) =>
+        titlesAreCompatible(first.name, second.name),
+      );
+      const roots = new Set(compatible.map((second) => groups.find(second.id)));
+
+      if (roots.size === 1) {
+        join("title+start+venue", first, compatible[0]!);
       }
     }
   }

@@ -546,6 +546,62 @@ describe("a null venue joining a stated one", () => {
 
     expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
   });
+
+  it("never bridges two different, stated venues through a shared null one", () => {
+    // "a" and "c" both state a venue, and the two venues differ — rule 3 refuses to join them on
+    // the strength of the start and the title alone, and that has to hold even though "b" states
+    // no venue and is title-compatible with both.
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: null,
+        url: "https://example.com/two",
+      }),
+      row("c", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "Oakland, CA",
+        url: "https://example.com/three",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"], ["c"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("still joins a null Listing to the one venue every title-compatible Listing shares", () => {
+    // "a" and "c" state the same venue and are already one Event by rule 2, so "b" joining either
+    // of them is unambiguous: there is only one Event here, not two.
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: null,
+        url: "https://example.com/two",
+      }),
+      row("c", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "San Francisco, CA",
+        url: "https://example.com/three",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b", "c"]]);
+  });
 });
 
 describe("what the rules refuse to join", () => {
