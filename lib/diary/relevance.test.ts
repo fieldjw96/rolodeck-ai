@@ -321,8 +321,14 @@ describe("classifyEventRelevance: possible", () => {
   });
 
   it("matches nothing when a company's name reduces to no distinctive words at all", () => {
-    const event: RelevanceEvent = { ...BLANK_EVENT, name: "Technologies Night" };
-    const company = keptCompany({ name: "AI Technologies", nameKey: "ai technologies" });
+    const event: RelevanceEvent = {
+      ...BLANK_EVENT,
+      name: "Technologies Night",
+    };
+    const company = keptCompany({
+      name: "AI Technologies",
+      nameKey: "ai technologies",
+    });
 
     expect(classifyEventRelevance(event, [company], NO_USER_PROFILE)).toEqual({
       tier: "none",
@@ -351,12 +357,12 @@ describe("classifyEventRelevance: possible", () => {
         url: `https://luma.com/${company.nameKey}-demo-day`,
       };
 
-      expect(classifyEventRelevance(venueEvent, [company], NO_USER_PROFILE)).toEqual(
-        { tier: "none", matched: [] },
-      );
-      expect(classifyEventRelevance(slugEvent, [company], NO_USER_PROFILE)).toEqual(
-        { tier: "none", matched: [] },
-      );
+      expect(
+        classifyEventRelevance(venueEvent, [company], NO_USER_PROFILE),
+      ).toEqual({ tier: "none", matched: [] });
+      expect(
+        classifyEventRelevance(slugEvent, [company], NO_USER_PROFILE),
+      ).toEqual({ tier: "none", matched: [] });
     }
   });
 
@@ -384,7 +390,11 @@ describe("classifyEventRelevance: possible", () => {
  */
 describe("classifyEventRelevance: a live-sized fixture mix", () => {
   const KEPT_MIX: RelevanceKeptCompany[] = [
-    keptCompany({ name: "Cognition AI", nameKey: "cognition ai", sector: "ai-ml" }),
+    keptCompany({
+      name: "Cognition AI",
+      nameKey: "cognition ai",
+      sector: "ai-ml",
+    }),
     keptCompany({
       name: "Windsurf",
       nameKey: "windsurf",
@@ -515,7 +525,8 @@ describe("classifyEventRelevance: a live-sized fixture mix", () => {
 
   it("is confirmed for the Event with a stored Attendance", () => {
     expect(
-      classifyEventRelevance(FIXTURE_EVENTS[10]!, KEPT_MIX, NO_USER_PROFILE).tier,
+      classifyEventRelevance(FIXTURE_EVENTS[10]!, KEPT_MIX, NO_USER_PROFILE)
+        .tier,
     ).toBe("confirmed");
   });
 
@@ -585,7 +596,8 @@ describe("classifyEventRelevance: a live-sized fixture mix", () => {
 
   it("is loose for an unKept attendee sharing a Kept Sector", () => {
     expect(
-      classifyEventRelevance(FIXTURE_EVENTS[8]!, KEPT_MIX, NO_USER_PROFILE).tier,
+      classifyEventRelevance(FIXTURE_EVENTS[8]!, KEPT_MIX, NO_USER_PROFILE)
+        .tier,
     ).toBe("loose");
   });
 

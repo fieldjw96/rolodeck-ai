@@ -32,12 +32,7 @@ export type RelevanceTier = (typeof RELEVANCE_TIERS)[number];
 
 /** What backs one entry in `EventRelevance.matched`: which rule found the company. */
 export type RelevanceEvidence =
-  | "attendance"
-  | "title"
-  | "venue"
-  | "link"
-  | "slug"
-  | "sector";
+  "attendance" | "title" | "venue" | "link" | "slug" | "sector";
 
 export type RelevanceMatch = {
   readonly company: string;
@@ -252,7 +247,9 @@ function distinctiveNameIsMatchable(
   }
 
   const key = distinctiveWords.join(" ");
-  return key.length >= MIN_MATCHABLE_NAME_LENGTH && !COMMON_NAME_STOPLIST.has(key);
+  return (
+    key.length >= MIN_MATCHABLE_NAME_LENGTH && !COMMON_NAME_STOPLIST.has(key)
+  );
 }
 
 /** Whether `companyWords` (a distinctive name) appears in `text`, by the title and venue rules'
@@ -346,7 +343,10 @@ function possibleMatch(
     return { company: company.name, evidence: "title" };
   }
 
-  if (event.location !== null && namesAppearIn(event.location, distinctiveWords)) {
+  if (
+    event.location !== null &&
+    namesAppearIn(event.location, distinctiveWords)
+  ) {
     return { company: company.name, evidence: "venue" };
   }
 
