@@ -27,6 +27,7 @@ import {
   type ShownEventListing,
 } from "../lib/ingest/event-identity";
 import { plainVisibleText } from "../lib/ingest/plain-visible-text";
+import { stripTrailingDateTime } from "../lib/ingest/event-title";
 import {
   isLumaSource,
   reduceLumaOrganizerName,
@@ -120,6 +121,11 @@ export type EventIngestReport = {
  * for one nobody required. `attendees` is left alone: it is matched to a Company Profile's
  * `name_key` by exact, case- and whitespace-insensitive comparison, the same reason
  * `persistProfiles` leaves a Profile's own `name` alone.
+ *
+ * `name` also has a trailing date or time `stripTrailingDateTime` may have leaked into it
+ * stripped, per Ticket #482 — a parser stating "A Priority Queue Became the Backbone of Meta's
+ * AI Infrastructure, Mon, Dec 7, 2026, 7:00 PM" when `startDate` and `startTime` already hold
+ * that date and time apart from the title.
  */
 function sanitizeEventInput(event: EventInput): EventInput {
   const location =
@@ -127,7 +133,7 @@ function sanitizeEventInput(event: EventInput): EventInput {
 
   return {
     ...event,
-    name: plainVisibleText(event.name),
+    name: stripTrailingDateTime(plainVisibleText(event.name)),
     location: location === "" ? undefined : location,
   };
 }

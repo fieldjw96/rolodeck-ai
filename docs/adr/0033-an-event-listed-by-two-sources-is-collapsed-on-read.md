@@ -61,15 +61,40 @@ union-find, in this order:
 2. **Otherwise the same start, with a compatible title and the same venue, is the same Event.**
    The start is `startDate` with `startTime` where the Source stated one; a missing start time
    matches another missing start time and nothing else, so a Techmeme all-day listing is never
-   joined to a 6:00 PM Luma one on the strength of the day. The venue is the location string
-   trimmed, case-folded and with its whitespace collapsed, and a null location only ever matches
-   another null. Titles are compatible when their normalised forms are equal — trimmed,
-   case-folded, punctuation dropped, whitespace collapsed — or when their _reduced_ forms are
-   equal or one is a prefix of the other. The reduced form drops trailing phrases that are a Bay
-   Area place in `BAY_AREA_CITIES`, or one of `meetup`, `meet-up`, `mixer`, `happy hour`,
-   `after hours`, `event`, `session`, `talk`, `panel` and `sf`. "Agentics Foundation San
-   Francisco" and "Agentics Foundation Meetup" both reduce to `agentics foundation`, which is
-   Jack's second example and the one a URL rule or an exact-title rule would both have missed.
+   joined to a 6:00 PM Luma one on the strength of the day — except as Ticket #482 widens that
+   one case below. The venue is the location string trimmed, case-folded and with its whitespace
+   collapsed, and a null location only ever matches another null. Titles are compatible when
+   their normalised forms are equal — trimmed, case-folded, punctuation dropped, whitespace
+   collapsed — or when their _reduced_ forms are equal or one is a prefix of the other. The
+   reduced form drops trailing phrases that are a Bay Area place in `BAY_AREA_CITIES`, or one of
+   `meetup`, `meet-up`, `mixer`, `happy hour`, `after hours`, `event`, `session`, `talk`, `panel`
+   and `sf`. "Agentics Foundation San Francisco" and "Agentics Foundation Meetup" both reduce to
+   `agentics foundation`, which is Jack's second example and the one a URL rule or an exact-title
+   rule would both have missed.
+
+   A missing start _time_ is not the same refusal as a missing start _date_: on 7 December 2026
+   Jack saw the Diary show "LangChain Presents: Engineering Persistent Agents" (6:00 PM, the
+   Exploratorium) beside "LangChain Presents: Engineering Persistent Agents at the Exploratorium"
+   (no time shown, same venue) as two entries for one evening. A date-only Listing now joins a
+   timed Listing on the same `startDate` where their venues agree and their titles are
+   compatible, guarded the same way the null-venue case above is: only where every such candidate
+   on that date already resolves to the same Event. A 6:00 PM session and an 8:00 PM one sharing
+   a title and a venue are two different Events — rule 2's own bucket already leaves them apart —
+   and a date-only Listing compatible with both joins neither, for the same reason a null-venue
+   Listing never bridges two differently-venued Listings: joining either one on the strength of a
+   match with the date-only Listing alone, rather than with each other, is exactly what rule 3
+   refuses. "Venues agree" here is wider than the exact `venueKey` equality above, because the
+   Exploratorium pair state the venue two different ways — "Exploratorium" against "Exploratorium,
+   Pier 15, San Francisco, CA" — so agreement also holds where one Listing's venue _name_ (the
+   first comma-separated segment of its location) equals the other's. That same venue name is
+   what lets a title's own trailing "at the Exploratorium" be dropped before the titles are
+   compared, where the dropped phrase names this Listing's own location and not an arbitrary
+   place.
+
+   None of this changes which Listing of a joined group a reader is shown: the preference order
+   below — Luma first, then the most Attendances, then the lowest id — still decides it, exactly
+   as it already did for a group the null-venue case or rule 1 joined.
+
 3. **Never the start and the venue alone.** Cerebral Valley states "San Francisco, CA" for nearly
    every Event it lists, and two different Events can start at the same minute in one city. A
    bucket of Listings sharing a start and a venue is not a group; only the pairs in it whose
