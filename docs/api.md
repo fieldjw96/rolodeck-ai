@@ -11,6 +11,7 @@ a client. All of them require a session and answer `401` without one.
 | `POST /api/profiles/:id/keep` | Records a Keep, which drops the Profile from later pages         |
 | `POST /api/profiles/:id/pass` | Records a Pass, which does the same without deleting the Profile |
 | `GET /api/news`               | News about Kept Profiles, grouped by company, newest first       |
+| `GET /api/events`             | The Diary: startup Events, marked by the reader's own Keeps      |
 
 `GET /api/profiles` takes `?limit=` (1 to 50, default 20) and `?cursor=`, and answers with the
 Profiles plus a `next_cursor`, which is `null` on the last page. The cursor is opaque: hand back
@@ -19,6 +20,15 @@ the one the previous page issued. Anything else, including a limit outside its r
 
 `GET /api/news` takes nothing, and answers with `companies`: each Kept Profile that has News at
 or above the display threshold, its articles newest first, each carrying its `confidence`.
+
+`GET /api/events` takes `?include=past`, and without it answers with every upcoming Event,
+soonest first; with it, past Events (newest-ending first) come before the same upcoming list.
+Each Event carries `relevance` (`confirmed`, `possible`, `loose` or `none`) and
+`matched_companies`, naming which of the reader's Kept companies it relates to and by what
+evidence (`attendance`, `title`, `venue`, `link`, `slug` or `sector`) — see `lib/diary/relevance.ts`.
+The response also carries `kept_count`: the reader's number of Kept companies, independent of
+how many Events matched anything, which is what lets the Diary page tell "Kept nothing" apart
+from "Kept something that matched nothing".
 
 All of them share one budget of 60 requests a minute per account. Spend it and they answer
 `429` with a `Retry-After` in seconds until the oldest request in the window ages out.

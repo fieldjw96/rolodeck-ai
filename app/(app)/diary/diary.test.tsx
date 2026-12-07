@@ -14,6 +14,7 @@ import {
   KEPT_ATTENDING_LABEL,
   LOAD_ERROR_MESSAGE,
   LOOSE_EVENTS_HEADING,
+  NO_MATCHING_EVENTS_MESSAGE,
   NO_WATCHLIST_MESSAGE,
   OTHER_EVENTS_HEADING,
   PAST_EVENTS_HEADING,
@@ -305,6 +306,31 @@ describe("the loosely linked and other Events reveal control", () => {
     ).toBeNull();
   });
 
+  it("reads 'Hide' instead of 'Show' while expanded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ events: [SUMMIT, DEMO_DAY, LOOSE_EVENT, NONE_EVENT] }),
+      ),
+    );
+
+    render(<Diary />);
+
+    const reveal = await screen.findByRole("button", {
+      name: "Show 2 loosely linked and other Events",
+    });
+
+    fireEvent.click(reveal);
+
+    expect(reveal).toHaveAttribute("aria-expanded", "true");
+    expect(reveal).toHaveTextContent("Hide 2 loosely linked and other Events");
+
+    fireEvent.click(reveal);
+
+    expect(reveal).toHaveAttribute("aria-expanded", "false");
+    expect(reveal).toHaveTextContent("Show 2 loosely linked and other Events");
+  });
+
   it("is not rendered when there is nothing to reveal", async () => {
     vi.stubGlobal(
       "fetch",
@@ -468,6 +494,99 @@ describe("the empty Watchlist state", () => {
     expect(
       screen.queryByRole("heading", { level: 2, name: OTHER_EVENTS_HEADING }),
     ).toBeNull();
+  });
+});
+
+describe("the empty state keyed on kept_count", () => {
+  it("shows 'Keep a few companies' when kept_count is 0, even with Events present", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ events: [NONE_EVENT], kept_count: 0 })),
+    );
+
+    render(<Diary />);
+
+    expect(await screen.findByText(NO_WATCHLIST_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText(NO_MATCHING_EVENTS_MESSAGE)).toBeNull();
+  });
+
+  it("shows 'No matching events yet', naming the count, once kept_count is positive", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ events: [NONE_EVENT], kept_count: 17 })),
+    );
+
+    render(<Diary />);
+
+    expect(
+      await screen.findByText(NO_MATCHING_EVENTS_MESSAGE),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "None of your 17 Kept companies match an Event yet. Loosely linked and other Events are one click below.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(NO_WATCHLIST_MESSAGE)).toBeNull();
+  });
+
+  it("reads singular for a single Kept company", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ events: [NONE_EVENT], kept_count: 1 })),
+    );
+
+    render(<Diary />);
+
+    expect(
+      await screen.findByText(
+        "None of your 1 Kept company matches an Event yet. Loosely linked and other Events are one click below.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("never shows 'No matching events yet' once a confirmed or possible Event is present", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ events: [SUMMIT], kept_count: 17 })),
+    );
+
+    render(<Diary />);
+
+    await screen.findByRole("heading", { level: 2, name: "Sprocket Summit" });
+    expect(screen.queryByText(NO_MATCHING_EVENTS_MESSAGE)).toBeNull();
+    expect(screen.queryByText(NO_WATCHLIST_MESSAGE)).toBeNull();
+  });
+
+  it("checks kept_count separately for the Past and Upcoming sections", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        events: [
+          {
+            ...OLD_MIXER,
+            important: false,
+            relevance: "none",
+            matched_companies: [],
+          },
+          DEMO_DAY,
+        ],
+        kept_count: 17,
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Diary />);
+    await screen.findByRole("heading", { level: 2, name: "Demo Day" });
+
+    fireEvent.click(screen.getByRole("button", { name: SHOW_PAST_LABEL }));
+
+    // The Past section has nothing confirmed or possible, so it gets its own notice; the
+    // Upcoming section has "Demo Day" (possible), so it gets none.
+    expect(
+      await screen.findByText(NO_MATCHING_EVENTS_MESSAGE),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Demo Day" }),
+    ).toBeInTheDocument();
   });
 });
 

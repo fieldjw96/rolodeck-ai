@@ -30,7 +30,7 @@ vi.mock("../../../db/connection", () => ({
   getDb: () => harness.scratch.db,
 }));
 
-type DiaryBody = { events: Record<string, unknown>[] };
+type DiaryBody = { events: Record<string, unknown>[]; kept_count: number };
 
 const read = (query = "") =>
   GET(new NextRequest(`http://localhost/api/events${query}`), undefined);
@@ -100,7 +100,7 @@ describe("GET /api/events without a session", () => {
 
 describe("GET /api/events", () => {
   it("answers an empty Diary with no Events", async () => {
-    await expect(readOk()).resolves.toEqual({ events: [] });
+    await expect(readOk()).resolves.toEqual({ events: [], kept_count: 0 });
   });
 
   it("sends upcoming Events, each with the marking the query computed", async () => {
@@ -133,6 +133,7 @@ describe("GET /api/events", () => {
           past: false,
         },
       ],
+      kept_count: 1,
     });
   });
 
@@ -229,6 +230,50 @@ describe("GET /api/events", () => {
     await expect(response.json()).resolves.toMatchObject({
       error: "invalid request",
       field: "include",
+    });
+  });
+});
+
+/**
+ * `kept_count`, per Ticket #470: the reader's number of Kept companies, independent of whether
+ * any Event matched anything and of `include=past`, so the Diary page can key its empty state
+ * on Keeps rather than on matches.
+ */
+describe("GET /api/events kept_count", () => {
+  it("is 0 with no Keep, even with Events present", async () => {
+    await addEvent("Their Event", FUTURE);
+
+    await expect(readOk()).resolves.toMatchObject({ kept_count: 0 });
+  });
+
+  it("counts a Kept company whose Events all classify as none", async () => {
+    const [profileId] = await harness.seed(1);
+    await addEvent("A Totally Unrelated Mixer", FUTURE);
+    await harness.scratch.db.insert(swipes).values({
+      userId: harness.user.id,
+      profileId: profileId!,
+      decision: "keep",
+    });
+
+    const body = await readOk();
+
+    expect(body.kept_count).toBe(1);
+    expect(body.events).toEqual([
+      expect.objectContaining({ relevance: "none", matched_companies: [] }),
+    ]);
+  });
+
+  it("is unaffected by include=past", async () => {
+    const [profileId] = await harness.seed(1);
+    await addEvent("Old Meetup", PAST);
+    await harness.scratch.db.insert(swipes).values({
+      userId: harness.user.id,
+      profileId: profileId!,
+      decision: "keep",
+    });
+
+    await expect(readOk("?include=past")).resolves.toMatchObject({
+      kept_count: 1,
     });
   });
 });
