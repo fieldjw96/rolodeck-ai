@@ -485,6 +485,125 @@ describe("a URL that names a website rather than an Event", () => {
   });
 });
 
+describe("a null venue joining a stated one", () => {
+  it("joins same-title Listings sharing a start when one states a venue and the other none", () => {
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: null,
+        url: "https://example.com/two",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
+    expect(resolveEvents(rows).joins).toEqual([
+      { rule: "title+start+venue", ids: ["a", "b"] },
+    ]);
+  });
+
+  it("still requires the titles to agree, so the start and a null venue alone do not join", () => {
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Series A Fundraising Workshop",
+        startDate: "2026-12-01",
+        location: null,
+        url: "https://example.com/two",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("still requires the same start, so a stated venue and a null one on different days apart", () => {
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-02",
+        location: null,
+        url: "https://example.com/two",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+  });
+
+  it("never bridges two different, stated venues through a shared null one", () => {
+    // "a" and "c" both state a venue, and the two venues differ — rule 3 refuses to join them on
+    // the strength of the start and the title alone, and that has to hold even though "b" states
+    // no venue and is title-compatible with both.
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: null,
+        url: "https://example.com/two",
+      }),
+      row("c", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "Oakland, CA",
+        url: "https://example.com/three",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"], ["c"]]);
+    expect(resolveEvents(rows).joins).toEqual([]);
+  });
+
+  it("still joins a null Listing to the one venue every title-compatible Listing shares", () => {
+    // "a" and "c" state the same venue and are already one Event by rule 2, so "b" joining either
+    // of them is unambiguous: there is only one Event here, not two.
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: null,
+        url: "https://example.com/two",
+      }),
+      row("c", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        location: "San Francisco, CA",
+        url: "https://example.com/three",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a", "b", "c"]]);
+  });
+});
+
 describe("what the rules refuse to join", () => {
   it("leaves two Events at one minute in one city apart when their titles disagree", () => {
     const rows = [
@@ -522,25 +641,6 @@ describe("what the rules refuse to join", () => {
         startDate: "2026-12-01",
         startTime: null,
         location: "San Francisco, CA",
-        url: "https://example.com/two",
-      }),
-    ];
-
-    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
-  });
-
-  it("leaves a stated venue and a missing one apart", () => {
-    const rows = [
-      row("a", {
-        name: "Sprocket Summit",
-        startDate: "2026-12-01",
-        location: "San Francisco, CA",
-        url: "https://luma.com/one",
-      }),
-      row("b", {
-        name: "Sprocket Summit",
-        startDate: "2026-12-01",
-        location: null,
         url: "https://example.com/two",
       }),
     ];
