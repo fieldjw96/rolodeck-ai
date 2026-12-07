@@ -258,7 +258,7 @@ function PastSectionNotice({
       <div>
         <StateNotice
           tone="danger"
-          live="assertive"
+          live="alert"
           title={LOAD_ERROR_MESSAGE}
           body={LOAD_ERROR_DETAIL}
         />

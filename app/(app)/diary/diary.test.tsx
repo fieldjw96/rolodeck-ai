@@ -775,7 +775,7 @@ describe("the past Events toggle", () => {
     expect(screen.queryByText(LOADING_DIARY_MESSAGE)).toBeNull();
 
     // Resolve the past fetch.
-    resolvePastFetch?.(null);
+    resolvePastFetch!(null);
 
     // Now the Past section appears with the Old Mixer event.
     expect(
@@ -855,7 +855,7 @@ describe("the past Events toggle", () => {
     fireEvent.click(toggle);
 
     // Resolve the fetch.
-    resolvePastFetch?.(null);
+    resolvePastFetch!(null);
 
     // Should have called fetch exactly twice: once for upcoming, once for past.
     await screen.findByRole("heading", { level: 2, name: "Old Founders Mixer" });
@@ -887,7 +887,7 @@ describe("the past Events toggle", () => {
     fireEvent.click(toggle);
 
     // Resolve the failed fetch.
-    resolvePastFetch?.(null);
+    resolvePastFetch!(null);
 
     // The Upcoming section stays visible.
     expect(
@@ -924,7 +924,7 @@ describe("the past Events toggle", () => {
     expect(await screen.findByText(LOADING_DIARY_MESSAGE)).toBeInTheDocument();
 
     // Resolve the retry fetch.
-    resolveRetryFetch?.(null);
+    resolveRetryFetch!(null);
 
     // The past Events now load successfully.
     expect(
