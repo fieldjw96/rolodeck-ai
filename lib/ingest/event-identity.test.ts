@@ -822,7 +822,30 @@ describe("what the rules refuse to join", () => {
     expect(resolveEvents(rows).joins).toEqual([]);
   });
 
-  it("leaves a stated start time and a missing one apart", () => {
+  it("leaves a stated start time and a missing one apart where the titles disagree", () => {
+    const rows = [
+      row("a", {
+        name: "Sprocket Summit",
+        startDate: "2026-12-01",
+        startTime: "17:30",
+        location: "San Francisco, CA",
+        url: "https://luma.com/one",
+      }),
+      row("b", {
+        name: "Series A Fundraising Workshop",
+        startDate: "2026-12-01",
+        startTime: null,
+        location: "San Francisco, CA",
+        url: "https://example.com/two",
+      }),
+    ];
+
+    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+  });
+
+  it("no longer leaves a stated start time and a missing one apart where the title and venue agree", () => {
+    // Before Ticket #482, `startKey` alone kept these two bucketed apart. The date-only-joins-
+    // timed pass in `resolveEvents` now bridges them: same title, same venue, same calendar date.
     const rows = [
       row("a", {
         name: "Sprocket Summit",
@@ -840,7 +863,7 @@ describe("what the rules refuse to join", () => {
       }),
     ];
 
-    expect(resolveEvents(rows).groups).toEqual([["a"], ["b"]]);
+    expect(resolveEvents(rows).groups).toEqual([["a", "b"]]);
   });
 
   it("joins two rows that both state no venue and the same day, titles agreeing", () => {
