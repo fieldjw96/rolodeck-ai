@@ -597,6 +597,12 @@ export function Diary() {
       return;
     }
 
+    setState((prev) =>
+      prev.status === "ready"
+        ? { ...prev, pastLoading: true, pastError: false }
+        : prev,
+    );
+
     pastFetchInFlightRef.current = true;
 
     fetchDiary(true)
