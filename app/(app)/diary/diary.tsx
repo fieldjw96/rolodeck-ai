@@ -597,12 +597,6 @@ export function Diary() {
       return;
     }
 
-    setState((prev) =>
-      prev.status === "ready"
-        ? { ...prev, pastLoading: true, pastError: false }
-        : prev,
-    );
-
     pastFetchInFlightRef.current = true;
 
     fetchDiary(true)
@@ -643,8 +637,8 @@ export function Diary() {
       const newIncludePast = !shown;
       if (
         newIncludePast &&
-        state.status === "ready" &&
-        state.pastEvents === null
+        (state.status !== "ready" ||
+          (state.status === "ready" && state.pastEvents === null))
       ) {
         setState((prev) =>
           prev.status === "ready"
