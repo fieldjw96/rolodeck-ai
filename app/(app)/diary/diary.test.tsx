@@ -779,7 +779,10 @@ describe("the past Events toggle", () => {
 
     // Now the Past section appears with the Old Mixer event.
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Old Founders Mixer" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Old Founders Mixer",
+      }),
     ).toBeInTheDocument();
     expect(screen.queryByText(LOADING_DIARY_MESSAGE)).toBeNull();
   });
@@ -805,7 +808,10 @@ describe("the past Events toggle", () => {
 
     // Show past Events.
     fireEvent.click(toggle);
-    await screen.findByRole("heading", { level: 2, name: "Old Founders Mixer" });
+    await screen.findByRole("heading", {
+      level: 2,
+      name: "Old Founders Mixer",
+    });
     expect(fetchMock).toHaveBeenLastCalledWith("/api/events?include=past");
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
@@ -858,7 +864,10 @@ describe("the past Events toggle", () => {
     resolvePastFetch!(null);
 
     // Should have called fetch exactly twice: once for upcoming, once for past.
-    await screen.findByRole("heading", { level: 2, name: "Old Founders Mixer" });
+    await screen.findByRole("heading", {
+      level: 2,
+      name: "Old Founders Mixer",
+    });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -928,7 +937,10 @@ describe("the past Events toggle", () => {
 
     // The past Events now load successfully.
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Old Founders Mixer" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Old Founders Mixer",
+      }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
   });

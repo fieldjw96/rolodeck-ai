@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   RelevanceEvidence,
@@ -550,7 +550,7 @@ function TieredEvents({
 export function Diary() {
   const [includePast, setIncludePast] = useState(false);
   const [state, setState] = useState<DiaryState>({ status: "loading" });
-  const [pastFetchInFlight, setPastFetchInFlight] = useState(false);
+  const pastFetchInFlightRef = useRef(false);
 
   // Initial fetch for upcoming events only.
   useEffect(() => {
@@ -588,12 +588,12 @@ export function Diary() {
     }
 
     // Already have past events cached or fetch is in flight.
-    if (state.pastEvents !== null || pastFetchInFlight) {
+    if (state.pastEvents !== null || pastFetchInFlightRef.current) {
       return;
     }
 
     let current = true;
-    setPastFetchInFlight(true);
+    pastFetchInFlightRef.current = true;
 
     fetchDiary(true)
       .then((page) => {
@@ -623,19 +623,23 @@ export function Diary() {
       })
       .finally(() => {
         if (current) {
-          setPastFetchInFlight(false);
+          pastFetchInFlightRef.current = false;
         }
       });
 
     return () => {
       current = false;
     };
-  }, [includePast, state, pastFetchInFlight]);
+  }, [includePast, state]);
 
   const togglePast = () => {
     setIncludePast((shown) => {
       const newIncludePast = !shown;
-      if (newIncludePast && state.status === "ready" && state.pastEvents === null) {
+      if (
+        newIncludePast &&
+        state.status === "ready" &&
+        state.pastEvents === null
+      ) {
         setState((prev) =>
           prev.status === "ready"
             ? { ...prev, pastLoading: true, pastError: false }
@@ -675,7 +679,10 @@ export function Diary() {
         body={LOAD_ERROR_DETAIL}
       />
     );
-  } else if (state.events.length === 0 && (state.pastEvents === null || state.pastEvents.length === 0)) {
+  } else if (
+    state.events.length === 0 &&
+    (state.pastEvents === null || state.pastEvents.length === 0)
+  ) {
     body = includePast ? (
       <StateNotice
         title={EMPTY_DIARY_WITH_PAST_MESSAGE}
