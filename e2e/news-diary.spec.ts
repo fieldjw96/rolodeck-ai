@@ -201,7 +201,9 @@ test("the Diary's default view shows only confirmed and possible Events, and the
       name: "Hide 2 loosely linked and other Events",
     }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Loosely linked" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Loosely linked" }),
+  ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Other" })).toBeVisible();
   await expect(looseTitle).toBeVisible();
   await expect(noneTitle).toBeVisible();
