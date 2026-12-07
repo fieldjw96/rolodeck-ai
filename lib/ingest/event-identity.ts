@@ -266,6 +266,121 @@ export function venueKey(location: string | null): string | null {
   return folded === undefined || folded.length === 0 ? null : folded;
 }
 
+/** A venue name — trimmed, case-folded, whitespace collapsed, a leading "the" dropped. */
+function foldedVenueName(value: string): string {
+  const folded = value.toLowerCase().replace(/\s+/g, " ").trim();
+
+  return folded.startsWith("the ") ? folded.slice(4).trim() : folded;
+}
+
+/**
+ * A Listing's own venue *name*, as opposed to `venueKey`'s whole address: the first
+ * comma-separated segment of `location`, folded and with a leading "the" ignored. Null wherever
+ * `venueKey` is, and also where the first segment alone is empty.
+ *
+ * This is what lets "Exploratorium" and "Exploratorium, Pier 15, San Francisco, CA" agree about
+ * the venue even though they are not one `venueKey`: one Source states the room, the other
+ * states the room and its street address, and both are stating the Exploratorium. `venueKey`
+ * itself is unchanged, because rule 2's same-start bucket still needs the stricter, whole-string
+ * equality it already has — Cerebral Valley repeating "San Francisco, CA" is exactly the case
+ * that rule relies on a loose match *not* joining.
+ */
+function venueNameOf(location: string | null): string | null {
+  if (location === null) {
+    return null;
+  }
+
+  const folded = foldedVenueName(location.split(",")[0] ?? "");
+
+  return folded.length === 0 ? null : folded;
+}
+
+/**
+ * Whether two Listings' venues agree, for the date-only-joins-timed pass below: the same
+ * `venueKey`, either silent, or — the case `venueKey` alone cannot see — the same venue *name*,
+ * for a Source that states the room alone against one that states the room and its address.
+ */
+function venuesAgree(first: string | null, second: string | null): boolean {
+  const firstKey = venueKey(first);
+  const secondKey = venueKey(second);
+
+  if (firstKey === null || secondKey === null || firstKey === secondKey) {
+    return true;
+  }
+
+  const firstName = venueNameOf(first);
+  return firstName !== null && firstName === venueNameOf(second);
+}
+
+/**
+ * A title with one trailing venue mention dropped: "at <venue>", "at the <venue>", "@ <venue>",
+ * " - <venue>" or " | <venue>", where `<venue>` is this same Listing's own venue name
+ * (`venueNameOf`). "LangChain Presents: Engineering Persistent Agents at the Exploratorium" at
+ * location "Exploratorium, Pier 15, San Francisco, CA" reduces to "LangChain Presents:
+ * Engineering Persistent Agents" — the title a Luma page states for the same evening.
+ *
+ * An arbitrary trailing "at Somewhere" that is not this Listing's own venue is left alone: the
+ * rule only drops a suffix this Listing's own `location` corroborates, never a guess at what
+ * looks like a venue mention. Where `location` is null there is nothing to corroborate against,
+ * so the title is returned unchanged.
+ *
+ * "at the <venue>" needs no separate case: the separator checked for is " at ", and
+ * `foldedVenueName` on the captured remainder drops its own leading "the" the same way
+ * `venueNameOf` does, so "at the Exploratorium" and "at Exploratorium" both compare against
+ * "exploratorium".
+ */
+export function titleWithVenueSuffixDropped(
+  name: string,
+  location: string | null,
+): string {
+  const venue = venueNameOf(location);
+
+  if (venue === null) {
+    return name;
+  }
+
+  const folded = name.toLowerCase();
+
+  for (const separator of VENUE_SUFFIX_SEPARATORS) {
+    const at = folded.lastIndexOf(separator);
+
+    if (at === -1) {
+      continue;
+    }
+
+    if (foldedVenueName(name.slice(at + separator.length)) === venue) {
+      return name.slice(0, at);
+    }
+  }
+
+  return name;
+}
+
+const VENUE_SUFFIX_SEPARATORS: readonly string[] = [
+  " at ",
+  " @ ",
+  " - ",
+  " | ",
+];
+
+/**
+ * Whether two Listings' titles are compatible once each one's own trailing venue mention is
+ * dropped first, through `titleWithVenueSuffixDropped`. The venue-aware variant `resolveEvents`
+ * uses wherever a Listing's `location` is available to check a suffix against: the null-venue
+ * pass #474 added and the date-only-joins-timed pass this adds. Plain `titlesAreCompatible` is
+ * left as it is for rule 2's own same-venue bucket, which already requires an exact `venueKey`
+ * match and so never needed a location-aware suffix rule to begin with.
+ */
+function venueAwareTitlesAreCompatible(
+  first: EventIdentityRow,
+  second: EventIdentityRow,
+): boolean {
+  return titlesAreCompatible(
+    titleWithVenueSuffixDropped(first.name, first.location),
+    titleWithVenueSuffixDropped(second.name, second.location),
+  );
+}
+
 /**
  * The start as the rules compare it: the calendar date and, where the Source stated one, the
  * clock time trimmed to the minute. A missing start time matches another missing start time and
@@ -461,7 +576,11 @@ function nonIdentifyingKeysOf(
  *    Listings whose stated venues resolve to two different Events is joined to neither: joining
  *    both would merge those two Events through the null one, which is two different, stated
  *    venues joined on the strength of a title match with a third row rather than with each other
- *    — the comparison rule 3 refuses.
+ *    — the comparison rule 3 refuses. A Listing with no stated *time* gets the same treatment
+ *    against the Listings of its own calendar date that state one, through `venuesAgree` and
+ *    `venueAwareTitlesAreCompatible` rather than `venueKey` and `titlesAreCompatible` directly —
+ *    see Ticket #482 — and is joined to neither of two differently-timed Listings for the same
+ *    bridging reason.
  * 3. **Never the start and the venue alone.** Cerebral Valley states "San Francisco, CA" for
  *    nearly everything, and two different Events can start at the same minute in one city, so a
  *    bucket of rows sharing a start and a venue is not a group — only the pairs within it whose
@@ -545,7 +664,37 @@ export function resolveEvents(
 
     for (const first of withoutVenue) {
       const compatible = withVenue.filter((second) =>
-        titlesAreCompatible(first.name, second.name),
+        venueAwareTitlesAreCompatible(first, second),
+      );
+      const roots = new Set(compatible.map((second) => groups.find(second.id)));
+
+      if (roots.size === 1) {
+        join("title+start+venue", first, compatible[0]!);
+      }
+    }
+  }
+
+  // Rule 2's date-only case: a Listing with no stated time has no `startTime` to put in
+  // `startKey`, so it is never in a bucket above with a Listing that stated one — the LangChain
+  // pair this Ticket (#482) was opened about, a 6:00 PM Luma page and a date-only listing of the
+  // same evening at the Exploratorium. It still joins a timed Listing on the same calendar date,
+  // where the venues agree (`venuesAgree`, which is `venueKey` equality or either silent, widened
+  // for a venue name an address corroborates — see `venueNameOf`) and the titles are compatible
+  // once each one's own trailing venue mention is dropped, because a Source silent about when
+  // today is not stating a *different* minute — but, for the same reason the null-venue pass
+  // above guards itself, only where every such candidate already resolves to the same Event. Two
+  // different stated times — a 6:00 PM session and an 8:00 PM one sharing a title and a venue —
+  // are two different Events rule 2's own bucket above already left apart, and a date-only
+  // Listing compatible with both must not become the bridge that joins them anyway.
+  for (const [, bucket] of bucketsOf(rows, (row) => [row.startDate])) {
+    const dateOnly = bucket.filter((row) => row.startTime === null);
+    const timed = bucket.filter((row) => row.startTime !== null);
+
+    for (const first of dateOnly) {
+      const compatible = timed.filter(
+        (second) =>
+          venuesAgree(first.location, second.location) &&
+          venueAwareTitlesAreCompatible(first, second),
       );
       const roots = new Set(compatible.map((second) => groups.find(second.id)));
 
