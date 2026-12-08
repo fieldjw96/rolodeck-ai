@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -306,6 +307,37 @@ describe("the production deploy workflow", () => {
     expect(migrate.run ?? "").toContain("-eq 124");
     expect(migrate.run ?? "").toContain("-eq 137");
     expect(migrate.run ?? "").toContain("exit 1");
+  });
+
+  it("actually runs the migrate step's script, rather than only matching its source text", () => {
+    // A prior version read `status=$?` from inside `if ! timeout ...; then`, which bash resets
+    // to 0 (the negated condition succeeded) before the exit-124/137 check ever sees the real
+    // code. The regex assertions above matched that text just as well as the fix, so this runs
+    // the step's actual `run:` script in bash, with a `timeout` shell function standing in for
+    // the real command, and checks the annotation and exit code it actually produces.
+    const run = step("migrate").run ?? "";
+
+    const execute = (fakeTimeoutExitCode: number) => {
+      const script = `timeout() { return ${fakeTimeoutExitCode}; }\n${run}`;
+      const result = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+      return { exitCode: result.status, output: result.stdout + result.stderr };
+    };
+
+    for (const timedOutCode of [124, 137]) {
+      const { exitCode, output } = execute(timedOutCode);
+      expect(exitCode).toBe(1);
+      expect(output).toContain(
+        "::error::Apply pending migrations timed out after 10 minutes",
+      );
+    }
+
+    const otherFailure = execute(1);
+    expect(otherFailure.exitCode).toBe(1);
+    expect(otherFailure.output).not.toContain("::error::");
+
+    const success = execute(0);
+    expect(success.exitCode).toBe(0);
+    expect(success.output).not.toContain("::error::");
   });
 
   it("sets exactly the three variables the running app reads", () => {

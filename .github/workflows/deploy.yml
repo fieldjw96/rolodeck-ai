@@ -270,8 +270,9 @@ jobs:
           DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
         run: |
           set -uo pipefail
-          if ! timeout --kill-after=30s 10m npm run db:migrate; then
-            status=$?
+          timeout --kill-after=30s 10m npm run db:migrate
+          status=$?
+          if [ "$status" -ne 0 ]; then
             if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
               echo "::error::Apply pending migrations timed out after 10 minutes"
             fi
