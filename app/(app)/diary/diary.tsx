@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type {
   RelevanceEvidence,
@@ -58,7 +58,14 @@ type DiaryPage = {
 type DiaryState =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; events: DiaryEntry[]; keptCount?: number };
+  | {
+      status: "ready";
+      events: DiaryEntry[];
+      keptCount?: number;
+      pastEvents: DiaryEntry[] | null;
+      pastLoading: boolean;
+      pastError: boolean;
+    };
 
 /** A designed empty state rather than a blank list, as on the Deck and the Watchlist. */
 export const EMPTY_DIARY_MESSAGE = "No upcoming Events in the Diary.";
@@ -75,6 +82,10 @@ export const LOADING_DIARY_MESSAGE = "Loading the Diary…";
 export const KEPT_ATTENDING_LABEL = "Kept company attending";
 
 export const SHOW_PAST_LABEL = "Show past Events";
+export const HIDE_PAST_LABEL = "Hide past Events";
+
+const LOADING_PAST_EVENTS_MESSAGE = "Loading past Events…";
+const LOADING_PAST_EVENTS_DETAIL = "Fetching Events from the past.";
 
 /** The headings the past and upcoming Events are grouped under, once the toggle is on. */
 export const PAST_EVENTS_HEADING = "Past";
@@ -225,6 +236,53 @@ function confirmedCompanyNames(event: DiaryEntry): string[] {
  * label text and its own border style in `diary.module.css`, on top of the shape and size
  * `.important` already gives the confirmed tier.
  */
+/** Shown inside the Past section while past events are loading or failed to load. */
+function PastSectionNotice({
+  loading,
+  error,
+  onRetry,
+}: {
+  loading: boolean;
+  error: boolean;
+  onRetry?: () => void;
+}) {
+  if (loading) {
+    return (
+      <StateNotice
+        busy
+        title={LOADING_PAST_EVENTS_MESSAGE}
+        body={LOADING_PAST_EVENTS_DETAIL}
+      />
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <StateNotice
+          tone="danger"
+          live="alert"
+          title={LOAD_ERROR_MESSAGE}
+          body={LOAD_ERROR_DETAIL}
+        />
+        {onRetry ? (
+          <div className={styles.retryContainer}>
+            <button
+              type="button"
+              className={styles.retryButton}
+              onClick={onRetry}
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  return null;
+}
+
 function RelevanceBadge({ event }: { event: DiaryEntry }) {
   const tier = tierOf(event);
 
@@ -495,36 +553,112 @@ function TieredEvents({
 export function Diary() {
   const [includePast, setIncludePast] = useState(false);
   const [state, setState] = useState<DiaryState>({ status: "loading" });
+  const pastFetchInFlightRef = useRef(false);
+  const isMountedRef = useRef(true);
 
+  // Track whether the component is mounted to prevent setState on unmounted component.
   useEffect(() => {
-    let current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
-    fetchDiary(includePast)
+  // Initial fetch for upcoming events only.
+  useEffect(() => {
+    fetchDiary(false)
       .then((page) => {
-        if (current) {
+        if (isMountedRef.current) {
           setState({
             status: "ready",
             events: page.events,
             keptCount: page.kept_count,
+            pastEvents: null,
+            pastLoading: false,
+            pastError: false,
           });
         }
       })
       .catch((error: unknown) => {
         console.error(error);
-        if (current) {
+        if (isMountedRef.current) {
           setState({ status: "error" });
         }
       });
+  }, []);
 
-    // A toggle pressed twice quickly must not let the slower, older answer land last.
-    return () => {
-      current = false;
-    };
-  }, [includePast]);
+  // Fetch past events when includePast becomes true for the first time.
+  useLayoutEffect(() => {
+    if (!includePast || state.status !== "ready") {
+      return;
+    }
+
+    // Already have past events cached or fetch is in flight.
+    if (state.pastEvents !== null || pastFetchInFlightRef.current) {
+      return;
+    }
+
+    pastFetchInFlightRef.current = true;
+
+    fetchDiary(true)
+      .then((page) => {
+        if (isMountedRef.current) {
+          const past = page.events.filter((event) => event.past);
+          setState((prev) =>
+            prev.status === "ready"
+              ? {
+                  ...prev,
+                  pastEvents: past,
+                  pastLoading: false,
+                  pastError: false,
+                }
+              : prev,
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        console.error(error);
+        if (isMountedRef.current) {
+          setState((prev) =>
+            prev.status === "ready"
+              ? { ...prev, pastLoading: false, pastError: true }
+              : prev,
+          );
+        }
+      })
+      .finally(() => {
+        if (isMountedRef.current) {
+          pastFetchInFlightRef.current = false;
+        }
+      });
+  }, [includePast, state]);
 
   const togglePast = () => {
-    setState({ status: "loading" });
-    setIncludePast((shown) => !shown);
+    setIncludePast((shown) => {
+      const newIncludePast = !shown;
+      if (
+        newIncludePast &&
+        (state.status !== "ready" ||
+          (state.status === "ready" && state.pastEvents === null))
+      ) {
+        setState((prev) =>
+          prev.status === "ready"
+            ? { ...prev, pastLoading: true, pastError: false }
+            : prev,
+        );
+      }
+      return newIncludePast;
+    });
+  };
+
+  const retryPastFetch = () => {
+    if (state.status === "ready") {
+      pastFetchInFlightRef.current = false;
+      setState((prev) =>
+        prev.status === "ready"
+          ? { ...prev, pastLoading: true, pastError: false }
+          : prev,
+      );
+    }
   };
 
   let body;
@@ -546,7 +680,12 @@ export function Diary() {
         body={LOAD_ERROR_DETAIL}
       />
     );
-  } else if (state.events.length === 0) {
+  } else if (
+    state.events.length === 0 &&
+    (state.pastEvents === null || state.pastEvents.length === 0) &&
+    !state.pastLoading &&
+    !state.pastError
+  ) {
     body = includePast ? (
       <StateNotice
         title={EMPTY_DIARY_WITH_PAST_MESSAGE}
@@ -556,14 +695,22 @@ export function Diary() {
       <StateNotice title={EMPTY_DIARY_MESSAGE} body={EMPTY_DIARY_DETAIL} />
     );
   } else if (includePast) {
-    const past = state.events.filter((event) => event.past);
     const upcoming = state.events.filter((event) => !event.past);
+    const past = state.pastEvents ?? [];
 
     body = (
       <>
         <section>
           <h2 className={styles.sectionHeading}>{PAST_EVENTS_HEADING}</h2>
-          <TieredEvents events={past} keptCount={state.keptCount} />
+          {state.pastLoading || state.pastError ? (
+            <PastSectionNotice
+              loading={state.pastLoading}
+              error={state.pastError}
+              onRetry={state.pastError ? retryPastFetch : undefined}
+            />
+          ) : (
+            <TieredEvents events={past} keptCount={state.keptCount} />
+          )}
         </section>
         <section>
           <h2 className={styles.sectionHeading}>{UPCOMING_EVENTS_HEADING}</h2>
@@ -575,7 +722,12 @@ export function Diary() {
     body = <TieredEvents events={state.events} keptCount={state.keptCount} />;
   }
 
-  const count = state.status === "ready" ? state.events.length : null;
+  const count =
+    state.status === "ready"
+      ? includePast && state.pastEvents !== null
+        ? state.events.length + state.pastEvents.length
+        : state.events.length
+      : null;
 
   return (
     <main className={styles.diary}>
@@ -592,7 +744,7 @@ export function Diary() {
           aria-pressed={includePast}
           onClick={togglePast}
         >
-          {SHOW_PAST_LABEL}
+          {includePast ? HIDE_PAST_LABEL : SHOW_PAST_LABEL}
         </button>
       </div>
       {body}
