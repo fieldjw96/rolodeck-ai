@@ -11,8 +11,13 @@
 # fails CI.
 #
 # `main` only, three ways, any one of which is enough:
-#   1. the only trigger is a push to `main`;
-#   2. the job's `if:` repeats that exactly, so a trigger added later still runs nothing;
+#   1. the push trigger's own `branches: [main]` excludes every other branch; the second
+#      trigger, `workflow_dispatch` (Ticket #489, for a merge that never started a deploy —
+#      see docs/deploying.md), carries no such filter of its own, which is exactly why 2 below
+#      checks the ref rather than the event;
+#   2. the job's `if:` requires `github.ref == 'refs/heads/main'` regardless of which of the two
+#      triggers started the run, so a trigger added later still runs nothing by default and a
+#      workflow_dispatch run against another ref or tag does nothing either;
 #   3. the job runs in the `production` environment. Its secrets live there, and that
 #      environment's deployment branches are restricted to `main`, so GitHub will not hand
 #      them to a job from any other ref. That includes a workflow a pull request adds of its
@@ -20,13 +25,15 @@
 #
 # And the tip of `main` only (Ticket #149). None of the three stops a re-run of an older run,
 # which keeps its original commit, workflow file and ref. So the job checks that its commit is
-# still `origin/main` before it touches a secret, and again just before it deploys.
+# still `origin/main` before it touches a secret, and again just before it deploys — which is
+# exactly what also covers a workflow_dispatch run against a `main` that has since moved on.
 
 name: Deploy
 
 on:
   push:
     branches: [main]
+  workflow_dispatch: {}
 
 # Two merges close together must not interleave: the second run's migration landing while the
 # first is mid-deploy. A run in progress is never cancelled, because a cancelled run can stop
@@ -42,7 +49,7 @@ permissions:
 
 jobs:
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
@@ -250,11 +257,27 @@ jobs:
       # drizzle-kit exits non-zero when a migration fails, which is all the ordering needs, but
       # its progress spinner swallows the Postgres error itself. A red step here with no reason
       # in the log is expected: reproduce with `npm run db:migrate` against a copy.
+      # Ticket #489: #488's deploy hung here for 35 minutes, past the job's 30-minute timeout,
+      # before GitHub force-stopped the runner — which skipped every step after it, including
+      # the one that opens an alarm issue. `timeout --kill-after=30s` bounds the whole step well
+      # inside that 30 minutes regardless of which half of `db:migrate` is stuck or why, so a
+      # hang now fails this step loudly instead, and `report` below still runs. `lock_timeout`
+      # and `statement_timeout` on the connections themselves (`db/bounded-timeouts.ts`) are the
+      # first line of defence; this is the backstop for a hang neither of those catches.
       - id: migrate
         name: Apply pending migrations
         env:
           DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
-        run: npm run db:migrate
+        run: |
+          set -uo pipefail
+          timeout --kill-after=30s 10m npm run db:migrate
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+              echo "::error::Apply pending migrations timed out after 10 minutes"
+            fi
+            exit 1
+          fi
 
       # Ticket #188's guarantee, checked here rather than in the preflight: migration 0012
       # creates `rolodeck_app`, so a database that has never run it has no such role, and a
@@ -452,7 +475,15 @@ jobs:
               're-run that run rather than this one.' \
               '' \
               'A failed migration shows no Postgres error in the log, because drizzle-kit hides' \
-              'it: reproduce with `npm run db:migrate` against a copy of production.'
+              'it: reproduce with `npm run db:migrate` against a copy of production.' \
+              '' \
+              'If this says *Apply pending migrations* timed out, the log above this line has a' \
+              '"Applying pending migrations" or "Running the plain-visible-text backfill" line' \
+              'naming which half was still running, and the backfill prints one counts-only line' \
+              'per column as it finishes one — so the last line before the timeout names the' \
+              'column, too. Check whether an ingest workflow was writing the same table at that' \
+              'time; the lock_timeout and statement_timeout both halves connect with (Ticket' \
+              '#489, see db/bounded-timeouts.ts) should otherwise have failed faster and said so.'
           } > "$body"
 
           existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
