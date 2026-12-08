@@ -50,6 +50,7 @@ const workflowSchema = z.object({
       if: z.string(),
       environment: z.string(),
       env: stringMap.optional(),
+      "timeout-minutes": z.number(),
       steps: z.array(stepSchema),
     }),
   ),
@@ -80,15 +81,22 @@ describe("the production deploy workflow", () => {
     expect(jobs).toHaveLength(1);
   });
 
-  it("is triggered by a push to main and by nothing else", () => {
-    expect(workflow.on).toEqual({ push: { branches: ["main"] } });
+  it("is triggered by a push to main, or by hand, and by nothing else", () => {
+    // Ticket #489: workflow_dispatch lets a merge that never started a Deploy run (GitHub
+    // occasionally drops the push trigger) be shipped without re-pushing anything. It carries
+    // no `branches` filter of its own — workflow_dispatch has none to give — which is exactly
+    // why the job's own `if:`, asserted below, checks the ref rather than trusting the trigger.
+    expect(workflow.on).toEqual({
+      push: { branches: ["main"] },
+      workflow_dispatch: {},
+    });
   });
 
   it("refuses to run for any other ref even if a trigger is added later", () => {
     // Exact, not `toContain`: `... || true` would contain the right words and guard nothing.
-    expect(job.if).toBe(
-      "github.event_name == 'push' && github.ref == 'refs/heads/main'",
-    );
+    // Checks only the ref, not `github.event_name`, so the same line covers a workflow_dispatch
+    // run as well as a push — a manual run against any ref but `main` still does nothing.
+    expect(job.if).toBe("github.ref == 'refs/heads/main'");
   });
 
   it("runs in the production environment, whose secrets are restricted to main", () => {
@@ -265,13 +273,39 @@ describe("the production deploy workflow", () => {
 
   it("migrates with the migration credential and never applies the test shim", () => {
     const migrate = step("migrate");
-    expect(migrate.run).toBe("npm run db:migrate");
+    expect(migrate.run ?? "").toContain("npm run db:migrate");
     expect(migrate.env).toEqual({
       DATABASE_URL: "${{ secrets.MIGRATION_DATABASE_URL }}",
     });
     for (const s of job.steps) {
       expect(s.run ?? "").not.toContain("supabase-shim");
     }
+  });
+
+  it("bounds the migrate step with a shell timeout well under the job's own timeout-minutes", () => {
+    // Ticket #489: the migration step hung past this field's own 30-minute limit, so GitHub
+    // force-stopped the runner rather than failing the step, which skipped the failure report.
+    // `timeout --kill-after=<grace>s <minutes>m` has to both appear and leave enough headroom
+    // that a fast failure, not another force-stop, is what ends a hang.
+    const migrate = step("migrate");
+    const match =
+      /timeout --kill-after=(\d+)s (\d+)m\s+npm run db:migrate/.exec(
+        migrate.run ?? "",
+      );
+    expect(match).not.toBeNull();
+    const [, killAfterSeconds, timeoutMinutes] = match!;
+    const shellTimeoutMinutes =
+      Number(timeoutMinutes) + Number(killAfterSeconds) / 60;
+    expect(shellTimeoutMinutes).toBeGreaterThan(0);
+    expect(shellTimeoutMinutes).toBeLessThan(job["timeout-minutes"]);
+
+    // Both ways `timeout` can report it killed the command: 124 if the command heeded the
+    // first signal, 137 if it took `--kill-after`'s SIGKILL instead. Either way the step must
+    // still fail (non-zero exit), which is what lets `report`'s `failure() || cancelled()`
+    // see it, rather than the job having to be cancelled by its own 30-minute timeout.
+    expect(migrate.run ?? "").toContain("-eq 124");
+    expect(migrate.run ?? "").toContain("-eq 137");
+    expect(migrate.run ?? "").toContain("exit 1");
   });
 
   it("sets exactly the three variables the running app reads", () => {

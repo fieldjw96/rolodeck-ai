@@ -4,8 +4,11 @@ This is a standard Next.js App Router project. `vercel.json` pins the install co
 build command (`npm run build`) and the output directory (`.next`); `package.json`'s
 `engines.node` pins the Node version, so Vercel builds with the same one CI does.
 
-**Merging to `main` is deploying.** `.github/workflows/deploy.yml` runs on every push to `main`
-and on nothing else, and stops at the first step that fails:
+**Merging to `main` is deploying.** `.github/workflows/deploy.yml` runs on every push to `main`,
+and on nothing else but a manual `workflow_dispatch` run against `main` (Ticket #489, for a
+merge that never started one — GitHub Actions occasionally drops a push trigger; the Actions
+tab's **Run workflow** button on this file, against the `main` branch, is the manual run), and
+stops at the first step that fails:
 
 1. Installs dependencies, the Vercel CLI among them, and the smoke test's browser, with no
    secret in the environment. Then it checks the commit is still the tip of `origin/main`,
@@ -18,7 +21,15 @@ and on nothing else, and stops at the first step that fails:
    failing if Vercel holds `SUPABASE_SECRET_KEY` or `SUPABASE_DB_URL`, and checks the two
    browser-visible ones round-trip exactly. Vercel applies them to new deployments only, so
    this changes nothing already serving.
-3. Applies pending migrations with `npm run db:migrate`. Production is a real Supabase
+3. Applies pending migrations with `npm run db:migrate`, wrapped in a 10-minute shell `timeout`
+   (Ticket #489) so a hang fails this step well before the job's own 30-minute timeout, rather
+   than being force-stopped by GitHub after it, which skips every step after it, including the
+   one that opens an alarm issue — exactly what happened in the run for #488. Both halves of
+   `db:migrate` — `drizzle-kit migrate` and `scripts/backfill-plain-visible-text.ts` — also
+   connect with `lock_timeout` and `statement_timeout` set, so a statement stuck on a row lock
+   held by a concurrent write fails with Postgres's own error well inside that 10 minutes; see
+   `db/bounded-timeouts.ts`. The backfill logs one counts-only line per column as it finishes,
+   so the log says which column a hang or failure was in. Production is a real Supabase
    project, so `db/testing/supabase-shim.sql` is never applied to it.
 4. Now that migrations have run, checks `SUPABASE_POOLER_URL` logs in as `rolodeck_app` and
    not `postgres`. Failing here costs nothing further: migrations are idempotent and
@@ -161,11 +172,20 @@ The `build-with-documented-env` job in CI keeps `.env.example` honest: it builds
 `.env.example`'s variables set, in a job with nothing else in its environment, so a variable
 the app secretly needed but nobody documented fails there instead of in production.
 
-## Break glass: deploying by hand
+## Running a deploy by hand
+
+A merge that never started a Deploy run — Ticket #489's #487, where GitHub appears to have
+dropped the push trigger — gets one from the Actions tab: open `Deploy`, **Run workflow**,
+branch `main`. The job's `if:` and the `production` environment's branch restriction both still
+apply, so running it against any other branch does nothing. Everything in the numbered list
+above runs exactly as it would for a push, tip-of-`main` checks included.
+
+## Break glass: deploying by hand outside GitHub Actions
 
 `C:\agent-runs\deploy-rolodeck.ps1` on the operations machine deploys the current `origin/main`
 from there, reading `C:\agent-secrets\rolodeck-ai.env`. Use it when GitHub Actions is down, or
-when the workflow itself is what broke:
+when the workflow itself is what broke — a manual `workflow_dispatch` run is the right tool for
+nearly everything else, including a merge that simply never got a Deploy run:
 
 ```
 powershell -ExecutionPolicy Bypass -File C:\agent-runs\deploy-rolodeck.ps1
