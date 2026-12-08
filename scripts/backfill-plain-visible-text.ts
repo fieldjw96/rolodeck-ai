@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
+import { withBoundedTimeouts } from "../db/bounded-timeouts";
 import {
   backfillPlainVisibleTextOnce,
   PLAIN_VISIBLE_TEXT_BACKFILL_V3,
@@ -41,19 +42,25 @@ async function main(): Promise<void> {
     );
   }
 
-  const client = postgres(url, { prepare: false });
+  // Ticket #489: bounded so a row lock a concurrent write holds fails this connection loudly
+  // instead of hanging it, the same as `drizzle-kit migrate`'s own connection gets from
+  // `drizzle.config.ts`. See `db/bounded-timeouts.ts`.
+  const client = postgres(withBoundedTimeouts(url), { prepare: false });
 
   try {
     const db = drizzle(client, { schema });
+    // Ticket #489: one counts-only line per column as it finishes, rather than a single
+    // summary a hang never reaches — never a live Catalogue row's own text, per CLAUDE.md.
     const reports = await backfillPlainVisibleTextOnce(
       db,
       PLAIN_VISIBLE_TEXT_BACKFILL_V3,
+      (report) => console.log(summariseBackfill([report])),
     );
-    console.log(
-      reports === null
-        ? `${PLAIN_VISIBLE_TEXT_BACKFILL_V3} backfill already ran; skipping.`
-        : summariseBackfill(reports),
-    );
+    if (reports === null) {
+      console.log(
+        `${PLAIN_VISIBLE_TEXT_BACKFILL_V3} backfill already ran; skipping.`,
+      );
+    }
   } finally {
     await client.end();
   }
