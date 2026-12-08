@@ -1,5 +1,9 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
+import {
+  MIGRATION_LOCK_TIMEOUT,
+  MIGRATION_STATEMENT_TIMEOUT,
+} from "./bounded-timeouts";
 import { nameKeyOfText } from "../lib/ingest/luma-event-hosts";
 import {
   plainVisibleText,
@@ -14,6 +18,29 @@ import {
   oneTimeBackfills,
   profiles,
 } from "./schema";
+
+/**
+ * The first statement of every backfill transaction below (Ticket #489), so a row lock held by
+ * a concurrent write — the app, or an ingest run — makes the backfill fail with Postgres's own
+ * lock-timeout error instead of hanging, and a statement that is simply slow for some other
+ * reason still gives up eventually. `SET LOCAL`, not a startup parameter on the connection URL:
+ * this is the fallback that still works even if whatever sits in front of Postgres does not
+ * forward an unrecognised one — see `db/bounded-timeouts.ts`, which
+ * `scripts/backfill-plain-visible-text.ts` also uses for the connection itself. The values are
+ * fixed string literals this module owns, not external input, so inlining them with `sql.raw`
+ * rather than binding them as query parameters — which `SET` does not accept — is safe.
+ */
+const SET_LOCK_TIMEOUT = sql.raw(
+  `SET LOCAL lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`,
+);
+const SET_STATEMENT_TIMEOUT = sql.raw(
+  `SET LOCAL statement_timeout = '${MIGRATION_STATEMENT_TIMEOUT}'`,
+);
+
+async function setBoundedTimeouts(tx: Database): Promise<void> {
+  await tx.execute(SET_LOCK_TIMEOUT);
+  await tx.execute(SET_STATEMENT_TIMEOUT);
+}
 
 /**
  * Migration `0025` (and, for the stricter sanitiser Ticket #469 hardened, migration `0026`
@@ -109,6 +136,8 @@ async function backfillRequiredColumn<Row extends { readonly id: string }>(
   let changedForInvisibleCharactersOnly = 0;
 
   await db.transaction(async (tx) => {
+    await setBoundedTimeouts(tx);
+
     for (const row of rows) {
       const sanitised = plainVisibleText(row.value);
 
@@ -161,6 +190,8 @@ async function backfillNullableColumn<Row extends { readonly id: string }>(
   let changedForInvisibleCharactersOnly = 0;
 
   await db.transaction(async (tx) => {
+    await setBoundedTimeouts(tx);
+
     for (const row of rows) {
       if (row.value === null) {
         unchanged += 1;
@@ -330,6 +361,8 @@ async function backfillProfilesName(db: Database): Promise<BackfillReport> {
   );
 
   await db.transaction(async (tx) => {
+    await setBoundedTimeouts(tx);
+
     for (const row of rows) {
       const sanitised = plainVisibleText(row.value);
 
@@ -432,6 +465,8 @@ async function backfillProfilesFounders(db: Database): Promise<BackfillReport> {
   let changedForInvisibleCharactersOnly = 0;
 
   await db.transaction(async (tx) => {
+    await setBoundedTimeouts(tx);
+
     for (const row of rows) {
       if (row.value === null) {
         unchanged += 1;
@@ -521,21 +556,35 @@ async function backfillJobPostingsLocation(
  * untouched — safe to simply re-run, per the module comment. Ticket #481 adds `profiles.name`,
  * `profiles.founders`, `job_postings.title` and `job_postings.location` after the columns
  * Tickets #453 and #469 already covered.
+ *
+ * `onColumnComplete`, if given, is called with each column's report as soon as that column's
+ * transaction has committed (Ticket #489) — so a deploy log shows which columns already
+ * finished before the one that hangs or fails, rather than only a single summary line printed
+ * at the very end that a hang never reaches.
  */
 export async function backfillPlainVisibleText(
   db: Database,
+  onColumnComplete?: (report: BackfillReport) => void,
 ): Promise<readonly BackfillReport[]> {
-  return [
-    await backfillProfilesDescription(db),
-    await backfillProfilesName(db),
-    await backfillProfilesFounders(db),
-    await backfillNewsArticlesTitle(db),
-    await backfillNewsArticlesDescription(db),
-    await backfillNewsItemsTitle(db),
-    await backfillNewsItemsDescription(db),
-    await backfillJobPostingsTitle(db),
-    await backfillJobPostingsLocation(db),
+  const columns = [
+    backfillProfilesDescription,
+    backfillProfilesName,
+    backfillProfilesFounders,
+    backfillNewsArticlesTitle,
+    backfillNewsArticlesDescription,
+    backfillNewsItemsTitle,
+    backfillNewsItemsDescription,
+    backfillJobPostingsTitle,
+    backfillJobPostingsLocation,
   ];
+
+  const reports: BackfillReport[] = [];
+  for (const backfillColumn of columns) {
+    const report = await backfillColumn(db);
+    reports.push(report);
+    onColumnComplete?.(report);
+  }
+  return reports;
 }
 
 /**
@@ -587,16 +636,19 @@ export async function plainVisibleTextBackfillHasRun(
  * backfill rather than skipping it half-done. Defaults to `PLAIN_VISIBLE_TEXT_BACKFILL_V3`, the
  * marker this Ticket's re-run uses, rather than to an earlier Ticket's marker, which a
  * production database has already written and would otherwise make this a permanent no-op.
+ *
+ * `onColumnComplete` is passed straight through to `backfillPlainVisibleText`; see there.
  */
 export async function backfillPlainVisibleTextOnce(
   db: Database,
   markerName: string = PLAIN_VISIBLE_TEXT_BACKFILL_V3,
+  onColumnComplete?: (report: BackfillReport) => void,
 ): Promise<readonly BackfillReport[] | null> {
   if (await plainVisibleTextBackfillHasRun(db, markerName)) {
     return null;
   }
 
-  const reports = await backfillPlainVisibleText(db);
+  const reports = await backfillPlainVisibleText(db, onColumnComplete);
   await db.insert(oneTimeBackfills).values({ name: markerName });
   return reports;
 }
