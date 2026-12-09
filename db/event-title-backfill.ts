@@ -55,7 +55,10 @@ export async function backfillEventTitleTrailingDate(
 
       const query =
         lastId === ""
-          ? tx.select({ id: events.id, name: events.name }).from(events).limit(BATCH_SIZE)
+          ? tx
+              .select({ id: events.id, name: events.name })
+              .from(events)
+              .limit(BATCH_SIZE)
           : tx
               .select({ id: events.id, name: events.name })
               .from(events)
@@ -108,7 +111,8 @@ export async function backfillEventTitleTrailingDate(
   };
 }
 
-export const EVENT_TITLE_TRAILING_DATE_BACKFILL_V1 = "event-title-trailing-date-v1";
+export const EVENT_TITLE_TRAILING_DATE_BACKFILL_V1 =
+  "event-title-trailing-date-v1";
 
 /** Whether the event title backfill has already completed before. */
 export async function eventTitleBackfillHasRun(
@@ -145,6 +149,8 @@ export async function backfillEventTitleTrailingDateOnce(
 /**
  * Format the backfill report for logging: counts only, no row content per CLAUDE.md.
  */
-export function summariseEventTitleBackfill(report: EventTitleBackfillReport): string {
+export function summariseEventTitleBackfill(
+  report: EventTitleBackfillReport,
+): string {
   return `events.name: scanned ${report.scanned}, changed ${report.changed}, unchanged ${report.unchanged}`;
 }
