@@ -965,3 +965,43 @@ describe("the Listing a group is shown as", () => {
     expect(collapseEventGroup([only])).toBe(only);
   });
 });
+
+describe("Ticket #491: stripping trailing dates from stored titles", () => {
+  it("joins two Listings where one has a leaked trailing date and both have clean title + start + venue", () => {
+    // Before backfill: Meta Event Listing has a leaked date in the title
+    const metaWithLeakedDate = row("meta-luma", {
+      source: "luma-ai-events-sf",
+      externalId: "https://luma.com/meta-ai-infrastructure",
+      name: "A Priority Queue Became the Backbone of Meta's AI Infrastructure, Mon, Dec 7, 2026, 7:00 PM",
+      startDate: "2026-12-07",
+      startTime: "19:00",
+      location: "San Francisco, CA",
+      url: "https://luma.com/meta-ai-infrastructure",
+    });
+
+    // Another Source lists the same Event without the leaked date
+    const metaClean = row("meta-another", {
+      source: "cerebral-valley-sf",
+      externalId: "https://example.com/meta-ai-infrastructure",
+      name: "A Priority Queue Became the Backbone of Meta's AI Infrastructure",
+      startDate: "2026-12-07",
+      startTime: "19:00",
+      location: "San Francisco, CA",
+      url: "https://example.com/meta-ai-infrastructure",
+    });
+
+    // Both before and after stripping: they should be in the same group because
+    // normalisedEventTitle drops punctuation and collapses whitespace, so
+    // "Mon, Dec 7, 2026, 7:00 PM" normalises to "mon dec 7 2026 7 00 pm"
+    // which is different from the clean title's normalisation. After stripping,
+    // both have identical normalised titles and both have matching start and venue,
+    // so they group together.
+    expect(resolveEvents([metaWithLeakedDate, metaClean]).groups).toEqual([
+      ["meta-another", "meta-luma"],
+    ]);
+
+    expect(resolveEvents([metaWithLeakedDate, metaClean]).joins).toEqual([
+      { rule: "title+start+venue", ids: ["meta-another", "meta-luma"] },
+    ]);
+  });
+});

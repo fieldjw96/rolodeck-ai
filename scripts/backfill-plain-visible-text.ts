@@ -7,6 +7,11 @@ import {
   PLAIN_VISIBLE_TEXT_BACKFILL_V3,
   summariseBackfill,
 } from "../db/plain-visible-text-backfill";
+import {
+  backfillEventTitleTrailingDateOnce,
+  EVENT_TITLE_TRAILING_DATE_BACKFILL_V1,
+  summariseEventTitleBackfill,
+} from "../db/event-title-backfill";
 import * as schema from "../db/schema";
 
 /**
@@ -59,6 +64,17 @@ async function main(): Promise<void> {
     if (reports === null) {
       console.log(
         `${PLAIN_VISIBLE_TEXT_BACKFILL_V3} backfill already ran; skipping.`,
+      );
+    }
+    // Ticket #491: backfill event titles to strip trailing dates
+    const titleReport = await backfillEventTitleTrailingDateOnce(
+      db,
+      EVENT_TITLE_TRAILING_DATE_BACKFILL_V1,
+      (report) => console.log(summariseEventTitleBackfill(report)),
+    );
+    if (titleReport === null) {
+      console.log(
+        `${EVENT_TITLE_TRAILING_DATE_BACKFILL_V1} backfill already ran; skipping.`,
       );
     }
   } finally {
