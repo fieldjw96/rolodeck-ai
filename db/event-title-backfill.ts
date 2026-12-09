@@ -58,11 +58,13 @@ export async function backfillEventTitleTrailingDate(
           ? tx
               .select({ id: events.id, name: events.name })
               .from(events)
+              .orderBy(events.id)
               .limit(BATCH_SIZE)
           : tx
               .select({ id: events.id, name: events.name })
               .from(events)
               .where(gt(events.id, lastId))
+              .orderBy(events.id)
               .limit(BATCH_SIZE);
 
       const batch = await query;
