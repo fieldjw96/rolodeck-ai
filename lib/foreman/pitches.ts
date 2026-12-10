@@ -33,8 +33,7 @@ export type Pitch = {
 };
 
 export type ParsedPitches =
-  | { ok: true; pitches: Pitch[] }
-  | { ok: false; reason: string };
+  { ok: true; pitches: Pitch[] } | { ok: false; reason: string };
 
 /** Marks a Pitch issue with the day it was filed, so a later Scout can find its history. */
 export const pitchMarker = (date: string): string =>
@@ -94,25 +93,39 @@ export function parsePitches(output: string): ParsedPitches {
   try {
     raw = JSON.parse(output.slice(start + PITCHES_START.length, end).trim());
   } catch (err) {
-    return { ok: false, reason: `the marked block is not JSON: ${(err as Error).message}` };
+    return {
+      ok: false,
+      reason: `the marked block is not JSON: ${(err as Error).message}`,
+    };
   }
 
-  if (!Array.isArray(raw)) return { ok: false, reason: "the marked block is not a JSON array" };
+  if (!Array.isArray(raw))
+    return { ok: false, reason: "the marked block is not a JSON array" };
   if (raw.length !== PITCHES_PER_DAY) {
-    return { ok: false, reason: `expected ${PITCHES_PER_DAY} Pitches, got ${raw.length}` };
+    return {
+      ok: false,
+      reason: `expected ${PITCHES_PER_DAY} Pitches, got ${raw.length}`,
+    };
   }
 
   const pitches: Pitch[] = [];
   for (const [i, entry] of raw.entries()) {
     const p = (entry ?? {}) as Record<string, unknown>;
     for (const field of ["title", "problem", "proposal", "evidence"] as const) {
-      if (!nonEmpty(p[field])) return { ok: false, reason: `Pitch ${i + 1} has no ${field}` };
+      if (!nonEmpty(p[field]))
+        return { ok: false, reason: `Pitch ${i + 1} has no ${field}` };
     }
     if (!PITCH_KINDS.includes(p.kind as Pitch["kind"])) {
-      return { ok: false, reason: `Pitch ${i + 1} kind must be one of ${PITCH_KINDS.join(", ")}` };
+      return {
+        ok: false,
+        reason: `Pitch ${i + 1} kind must be one of ${PITCH_KINDS.join(", ")}`,
+      };
     }
     if (!PITCH_SIZES.includes(p.size as Pitch["size"])) {
-      return { ok: false, reason: `Pitch ${i + 1} size must be one of ${PITCH_SIZES.join(", ")}` };
+      return {
+        ok: false,
+        reason: `Pitch ${i + 1} size must be one of ${PITCH_SIZES.join(", ")}`,
+      };
     }
     pitches.push({
       title: (p.title as string).trim(),
@@ -196,7 +209,10 @@ export type PitchIssue = { labels: string[]; body: string; createdAt: string };
  * existed, or one the laptop Foreman filed using a different mechanism).
  */
 export function pitchDateOf(issue: PitchIssue): string {
-  return PITCH_MARKER_PATTERN.exec(issue.body)?.[1] ?? pacificDate(new Date(issue.createdAt));
+  return (
+    PITCH_MARKER_PATTERN.exec(issue.body)?.[1] ??
+    pacificDate(new Date(issue.createdAt))
+  );
 }
 
 /**
@@ -209,5 +225,7 @@ export function alreadyFiledToday(
   issues: readonly PitchIssue[],
   today: string,
 ): boolean {
-  return issues.some((issue) => issue.labels.includes(PITCH) && pitchDateOf(issue) === today);
+  return issues.some(
+    (issue) => issue.labels.includes(PITCH) && pitchDateOf(issue) === today,
+  );
 }

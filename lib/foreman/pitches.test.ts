@@ -35,9 +35,16 @@ const wrapped = (pitches: unknown): string =>
 
 describe("parsePitches", () => {
   it("accepts exactly three well-formed Pitches", () => {
-    const three = [validPitch({ title: "A" }), validPitch({ title: "B" }), validPitch({ title: "C" })];
+    const three = [
+      validPitch({ title: "A" }),
+      validPitch({ title: "B" }),
+      validPitch({ title: "C" }),
+    ];
     const result = parsePitches(wrapped(three));
-    expect(result).toMatchObject({ ok: true, pitches: [{ title: "A" }, { title: "B" }, { title: "C" }] });
+    expect(result).toMatchObject({
+      ok: true,
+      pitches: [{ title: "A" }, { title: "B" }, { title: "C" }],
+    });
   });
 
   it("uses the last marked block when the output repeats the markers", () => {
@@ -52,23 +59,39 @@ describe("parsePitches", () => {
   it("rejects a count other than three", () => {
     const two = [validPitch(), validPitch()];
     const result = parsePitches(wrapped(two));
-    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining("got 2") });
+    expect(result).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("got 2"),
+    });
   });
 
   it("rejects output with no marked block", () => {
     const result = parsePitches("just some prose with no markers");
-    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining("no marked block") });
+    expect(result).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("no marked block"),
+    });
   });
 
   it("rejects a marked block that is not valid JSON", () => {
     const result = parsePitches(`${PITCHES_START}\nnot json\n${PITCHES_END}`);
-    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining("not JSON") });
+    expect(result).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("not JSON"),
+    });
   });
 
   it("rejects a Pitch missing a required field", () => {
-    const missingEvidence = [validPitch(), validPitch(), validPitch({ evidence: "" })];
+    const missingEvidence = [
+      validPitch(),
+      validPitch(),
+      validPitch({ evidence: "" }),
+    ];
     const result = parsePitches(wrapped(missingEvidence));
-    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining("Pitch 3 has no evidence") });
+    expect(result).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("Pitch 3 has no evidence"),
+    });
   });
 
   it("rejects an invalid kind or size", () => {
@@ -93,7 +116,13 @@ describe("alreadyFiledToday", () => {
     expect(alreadyFiledToday([], today)).toBe(false);
     expect(
       alreadyFiledToday(
-        [{ labels: ["bug"], body: pitchMarker(today), createdAt: "2026-12-07T15:00:00Z" }],
+        [
+          {
+            labels: ["bug"],
+            body: pitchMarker(today),
+            createdAt: "2026-12-07T15:00:00Z",
+          },
+        ],
         today,
       ),
     ).toBe(false);
@@ -102,7 +131,13 @@ describe("alreadyFiledToday", () => {
   it("is true when a pitch-labelled issue carries today's marker", () => {
     expect(
       alreadyFiledToday(
-        [{ labels: ["pitch"], body: `${pitchMarker(today)}\nbody text`, createdAt: "2026-12-07T15:00:00Z" }],
+        [
+          {
+            labels: ["pitch"],
+            body: `${pitchMarker(today)}\nbody text`,
+            createdAt: "2026-12-07T15:00:00Z",
+          },
+        ],
         today,
       ),
     ).toBe(true);
@@ -111,7 +146,13 @@ describe("alreadyFiledToday", () => {
   it("is false when the marker names a different day", () => {
     expect(
       alreadyFiledToday(
-        [{ labels: ["pitch"], body: pitchMarker("2026-12-03"), createdAt: "2026-12-07T15:00:00Z" }],
+        [
+          {
+            labels: ["pitch"],
+            body: pitchMarker("2026-12-03"),
+            createdAt: "2026-12-07T15:00:00Z",
+          },
+        ],
         today,
       ),
     ).toBe(false);
@@ -121,7 +162,13 @@ describe("alreadyFiledToday", () => {
     // 2026-12-07T15:00:00Z is 2026-12-07 07:00 Pacific (PST, UTC-8).
     expect(
       alreadyFiledToday(
-        [{ labels: ["pitch"], body: "no marker here", createdAt: "2026-12-07T15:00:00Z" }],
+        [
+          {
+            labels: ["pitch"],
+            body: "no marker here",
+            createdAt: "2026-12-07T15:00:00Z",
+          },
+        ],
         today,
       ),
     ).toBe(true);
@@ -129,7 +176,13 @@ describe("alreadyFiledToday", () => {
     // 2026-12-08T09:00:00Z is 2026-12-08 01:00 Pacific — the next Pacific day, not today.
     expect(
       alreadyFiledToday(
-        [{ labels: ["pitch"], body: "no marker here", createdAt: "2026-12-08T09:00:00Z" }],
+        [
+          {
+            labels: ["pitch"],
+            body: "no marker here",
+            createdAt: "2026-12-08T09:00:00Z",
+          },
+        ],
         today,
       ),
     ).toBe(false);
@@ -141,25 +194,37 @@ describe("expiredPitches", () => {
   const now = new Date("2026-12-07T20:00:00Z");
 
   it("expires an older, undecided, long-open Pitch", () => {
-    const open = [{ number: 1, labels: ["pitch"], createdAt: "2026-12-03T10:00:00Z" }];
+    const open = [
+      { number: 1, labels: ["pitch"], createdAt: "2026-12-03T10:00:00Z" },
+    ];
     expect(expiredPitches(open, today, now)).toEqual([1]);
   });
 
   it("never expires a Pitch labelled pitch:picked", () => {
-    const open = [{ number: 1, labels: ["pitch", PITCH_PICKED], createdAt: "2026-12-03T10:00:00Z" }];
+    const open = [
+      {
+        number: 1,
+        labels: ["pitch", PITCH_PICKED],
+        createdAt: "2026-12-03T10:00:00Z",
+      },
+    ];
     expect(expiredPitches(open, today, now)).toEqual([]);
   });
 
   it("does not expire a Pitch open for under PITCH_MIN_OPEN_HOURS", () => {
     // Filed Pacific-yesterday but only eight hours before `now`.
-    const open = [{ number: 1, labels: ["pitch"], createdAt: "2026-12-07T12:00:00Z" }];
+    const open = [
+      { number: 1, labels: ["pitch"], createdAt: "2026-12-07T12:00:00Z" },
+    ];
     expect(expiredPitches(open, today, now)).toEqual([]);
   });
 
   it("does not expire a Pitch filed today, even if open for over PITCH_MIN_OPEN_HOURS", () => {
     // 2026-12-07T08:00:00Z is Pacific midnight on `today`, twelve hours before `now`: old
     // enough by the hour rule alone, but still today's Pacific date rather than an earlier one.
-    const open = [{ number: 1, labels: ["pitch"], createdAt: "2026-12-07T08:00:00Z" }];
+    const open = [
+      { number: 1, labels: ["pitch"], createdAt: "2026-12-07T08:00:00Z" },
+    ];
     expect(expiredPitches(open, today, now)).toEqual([]);
   });
 });

@@ -1,0 +1,165 @@
+# Ticket #498: a backup for the laptop Foreman's Scout, for the Mondays and Thursdays it
+# doesn't run — most commonly because the laptop is off. The laptop Foreman (repo
+# `fieldjw96/foreman`) keeps running unchanged; this workflow and it are coordinated only
+# through GitHub, never through shared code or shared state: the Pitch issues themselves and
+# their `<!-- foreman:pitch YYYY-MM-DD -->` marker (`pitchMarker` in foreman's `src/scout.ts`,
+# ported into `lib/foreman/pitches.ts`).
+#
+# Same shape as a Scout: it reads the repo and proposes work, it changes nothing itself, and
+# a plain step — never the model's own say-so — parses, files and expires. See
+# `buildScoutPrompt` and `parsePitches` in foreman's `src/prompt.ts` and `src/scout.ts`.
+#
+# 1. hour_gate: a plain step that only lets the run continue at 13:00 Pacific. GitHub evaluates
+#    `schedule` in UTC, so the two cron entries below are 13:00 PST and 13:00 PDT; this is what
+#    keeps the batch from shifting by an hour across the daylight-saving boundary.
+# 2. already_filed: a plain step — the backup rule. If a `pitch`-labelled issue already carries
+#    today's marker (or, lacking one, was created today Pacific), there is nothing to back up:
+#    the run exits here without starting Claude or touching any older Pitch.
+# 3. scout: `anthropics/claude-code-action@v1` running Foreman's own Scout prompt, read-only,
+#    on the strongest model. It prints its Pitches between `<<<PITCHES` and `PITCHES>>>` as the
+#    last thing it says and changes nothing else.
+# 4. apply: a plain step that reads the Scout's execution log, runs the ported `parsePitches`
+#    against it, and only on a valid batch expires the undecided older Pitches and files the
+#    new ones. A Scout that produced nothing valid leaves everything as it was.
+#
+# No secret beyond the existing CLAUDE_CODE_OAUTH_TOKEN is used anywhere in this file; GH_TOKEN
+# is the job's own automatic token, not a repository secret.
+
+name: Cloud Foreman Scout
+
+on:
+  schedule:
+    - cron: "0 21 * * 1,4" # 13:00 PST (UTC-8), Mondays and Thursdays
+    - cron: "0 20 * * 1,4" # 13:00 PDT (UTC-7), Mondays and Thursdays
+  workflow_dispatch: {}
+
+concurrency:
+  group: cloud-foreman-scout
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # A manual workflow_dispatch run is for testing or forcing a batch, so it bypasses the
+      # hour check; the schedule's two cron entries are what it exists to filter between.
+      - name: Only run at 13:00 Pacific
+        id: hour_gate
+        run: |
+          hour=$(TZ="America/Los_Angeles" date +%H)
+          today=$(TZ="America/Los_Angeles" date +%F)
+          echo "date=$today" >> "$GITHUB_OUTPUT"
+          if [ "$hour" = "13" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            echo "Current Pacific hour is $hour, not 13; one of the two cron entries fires an hour off the daylight-saving boundary and is expected to skip."
+          fi
+
+      - name: Check whether a Pitch was already filed today
+        id: already_filed
+        if: steps.hour_gate.outputs.proceed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PACIFIC_DATE: ${{ steps.hour_gate.outputs.date }}
+        run: npm run foreman:scout:check
+
+      - name: Scout
+        id: scout
+        if: steps.hour_gate.outputs.proceed == 'true' && steps.already_filed.outputs.already_filed != 'true'
+        # Mirrors claude-review.yml's own continue-on-error: a crashing agent step must not
+        # itself fail the job, because the "apply" step below is what decides whether there is
+        # anything to report, and a Scout that produced a usable answer before crashing
+        # afterwards should still be read.
+        continue-on-error: true
+        env:
+          # For the Bash(gh ...) tools below. Not the action's own `github_token:` input, which
+          # is deliberately not set: the Scout changes nothing on GitHub, so it needs none of
+          # the write access that input would grant the action itself.
+          GH_TOKEN: ${{ github.token }}
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            You are the Scout for ${{ github.repository }}. Your job today, ${{ steps.hour_gate.outputs.date }}, is to propose exactly 3
+            fixes or features worth building next. Jack reads them this morning and picks which become
+            Tickets for the engineering agents. You change nothing: no files, no issues, no comments.
+
+            You are in a read-only checkout of the repo's main branch on local disk.
+
+            Learn the product first:
+            1. Read CLAUDE.md, CONTEXT.md, README.md and every ADR under docs/. Use the vocabulary
+               CONTEXT.md defines. An ADR is a decision already made: never pitch against one.
+            2. Read enough of the code to know what actually exists, not what the docs hope exists.
+            3. Read what is already in flight, so you do not pitch it again:
+                 gh issue list --repo ${{ github.repository }} --state open --limit 100
+                 gh pr list --repo ${{ github.repository }} --state merged --limit 30
+            4. Read every past Pitch: gh issue list --repo ${{ github.repository }} --label pitch --state all --limit 100 --json number,title,state,stateReason,labels
+               - Open, or labelled pitch:picked: already on the table. Do not repeat it.
+               - Closed as not planned with no "Expired" comment: Jack rejected it. Do not pitch it or
+                 a near variant, and read the rejections together for what they say about his taste.
+               - Closed as not planned with an "Expired" comment: nobody decided. Pitch it again only
+                 if you now have stronger evidence for it.
+            5. If the README names a live site, you may fetch it and look at what a user actually sees.
+
+            What makes a good Pitch:
+            - It moves the product toward what its docs say it is for. Bugs a user would hit and gaps
+              between the stated purpose and the shipped product beat polish.
+            - It rests on evidence you can point at: a file and line, an issue, an ADR, a page on the
+              live site. A Pitch you cannot ground is a guess; leave it out.
+            - It is one piece of work a single agent could finish in under an hour, or it says plainly
+              that it is larger and why it is still worth it.
+            - The three are different from each other. Mix fixes and features when the repo supports it.
+
+            When you are done, end your reply with the three Pitches as a JSON array between these
+            markers, each on its own line, with nothing after the closing marker:
+
+            <<<PITCHES
+            [
+              {
+                "title": "short imperative title, under 70 characters",
+                "kind": "fix" or "feature",
+                "problem": "what is wrong or missing today, and who it affects",
+                "proposal": "what to build, in a few sentences. Not acceptance criteria.",
+                "evidence": "the files, issues, ADRs or pages that show the problem is real",
+                "size": "small", "medium" or "large"
+              }
+            ]
+            PITCHES>>>
+
+            Exactly 3. Anything else is discarded and nothing reaches Jack today.
+          # The Scout reads CLAUDE.md, CONTEXT.md, README.md, every ADR, past Pitches and open
+          # issues/pull requests before it writes a word, which costs more turns than a diff
+          # review does; 150 leaves room for that without leaving a runaway Scout unbounded.
+          claude_args: |
+            --model claude-opus-5
+            --max-turns 150
+            --allowedTools "Read,Glob,Grep,WebFetch,WebSearch,Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh pr list:*),Bash(gh pr view:*),Bash(git log:*),Bash(git show:*)"
+
+      - name: Parse, file and expire
+        id: apply
+        if: steps.hour_gate.outputs.proceed == 'true' && steps.already_filed.outputs.already_filed != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PACIFIC_DATE: ${{ steps.hour_gate.outputs.date }}
+          EXECUTION_FILE: ${{ steps.scout.outputs.execution_file }}
+        run: npm run foreman:scout:apply
