@@ -29,11 +29,15 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  # To arm auto-merge, update stale branches, read pull requests and their checks, and post
+  # comments on them.
   pull-requests: write
+  # To read and comment on the Ticket a pull request closes, including its status label.
   issues: write
   # Only `pulls/{number}/update-branch` needs this: it lands a merge commit on the pull
   # request's branch.
   contents: write
+  # To read check status.
   actions: read
 
 jobs:
