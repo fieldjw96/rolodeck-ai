@@ -60,7 +60,6 @@ const workflowSchema = z.looseObject({
       workflows: z.array(z.string()),
       types: z.array(z.string()),
     }),
-    pull_request_review: z.looseObject({ types: z.array(z.string()) }),
     workflow_dispatch: z.unknown(),
   }),
   concurrency: z.object({
@@ -107,10 +106,9 @@ describe("the cloud fix workflow's triggers", () => {
     expect(everyMinutes).toBeLessThan(BACKUP_DELAY_MINUTES);
   });
 
-  it("also wakes on the three things that make a pull request need a fix", () => {
+  it("also wakes when CI finishes and when the Gate posts its verdict", () => {
     expect(workflow.on.workflow_run.workflows).toEqual(["CI", "Claude Review"]);
     expect(workflow.on.workflow_run.types).toEqual(["completed"]);
-    expect(workflow.on.pull_request_review.types).toEqual(["submitted"]);
   });
 
   it("names the two workflows it waits on exactly as those files name themselves", () => {
@@ -137,15 +135,26 @@ describe("the cloud fix workflow's triggers", () => {
     );
   });
 
-  it("is triggered by nothing else, and never by a push", () => {
-    expect(Object.keys(workflow.on).sort()).toEqual(
-      [
-        "pull_request_review",
-        "schedule",
-        "workflow_dispatch",
-        "workflow_run",
-      ].sort(),
-    );
+  // The sweep must run the default branch's copy of this file, because that is the copy whose
+  // rules are not editable by the branch whose Ticket it claims — and because a job of it that
+  // went red on a pull request would be a red check both Foremen read as "this needs a fix".
+  // Every trigger above starts from the default branch; a pull-request event does not, which
+  // is why `pull_request_review` is not among them. See the comment in the workflow.
+  it("is triggered by nothing that runs the reviewed branch's own copy of it", () => {
+    expect(Object.keys(workflow.on).sort()).toEqual([
+      "schedule",
+      "workflow_dispatch",
+      "workflow_run",
+    ]);
+    for (const event of [
+      "pull_request",
+      "pull_request_review",
+      "pull_request_target",
+      "push",
+      "issue_comment",
+    ]) {
+      expect(Object.keys(workflow.on)).not.toContain(event);
+    }
   });
 });
 

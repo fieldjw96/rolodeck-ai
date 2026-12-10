@@ -27,6 +27,7 @@ import {
   type OpenPullRequest,
   buildFixPrompt,
   claimComment,
+  codeChecks,
   decideFix,
   needsReviewRequest,
   orderCandidates,
@@ -357,21 +358,18 @@ async function select(): Promise<void> {
     output("head_sha", pr.headSha);
     output("started_at", now.toISOString());
 
+    // codeChecks, not pr.failedChecks: the Gate's own `review` check is not a statement about
+    // the code, so it is no reason to go and read a log. buildFixPrompt filters the names it
+    // prints the same way, so the brief cannot name it however this is called.
+    const red = codeChecks(pr);
     output(
       "prompt",
       buildFixPrompt({
         repo,
-        pullRequest: pr.number,
-        branch: pr.branch,
-        baseBranch: pr.baseBranch,
+        pullRequest: pr,
         issue,
         findings: await reviewFindings(repo, pr.number),
-        failedChecks: pr.failedChecks.map((check) => check.name),
-        checkLog:
-          pr.failedChecks.length > 0
-            ? await failedCheckLog(repo, pr.branch)
-            : "",
-        conflicting: pr.mergeable === "CONFLICTING",
+        checkLog: red.length > 0 ? await failedCheckLog(repo, pr.branch) : "",
       }),
     );
 

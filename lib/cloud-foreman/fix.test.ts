@@ -604,6 +604,33 @@ describe("claimComment", () => {
     );
   });
 
+  it("names the code's red checks and never the Gate's own", () => {
+    const body = claimComment(
+      pull({
+        failedChecks: [
+          { name: GATE_CHECK, completedAt: minutesAgo(30) },
+          { name: "ci", completedAt: minutesAgo(30) },
+        ],
+      }),
+    );
+    expect(body).toBe(
+      `${FIX_MARKER}\nSending a Run back to pull request #12: checks are red (ci).`,
+    );
+  });
+
+  it("reads a red Gate check beside a rejection as the rejection it is", () => {
+    const body = claimComment(
+      pull({
+        failedChecks: [{ name: GATE_CHECK, completedAt: minutesAgo(30) }],
+        gateVerdict: "CHANGES_REQUESTED",
+        gateVerdictAt: minutesAgo(10),
+      }),
+    );
+    expect(body).toBe(
+      `${FIX_MARKER}\nSending a Run back to pull request #12: the review Gate asked for changes.`,
+    );
+  });
+
   it("adds the run URL as a note, leaving Foreman's sentence untouched", () => {
     const body = claimComment(
       pull({ mergeable: "CONFLICTING" }),
@@ -620,14 +647,16 @@ describe("claimComment", () => {
 describe("buildFixPrompt", () => {
   const context = {
     repo: "fieldjw96/rolodeck-ai",
-    pullRequest: 12,
-    branch: "ticket/7",
-    baseBranch: "main",
+    pullRequest: pull({
+      mergeable: "CONFLICTING" as const,
+      failedChecks: [
+        { name: "ci", completedAt: minutesAgo(30) },
+        { name: "perf", completedAt: minutesAgo(30) },
+      ],
+    }),
     issue: 7,
     findings: "lib/deck/order.ts:40 ranks Passed cards",
-    failedChecks: ["ci", "perf"],
     checkLog: "Error: expected 3, got 4",
-    conflicting: true,
   };
 
   it("names the pull request, the branch and the Ticket", () => {
@@ -651,14 +680,40 @@ describe("buildFixPrompt", () => {
   it("leaves out the parts there is nothing to say about", () => {
     const prompt = buildFixPrompt({
       ...context,
-      conflicting: false,
-      failedChecks: [],
+      pullRequest: pull(),
       checkLog: "",
       findings: "",
     });
     expect(prompt).not.toContain("no longer merges");
     expect(prompt).not.toContain("required checks are red");
     expect(prompt).not.toContain("The review Gate asked for changes:");
+  });
+
+  it("names the code's red checks and never the Gate's own, which no Run can clear", () => {
+    const prompt = buildFixPrompt({
+      ...context,
+      pullRequest: pull({
+        failedChecks: [
+          { name: GATE_CHECK, completedAt: minutesAgo(30) },
+          { name: "ci", completedAt: minutesAgo(30) },
+        ],
+      }),
+    });
+    // Named alone, so the brief's one sentence about checks does not carry the Gate's.
+    expect(prompt).toContain("These required checks are red: ci.");
+  });
+
+  it("says nothing about checks when the Gate's own is the only red one", () => {
+    const prompt = buildFixPrompt({
+      ...context,
+      pullRequest: pull({
+        failedChecks: [{ name: GATE_CHECK, completedAt: minutesAgo(30) }],
+      }),
+    });
+    expect(prompt).not.toContain("required checks are red");
+    // And so nothing of the log that was read for it, either.
+    expect(prompt).not.toContain("Error: expected 3, got 4");
+    expect(prompt).toContain("The review Gate asked for changes:");
   });
 
   it("tells the Run to push to this branch, request a review, and open no second pull request", () => {

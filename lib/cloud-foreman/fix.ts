@@ -413,12 +413,18 @@ export function decideFix(
  * The note after it is the one addition: which host this was, and where its log is. Nothing
  * else on the Ticket says so, and "why did this Run have no worktree on the laptop" is a
  * question somebody will eventually ask.
+ *
+ * It says why from {@link codeChecks} rather than from every failing check, for the reason
+ * {@link classifyPullRequest} gives: the Gate's own check is not a statement about the code,
+ * and a Ticket's history that reads "checks are red (review)" names the one check a Run can do
+ * nothing about. When the Gate's check is the only red one, this is a rejection being fixed and
+ * the sentence says so.
  */
 export function claimComment(
   pr: OpenPullRequest,
   runUrl: string | null = null,
 ): string {
-  const names = failedCheckNames(pr);
+  const names = codeChecks(pr).map((check) => check.name);
   const why =
     pr.mergeable === "CONFLICTING"
       ? "it no longer merges into the base branch."
@@ -442,14 +448,16 @@ export function claimComment(
 
 export type FixContext = {
   repo: string;
-  pullRequest: number;
-  branch: string;
-  baseBranch: string;
+  /** The pull request to fix. The branch, the conflict and the red checks are read off it. */
+  pullRequest: OpenPullRequest;
+  /** The Ticket it closes. Separate from the pull request, whose `issue` is nullable. */
   issue: number;
   findings: string;
-  failedChecks: string[];
+  /**
+   * The tail of the failing log, or "" when there is none to show. Printed only alongside a
+   * red code check, so a log fetched for the Gate's own check says nothing in the brief.
+   */
   checkLog: string;
-  conflicting: boolean;
 };
 
 /**
@@ -460,24 +468,32 @@ export type FixContext = {
  * Two things differ, and both are about where it runs. The worktree is a GitHub Actions runner
  * rather than local disk, and the `/review` comment does not need Foreman's MSYS_NO_PATHCONV
  * warning, which exists because Git Bash on Windows rewrites a leading slash into a path.
+ *
+ * One thing differs in the signature. Foreman is handed the branch, the conflict and the red
+ * check names as separate arguments; this takes the pull request and reads all three off it,
+ * so the brief's "these required checks are red" can only ever name {@link codeChecks}. The
+ * Gate's own check must not appear there — nothing a Run can do to the code clears it — and a
+ * caller that had to remember to filter would eventually forget.
  */
 export function buildFixPrompt(context: FixContext): string {
+  const pr = context.pullRequest;
+  const failedChecks = codeChecks(pr).map((check) => check.name);
   const lines = [
-    `Pull request #${context.pullRequest} in ${context.repo} needs fixing. It is on branch`,
-    `"${context.branch}" and closes issue #${context.issue}.`,
+    `Pull request #${pr.number} in ${context.repo} needs fixing. It is on branch`,
+    `"${pr.branch}" and closes issue #${context.issue}.`,
     "",
     "You are in a checkout of that branch on a GitHub Actions runner, with the work already",
     "on it. You are fixing it, not starting again.",
     "",
   ];
 
-  if (context.conflicting) {
+  if (pr.mergeable === "CONFLICTING") {
     lines.push(
-      `This branch no longer merges into "${context.baseBranch}". Resolving that is the first`,
+      `This branch no longer merges into "${pr.baseBranch}". Resolving that is the first`,
       "job and possibly the only one. The job that started you checked this branch out with",
-      `its whole history, so origin/${context.baseBranch} is already here and needs no fetch:`,
+      `its whole history, so origin/${pr.baseBranch} is already here and needs no fetch:`,
       "",
-      `  git merge origin/${context.baseBranch}`,
+      `  git merge origin/${pr.baseBranch}`,
       "",
       "Resolve every conflict by keeping both sides' intent rather than taking one wholesale.",
       "Two Tickets adding a line each to the same list is the common case, and the answer is",
@@ -491,11 +507,8 @@ export function buildFixPrompt(context: FixContext): string {
     );
   }
 
-  if (context.failedChecks.length > 0) {
-    lines.push(
-      `These required checks are red: ${context.failedChecks.join(", ")}.`,
-      "",
-    );
+  if (failedChecks.length > 0) {
+    lines.push(`These required checks are red: ${failedChecks.join(", ")}.`, "");
     if (context.checkLog !== "") {
       lines.push(
         "The tail of the failing log:",
@@ -522,12 +535,12 @@ export function buildFixPrompt(context: FixContext): string {
     "   anything that takes minutes. Do not open a second pull request.",
     "5. Run the repo's own checks, including the formatter, and get them passing, pushing as",
     "   you go.",
-    `6. Request a fresh review on pull request #${context.pullRequest}. The comment body must`,
+    `6. Request a fresh review on pull request #${pr.number}. The comment body must`,
     '   be exactly "/review" and nothing else, because the workflow matches on the comment',
     '   *starting* with it: prose that merely ends with "/review" is ignored, and the pull',
     "   request then waits for a review that will never run. Post it with:",
     "",
-    `     gh pr comment ${context.pullRequest} --repo ${context.repo} --body "/review"`,
+    `     gh pr comment ${pr.number} --repo ${context.repo} --body "/review"`,
     "",
     "   Post it yourself even though this workflow has a step that can post it too. That step",
     "   uses the workflow's own token, and GitHub does not start a workflow run from an event",

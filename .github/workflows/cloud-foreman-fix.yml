@@ -30,14 +30,32 @@ on:
   # that for the wait to mean twenty minutes rather than "the next sweep after twenty".
   schedule:
     - cron: "*/15 * * * *"
-  # The three things that make a pull request need a fix, so the clock starts from the event
-  # rather than from the next quarter hour. These runs almost always decide to do nothing,
-  # which is the point: they are what makes the twenty minutes exact.
+  # The two things that make a pull request need a fix and that can be watched from here: CI
+  # going red, and the Gate submitting its verdict — `Claude Review` is the workflow that posts
+  # it, so its completion is that event. These runs almost always decide to do nothing, which
+  # is the point: between them and the quarter-hour sweep, a pull request that has been broken
+  # for twenty minutes is picked up promptly rather than at the next quarter hour.
+  #
+  # `pull_request_review` is deliberately not here, and it was until the pull request that
+  # added this file failed its own `select` job on it. Two reasons, either of which is enough:
+  #
+  #   - GitHub runs a pull-request event's workflow from the *head branch* of the pull request,
+  #     not from the default branch. So a review-triggered run executes whatever copy of this
+  #     file the reviewed branch happens to carry, while the job below checks out `main` for
+  #     its code — and that pair need not fit. On the pull request adding this workflow it did
+  #     not fit at all: the branch's file called `npm run foreman:fix:select`, which exists on
+  #     no commit of `main`, and the job failed with "Missing script".
+  #   - A run from a pull-request event posts its jobs as check runs *on that pull request*.
+  #     A red `select` there is a red check on code that has nothing to do with it, which both
+  #     Foremen then read as "this pull request needs a fix" — the sweep would manufacture the
+  #     work it exists to do.
+  #
+  # Nothing is lost by its absence. The Gate's verdict is submitted by `Claude Review`, which
+  # is watched above, and a verdict is in any case unactionable for twenty minutes after it
+  # lands, by the rule this whole workflow is built around.
   workflow_run:
     workflows: [CI, Claude Review]
     types: [completed]
-  pull_request_review:
-    types: [submitted]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -80,8 +98,9 @@ jobs:
       started_at: ${{ steps.choose.outputs.started_at }}
       prompt: ${{ steps.choose.outputs.prompt }}
     steps:
-      # main, explicitly, on every trigger. A `pull_request_review` run would otherwise decide
-      # with whatever code the pull request under review proposes, and the rules that claim a
+      # main, explicitly, on every trigger. The triggers above all start from the default
+      # branch's copy of this file anyway, bar a `workflow_dispatch` aimed at some other
+      # branch; naming the ref keeps that one honest too, because the rules that claim a
       # Ticket must not be editable by the branch whose Ticket is being claimed.
       - uses: actions/checkout@v6
         with:
