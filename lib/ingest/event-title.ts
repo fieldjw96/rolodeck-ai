@@ -64,3 +64,56 @@ export function stripTrailingDateTime(name: string): string {
 
   return kept.trim().length < 3 ? name : kept;
 }
+
+/**
+ * A `Venue Placeholder` prefix the Luma calendar `luma-frontier-tower-sf` states on its own
+ * page: `Venue Placeholder`, a spaced dash (hyphen, en dash or em dash), a venue name of 1-60
+ * characters with no dash in it, a parenthesised month and day such as `(Jan 9)`, and another
+ * spaced dash. Ticket #494: "Venue Placeholder – Spaceship (Jan 9) – Lifespan.io Longevity
+ * Biotech Pitch Day" is the Source's own wording for the Event actually called "Lifespan.io
+ * Longevity Biotech Pitch Day".
+ *
+ * Anchored to the very start (`^`) — a title that merely mentions "Venue Placeholder" partway
+ * through is making a claim of its own, not stating this prefix, so it is left alone.
+ */
+const VENUE_PLACEHOLDER_PREFIX = new RegExp(
+  `^Venue Placeholder\\s*[-\\u2013\\u2014]\\s*` +
+    `[^-\\u2013\\u2014]{1,60}?` +
+    `\\s*\\(${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\)` +
+    `\\s*[-\\u2013\\u2014]\\s*`,
+  "i",
+);
+
+/**
+ * Two or more consecutive trailing ` - Members Only` segments, introduced by a hyphen, an en
+ * dash or a pipe and case-insensitive — the same Source's doubled suffix, "… Pitch Day -
+ * Members Only - Members Only". A single trailing "Members Only" is a real statement ("this
+ * Event is members-only") and is left exactly as stated.
+ */
+const DOUBLED_MEMBERS_ONLY_SUFFIX = new RegExp(
+  `(?:\\s*[-\\u2013|]\\s*Members\\s+Only){2,}\\s*$`,
+  "i",
+);
+
+/**
+ * `name` with a leading `Venue Placeholder – <venue> (<Mon D>) – ` prefix and a doubled
+ * trailing ` - Members Only - Members Only` collapsed to one, both per Ticket #494. Either,
+ * both, or neither may apply to a given title.
+ *
+ * Idempotent: a title this has already cleaned no longer starts with `Venue Placeholder` and no
+ * longer carries two consecutive `Members Only` segments, so a second pass changes nothing —
+ * which is what lets `sanitizeEventInput` and the backfill both call it freely, the same
+ * guarantee `stripTrailingDateTime` above keeps.
+ *
+ * Never returns fewer than three characters: where cleaning would leave less than that — a
+ * prefix with nothing stated after it, say — the original `name` is kept instead, the same
+ * guard `stripTrailingDateTime` applies for the same reason.
+ */
+export function cleanEventTitle(name: string): string {
+  const cleaned = name
+    .replace(VENUE_PLACEHOLDER_PREFIX, "")
+    .replace(DOUBLED_MEMBERS_ONLY_SUFFIX, " - Members Only")
+    .trim();
+
+  return cleaned.length < 3 ? name : cleaned;
+}
