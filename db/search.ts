@@ -306,10 +306,7 @@ async function readSiblingFilledFields(
   db: Database,
   ids: readonly string[],
 ): Promise<
-  Map<
-    string,
-    Pick<SearchProfile, "website" | "founders" | "links" | "sources">
-  >
+  Map<string, Pick<SearchProfile, "website" | "founders" | "links" | "sources">>
 > {
   if (ids.length === 0) {
     return new Map();

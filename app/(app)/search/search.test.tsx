@@ -651,9 +651,7 @@ describe("opening a Search result with the Catalogue's extra fields", () => {
     expect(
       within(dialog).getByRole("link", { name: "Website" }),
     ).toHaveAttribute("href", "https://acme.example");
-    expect(
-      within(dialog).queryByText("No company links stated."),
-    ).toBeNull();
+    expect(within(dialog).queryByText("No company links stated.")).toBeNull();
   });
 
   it("shows no Team tab, no Listed by and no Hiring badge, and 'No company links stated.' for a result stating none of them", async () => {
