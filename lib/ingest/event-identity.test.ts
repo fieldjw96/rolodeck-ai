@@ -10,6 +10,7 @@ import {
   CEREBRAL_VALLEY_SOURCE,
   parseCerebralValleyEvents,
 } from "./cerebral-valley";
+import { cleanEventTitle } from "./event-title";
 import {
   canonicalEventUrl,
   collapseEventGroup,
@@ -1002,6 +1003,46 @@ describe("Ticket #491: stripping trailing dates from stored titles", () => {
 
     expect(resolveEvents([metaWithLeakedDate, metaClean]).joins).toEqual([
       { rule: "title+start+venue", ids: ["meta-another", "meta-luma"] },
+    ]);
+  });
+});
+
+describe("Ticket #494: a cleaned Venue Placeholder title still groups with a clean copy", () => {
+  it("joins a cleaned Frontier Tower placeholder title to a clean copy of the same Event from another Source, at the same start and venue", () => {
+    // Before this Ticket: `cleanEventTitle` did not exist, and the stored name was the
+    // Source's own "Venue Placeholder – Spaceship (Jan 9) – …" wording. `sanitizeEventInput`
+    // and the backfill both apply `cleanEventTitle` before a row's `name` is ever stored, so
+    // this builds the row the way either of those would have left it, rather than the raw
+    // Source text no `events` row carries once this Ticket's ingest change and backfill have
+    // both run.
+    const frontierTower = row("frontier-luma", {
+      source: "luma-frontier-tower-sf",
+      externalId: "https://luma.com/frontier-pitch-day",
+      name: cleanEventTitle(
+        "Venue Placeholder – Spaceship (Jan 9) – Lifespan.io Longevity Biotech Pitch Day - Members Only - Members Only",
+      ),
+      startDate: "2026-01-09",
+      startTime: "18:00",
+      location: "Spaceship, San Francisco, CA",
+      url: "https://luma.com/frontier-pitch-day",
+    });
+
+    const anotherSource = row("other-source", {
+      source: "cerebral-valley-sf",
+      externalId: "https://example.com/lifespan-pitch-day",
+      name: "Lifespan.io Longevity Biotech Pitch Day",
+      startDate: "2026-01-09",
+      startTime: "18:00",
+      location: "Spaceship, San Francisco, CA",
+      url: "https://example.com/lifespan-pitch-day",
+    });
+
+    expect(
+      resolveEvents([frontierTower, anotherSource]).groups,
+    ).toEqual([["frontier-luma", "other-source"]]);
+
+    expect(resolveEvents([frontierTower, anotherSource]).joins).toEqual([
+      { rule: "title+start+venue", ids: ["frontier-luma", "other-source"] },
     ]);
   });
 });
