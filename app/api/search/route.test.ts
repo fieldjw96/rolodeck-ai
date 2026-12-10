@@ -196,6 +196,36 @@ describe("GET /api/search's row shape", () => {
       decision: null,
     });
   });
+
+  it("sends the opened card's website, Founders, links, Sources and Hiring badge, in the same keys and shapes GET /api/profiles sends them", async () => {
+    const WEBSITE = "https://sprocket.example.com";
+    const FOUNDERS = [{ name: "Ada Lovelace", role: "CEO" }];
+    const LINKS = { twitter: "https://twitter.com/sprocket" };
+
+    await seedSiblings(harness.scratch.db, {
+      name: "Sprocket",
+      sources: [
+        {
+          source: "show-hn",
+          sector: "ai-ml",
+          website: WEBSITE,
+          founders: FOUNDERS,
+          links: LINKS,
+        },
+        { source: "ycombinator", sector: "ai-ml" },
+      ],
+    });
+
+    const body = await found("?sector=ai-ml");
+
+    expect(body.profiles[0]).toMatchObject({
+      website: WEBSITE,
+      founders: FOUNDERS,
+      links: LINKS,
+      sources: ["show-hn", "ycombinator"],
+      hiring: { open: 0, internships: 0, bay_area: 0 },
+    });
+  });
 });
 
 describe("GET /api/search with input it will not accept", () => {
