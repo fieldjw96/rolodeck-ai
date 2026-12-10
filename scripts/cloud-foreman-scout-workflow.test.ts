@@ -122,6 +122,12 @@ describe("the cloud Scout workflow", () => {
     expect(scout.with?.["claude_code_oauth_token"]).toBe(
       "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
     );
+    // The prompt comes from the already_filed step's own output, built by the ported
+    // `buildScoutPrompt`, rather than being hand-written here where nothing would catch it
+    // drifting from the laptop Scout's real prompt.
+    expect(scout.with?.["prompt"]).toBe(
+      "${{ steps.already_filed.outputs.prompt }}",
+    );
 
     const args = String(scout.with?.["claude_args"] ?? "");
     expect(args).toContain("--model claude-opus-5");

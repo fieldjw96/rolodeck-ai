@@ -14,7 +14,10 @@
 #    keeps the batch from shifting by an hour across the daylight-saving boundary.
 # 2. already_filed: a plain step — the backup rule. If a `pitch`-labelled issue already carries
 #    today's marker (or, lacking one, was created today Pacific), there is nothing to back up:
-#    the run exits here without starting Claude or touching any older Pitch.
+#    the run exits here without starting Claude or touching any older Pitch. It also emits the
+#    Scout's prompt, built by the ported `buildScoutPrompt` (`lib/foreman/prompt.ts`), as a step
+#    output for the scout step below to read — this is what pins that step to the laptop's own
+#    Scout prompt rather than a hand-copied approximation of it.
 # 3. scout: `anthropics/claude-code-action@v1` running Foreman's own Scout prompt, read-only,
 #    on the strongest model. It prints its Pitches between `<<<PITCHES` and `PITCHES>>>` as the
 #    last thing it says and changes nothing else.
@@ -102,54 +105,11 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          prompt: |
-            You are the Scout for ${{ github.repository }}. Your job today, ${{ steps.hour_gate.outputs.date }}, is to propose exactly 3
-            fixes or features worth building next. Jack reads them this morning and picks which become
-            Tickets for the engineering agents. You change nothing: no files, no issues, no comments.
-
-            You are in a read-only checkout of the repo's main branch on local disk.
-
-            Learn the product first:
-            1. Read CLAUDE.md, CONTEXT.md, README.md and every ADR under docs/. Use the vocabulary
-               CONTEXT.md defines. An ADR is a decision already made: never pitch against one.
-            2. Read enough of the code to know what actually exists, not what the docs hope exists.
-            3. Read what is already in flight, so you do not pitch it again:
-                 gh issue list --repo ${{ github.repository }} --state open --limit 100
-                 gh pr list --repo ${{ github.repository }} --state merged --limit 30
-            4. Read every past Pitch: gh issue list --repo ${{ github.repository }} --label pitch --state all --limit 100 --json number,title,state,stateReason,labels
-               - Open, or labelled pitch:picked: already on the table. Do not repeat it.
-               - Closed as not planned with no "Expired" comment: Jack rejected it. Do not pitch it or
-                 a near variant, and read the rejections together for what they say about his taste.
-               - Closed as not planned with an "Expired" comment: nobody decided. Pitch it again only
-                 if you now have stronger evidence for it.
-            5. If the README names a live site, you may fetch it and look at what a user actually sees.
-
-            What makes a good Pitch:
-            - It moves the product toward what its docs say it is for. Bugs a user would hit and gaps
-              between the stated purpose and the shipped product beat polish.
-            - It rests on evidence you can point at: a file and line, an issue, an ADR, a page on the
-              live site. A Pitch you cannot ground is a guess; leave it out.
-            - It is one piece of work a single agent could finish in under an hour, or it says plainly
-              that it is larger and why it is still worth it.
-            - The three are different from each other. Mix fixes and features when the repo supports it.
-
-            When you are done, end your reply with the three Pitches as a JSON array between these
-            markers, each on its own line, with nothing after the closing marker:
-
-            <<<PITCHES
-            [
-              {
-                "title": "short imperative title, under 70 characters",
-                "kind": "fix" or "feature",
-                "problem": "what is wrong or missing today, and who it affects",
-                "proposal": "what to build, in a few sentences. Not acceptance criteria.",
-                "evidence": "the files, issues, ADRs or pages that show the problem is real",
-                "size": "small", "medium" or "large"
-              }
-            ]
-            PITCHES>>>
-
-            Exactly 3. Anything else is discarded and nothing reaches Jack today.
+          # Built by `buildScoutPrompt` (`lib/foreman/prompt.ts`, ported word for word from
+          # foreman's own `src/prompt.ts`) and emitted by the already_filed step, so this prompt
+          # is pinned to the laptop Scout's actual prompt rather than a hand-copied approximation
+          # of it.
+          prompt: ${{ steps.already_filed.outputs.prompt }}
           # The Scout reads CLAUDE.md, CONTEXT.md, README.md, every ADR, past Pitches and open
           # issues/pull requests before it writes a word, which costs more turns than a diff
           # review does; 150 leaves room for that without leaving a runaway Scout unbounded.

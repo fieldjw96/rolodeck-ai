@@ -11,6 +11,13 @@
  * The decision itself (`alreadyFiledToday`) is a pure function in `lib/foreman/pitches.ts` and
  * is unit-tested there; this file is only the GitHub-fetching edge, the same split
  * `scripts/check-ingest-freshness.ts` uses for `lib/ingest/freshness.ts`.
+ *
+ * It also emits the Scout's prompt, built by `buildScoutPrompt` (ported word for word from
+ * foreman's own `src/prompt.ts` in `lib/foreman/prompt.ts`) for the workflow's `scout` step to
+ * read as a step output, the same way `scripts/cloud-foreman-build.ts`'s `pick` command hands
+ * the laptop's own `buildPrompt` to its build step. Computed here regardless of whether a Pitch
+ * was already filed today: this step already knows the repo and the Pacific date, and the
+ * `scout` step that reads it runs only when `already_filed` is false anyway.
  */
 
 import { appendFileSync } from "node:fs";
@@ -23,6 +30,8 @@ import {
   PITCH,
   type PitchIssue,
 } from "../lib/foreman/pitches";
+import { formatOutputs } from "../lib/foreman/outputs";
+import { buildScoutPrompt } from "../lib/foreman/prompt";
 
 const environmentSchema = z.object({
   GITHUB_TOKEN: z.string().min(1),
@@ -132,7 +141,16 @@ async function main(): Promise<void> {
       : `No Pitch has been filed today (${environment.PACIFIC_DATE} Pacific) among ${issues.length} pitch-labelled issue(s); the cloud Scout will run.`,
   );
 
-  appendFileSync(environment.GITHUB_OUTPUT, `already_filed=${filed}\n`);
+  appendFileSync(
+    environment.GITHUB_OUTPUT,
+    formatOutputs({
+      already_filed: String(filed),
+      prompt: buildScoutPrompt(
+        environment.GITHUB_REPOSITORY,
+        environment.PACIFIC_DATE,
+      ),
+    }),
+  );
 }
 
 main().catch((error: unknown) => {
