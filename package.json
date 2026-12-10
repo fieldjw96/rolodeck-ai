@@ -35,6 +35,8 @@
     "ingest:openings": "tsx scripts/ingest-openings.ts",
     "ingest:team-pages:gather": "tsx scripts/ingest-team-pages-gather.ts",
     "ingest:team-pages:apply": "tsx scripts/ingest-team-pages-apply.ts",
+    "foreman:scout:check": "tsx scripts/cloud-foreman-scout-check.ts",
+    "foreman:scout:apply": "tsx scripts/cloud-foreman-scout-apply.ts",
     "measure:profile-duplicates": "tsx scripts/measure-profile-duplicates.ts",
     "report:coverage": "tsx scripts/report-coverage.ts",
     "report:duplicates": "tsx scripts/report-duplicates.ts",
