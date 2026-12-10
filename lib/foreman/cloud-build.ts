@@ -44,7 +44,9 @@ export type Host = {
   setStatus(issue: number, add: Status, remove: Status[]): Promise<void>;
   comment(issue: number, body: string): Promise<void>;
   countFailedAttempts(issue: number, marker: string): Promise<number>;
-  openPullRequests(branch: string): Promise<{ number: number; updatedAt: Date }[]>;
+  openPullRequests(
+    branch: string,
+  ): Promise<{ number: number; updatedAt: Date }[]>;
 };
 
 export type Claimed = {
@@ -194,7 +196,10 @@ export async function settle(
     return { outcome: "review", status, pullRequest, priorFailures: 0 };
   }
 
-  const priorFailures = await host.countFailedAttempts(run.issue, FAILURE_MARKER);
+  const priorFailures = await host.countFailedAttempts(
+    run.issue,
+    FAILURE_MARKER,
+  );
   const outcome = outcomeOf(null, priorFailures, MAX_ATTEMPTS);
   const status = statusForOutcome(outcome);
   const why = whyFailed(run.jobStatus, JOB_TIMEOUT_MINUTES);

@@ -134,20 +134,38 @@ describe("how long a Ticket has been status:ready", () => {
 describe("ordering, as chooseTickets in foreman's decide.ts orders", () => {
   it("puts the hardest first and breaks ties on the lowest issue number", () => {
     const tickets = [
-      ticket({ number: 40, labels: ["lane:claude", STATUS.ready, "complexity:low"] }),
-      ticket({ number: 12, labels: ["lane:claude", STATUS.ready, "complexity:high"] }),
-      ticket({ number: 7, labels: ["lane:claude", STATUS.ready, "complexity:low"] }),
-      ticket({ number: 30, labels: ["lane:claude", STATUS.ready, "complexity:high"] }),
-      ticket({ number: 21, labels: ["lane:claude", STATUS.ready, "complexity:standard"] }),
+      ticket({
+        number: 40,
+        labels: ["lane:claude", STATUS.ready, "complexity:low"],
+      }),
+      ticket({
+        number: 12,
+        labels: ["lane:claude", STATUS.ready, "complexity:high"],
+      }),
+      ticket({
+        number: 7,
+        labels: ["lane:claude", STATUS.ready, "complexity:low"],
+      }),
+      ticket({
+        number: 30,
+        labels: ["lane:claude", STATUS.ready, "complexity:high"],
+      }),
+      ticket({
+        number: 21,
+        labels: ["lane:claude", STATUS.ready, "complexity:standard"],
+      }),
     ];
     expect(chooseTickets(tickets).map((t) => t.number)).toEqual([
-      12, 30, 21, 40, 7,
+      12, 30, 21, 7, 40,
     ]);
   });
 
   it("treats a Ticket with no complexity label as standard", () => {
     const tickets = [
-      ticket({ number: 2, labels: ["lane:claude", STATUS.ready, "complexity:low"] }),
+      ticket({
+        number: 2,
+        labels: ["lane:claude", STATUS.ready, "complexity:low"],
+      }),
       ticket({ number: 9, labels: ["lane:claude", STATUS.ready] }),
     ];
     expect(chooseTickets(tickets).map((t) => t.number)).toEqual([9, 2]);
@@ -156,9 +174,15 @@ describe("ordering, as chooseTickets in foreman's decide.ts orders", () => {
 
   it("filters before it sorts, so an ineligible Ticket never leads the queue", () => {
     const tickets = [
-      ticket({ number: 1, labels: ["lane:claude", STATUS.running, "complexity:high"] }),
+      ticket({
+        number: 1,
+        labels: ["lane:claude", STATUS.running, "complexity:high"],
+      }),
       ticket({ number: 2, labels: [STATUS.ready, "complexity:high"] }),
-      ticket({ number: 3, labels: ["lane:claude", STATUS.ready, "complexity:low"] }),
+      ticket({
+        number: 3,
+        labels: ["lane:claude", STATUS.ready, "complexity:low"],
+      }),
     ];
     expect(chooseTickets(tickets).map((t) => t.number)).toEqual([3]);
   });
@@ -186,7 +210,11 @@ describe("ordering, as chooseTickets in foreman's decide.ts orders", () => {
 describe("the post-claim re-check", () => {
   it("holds the claim when status:running is still there and no branch exists", () => {
     expect(
-      claimVerdict({ labels: ["lane:claude", STATUS.running], branchTip: null, now: NOW }),
+      claimVerdict({
+        labels: ["lane:claude", STATUS.running],
+        branchTip: null,
+        now: NOW,
+      }),
     ).toEqual({ held: true });
   });
 
@@ -243,7 +271,10 @@ describe("settling", () => {
 
   it("ignores an open pull request left by an earlier attempt", () => {
     expect(
-      pickFreshPullRequest([{ number: 400, updatedAt: minutesAgo(600) }], minutesAgo(30)),
+      pickFreshPullRequest(
+        [{ number: 400, updatedAt: minutesAgo(600) }],
+        minutesAgo(30),
+      ),
     ).toBeNull();
   });
 
@@ -267,7 +298,11 @@ describe("settling", () => {
 
   it("says a cancelled or timed-out job was stopped, and anything else simply ended", () => {
     expect(whyFailed("cancelled", 50)).toContain("50 minutes");
-    expect(whyFailed("failure", 50)).toBe("ended without opening a pull request");
-    expect(whyFailed("success", 50)).toBe("ended without opening a pull request");
+    expect(whyFailed("failure", 50)).toBe(
+      "ended without opening a pull request",
+    );
+    expect(whyFailed("success", 50)).toBe(
+      "ended without opening a pull request",
+    );
   });
 });

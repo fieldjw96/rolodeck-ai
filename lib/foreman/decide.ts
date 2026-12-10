@@ -192,10 +192,7 @@ export function statusForOutcome(outcome: Outcome): Status {
  * or that hit `timeout-minutes` is the cloud's equivalent of foreman reaping a Run that outlived
  * `runTimeoutMinutes`, and it reads differently from a Run that simply stopped short.
  */
-export function whyFailed(
-  jobStatus: string,
-  timeoutMinutes: number,
-): string {
+export function whyFailed(jobStatus: string, timeoutMinutes: number): string {
   return jobStatus === "cancelled"
     ? `was cancelled or ran past its ${timeoutMinutes} minutes and was stopped`
     : "ended without opening a pull request";

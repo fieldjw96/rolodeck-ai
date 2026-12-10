@@ -22,8 +22,16 @@ function ticket(overrides: Partial<Ticket> & { number: number }): Ticket {
 }
 
 const readyFor = (minutes: number): LabelEvent[] => [
-  { event: "labeled", label: { name: "lane:claude" }, createdAt: minutesAgo(minutes) },
-  { event: "labeled", label: { name: STATUS.ready }, createdAt: minutesAgo(minutes) },
+  {
+    event: "labeled",
+    label: { name: "lane:claude" },
+    createdAt: minutesAgo(minutes),
+  },
+  {
+    event: "labeled",
+    label: { name: STATUS.ready },
+    createdAt: minutesAgo(minutes),
+  },
 ];
 
 type Calls = {
@@ -58,7 +66,9 @@ function fakeHost(
       if (fixtures.throwOnLabelsOf === true) {
         throw new Error("gh issue view exploded");
       }
-      return fixtures.labelsAfterClaim?.[issue] ?? ["lane:claude", STATUS.running];
+      return (
+        fixtures.labelsAfterClaim?.[issue] ?? ["lane:claude", STATUS.running]
+      );
     },
     branchTip: async (branch) => fixtures.branchTips?.[branch] ?? null,
     setStatus: async (issue, add, remove) => {
@@ -76,7 +86,9 @@ function fakeHost(
 describe("picking and claiming a Ticket", () => {
   it("builds nothing when no Ticket is ready", async () => {
     const { host, calls } = fakeHost({
-      tickets: [ticket({ number: 10, labels: ["lane:claude", STATUS.running] })],
+      tickets: [
+        ticket({ number: 10, labels: ["lane:claude", STATUS.running] }),
+      ],
     });
     const picked = await pickAndClaim(host, "main");
 
@@ -99,7 +111,12 @@ describe("picking and claiming a Ticket", () => {
 
   it("claims a Ticket that has been status:ready for 21 minutes", async () => {
     const { host, calls } = fakeHost({
-      tickets: [ticket({ number: 10, labels: ["lane:claude", STATUS.ready, "complexity:high"] })],
+      tickets: [
+        ticket({
+          number: 10,
+          labels: ["lane:claude", STATUS.ready, "complexity:high"],
+        }),
+      ],
       events: { 10: readyFor(21) },
     });
     const picked = await pickAndClaim(host, "main");
@@ -133,7 +150,9 @@ describe("picking and claiming a Ticket", () => {
       `You are completing GitHub issue #10 in ${REPO}: "Backfill the event titles".`,
     );
     expect(picked.prompt).toContain('push to "ticket/10"');
-    expect(picked.prompt).toContain('Open a pull request against "main" with "Closes #10"');
+    expect(picked.prompt).toContain(
+      'Open a pull request against "main" with "Closes #10"',
+    );
     // The two rules the Ticket asks to be kept.
     expect(picked.prompt).toContain("Do not edit the issue's labels");
     expect(picked.prompt).toContain("before you run anything");
@@ -142,9 +161,18 @@ describe("picking and claiming a Ticket", () => {
   it("takes the hardest Ticket old enough, skipping a harder one that is too new", async () => {
     const { host } = fakeHost({
       tickets: [
-        ticket({ number: 10, labels: ["lane:claude", STATUS.ready, "complexity:high"] }),
-        ticket({ number: 11, labels: ["lane:claude", STATUS.ready, "complexity:standard"] }),
-        ticket({ number: 12, labels: ["lane:claude", STATUS.ready, "complexity:low"] }),
+        ticket({
+          number: 10,
+          labels: ["lane:claude", STATUS.ready, "complexity:high"],
+        }),
+        ticket({
+          number: 11,
+          labels: ["lane:claude", STATUS.ready, "complexity:standard"],
+        }),
+        ticket({
+          number: 12,
+          labels: ["lane:claude", STATUS.ready, "complexity:low"],
+        }),
       ],
       events: { 10: readyFor(3), 11: readyFor(45), 12: readyFor(600) },
     });
@@ -163,7 +191,9 @@ describe("picking and claiming a Ticket", () => {
     const picked = await pickAndClaim(host, "main");
 
     expect(picked.built).toBe(false);
-    expect(picked.built === false && picked.why).toContain("#10 was claimed but");
+    expect(picked.built === false && picked.why).toContain(
+      "#10 was claimed but",
+    );
     // Claimed once and then left exactly as found: the host that holds the label owns it now.
     expect(calls.status).toEqual([
       { issue: 10, add: STATUS.running, remove: ALL_STATUSES },
@@ -179,7 +209,9 @@ describe("picking and claiming a Ticket", () => {
     const picked = await pickAndClaim(host, "main");
 
     expect(picked.built).toBe(false);
-    expect(picked.built === false && picked.why).toContain("another host has started it");
+    expect(picked.built === false && picked.why).toContain(
+      "another host has started it",
+    );
   });
 
   it("builds anyway when the only ticket branch is debris from a dead attempt", async () => {
@@ -200,7 +232,9 @@ describe("picking and claiming a Ticket", () => {
       throwOnLabelsOf: true,
     });
 
-    await expect(pickAndClaim(host, "main")).rejects.toThrow("gh issue view exploded");
+    await expect(pickAndClaim(host, "main")).rejects.toThrow(
+      "gh issue view exploded",
+    );
     expect(calls.status).toEqual([
       { issue: 10, add: STATUS.running, remove: ALL_STATUSES },
       { issue: 10, add: STATUS.ready, remove: ALL_STATUSES },
@@ -219,7 +253,9 @@ describe("settling a Run", () => {
 
   it("moves a Ticket whose branch has a fresh pull request to status:review", async () => {
     const { host, calls } = fakeHost({
-      pullRequests: { "ticket/10": [{ number: 501, updatedAt: minutesAgo(2) }] },
+      pullRequests: {
+        "ticket/10": [{ number: 501, updatedAt: minutesAgo(2) }],
+      },
     });
     const settlement = await settle(host, run);
 
@@ -237,7 +273,9 @@ describe("settling a Run", () => {
 
   it("ignores a pull request that predates the Run and treats that as a failure", async () => {
     const { host, calls } = fakeHost({
-      pullRequests: { "ticket/10": [{ number: 400, updatedAt: minutesAgo(600) }] },
+      pullRequests: {
+        "ticket/10": [{ number: 400, updatedAt: minutesAgo(600) }],
+      },
     });
     const settlement = await settle(host, run);
 
@@ -257,7 +295,9 @@ describe("settling a Run", () => {
       priorFailures: 0,
     });
     expect(calls.comments[0]?.body).toContain(FAILURE_MARKER);
-    expect(calls.comments[0]?.body).toContain("ended without opening a pull request");
+    expect(calls.comments[0]?.body).toContain(
+      "ended without opening a pull request",
+    );
     expect(calls.comments[0]?.body).toContain(run.runUrl);
     expect(calls.status).toEqual([
       { issue: 10, add: STATUS.ready, remove: ALL_STATUSES },
@@ -307,6 +347,8 @@ describe("settling a Run", () => {
     const settlement = await settle(host, { ...run, jobStatus: "cancelled" });
 
     expect(settlement.status).toBe(STATUS.ready);
-    expect(calls.comments[0]?.body).toContain("was cancelled or ran past its 50 minutes");
+    expect(calls.comments[0]?.body).toContain(
+      "was cancelled or ran past its 50 minutes",
+    );
   });
 });
