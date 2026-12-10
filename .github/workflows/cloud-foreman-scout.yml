@@ -20,7 +20,11 @@
 #    last thing it says and changes nothing else.
 # 4. apply: a plain step that reads the Scout's execution log, runs the ported `parsePitches`
 #    against it, and only on a valid batch expires the undecided older Pitches and files the
-#    new ones. A Scout that produced nothing valid leaves everything as it was.
+#    new ones. A Scout that produced nothing valid leaves everything as it was. Immediately
+#    before filing, it re-asks step 2's question: the Scout can take many minutes to read the
+#    repo, and a laptop Scout that started late could file its own batch in that time. The two
+#    hosts share no lock, so this narrows the race rather than closing it — see
+#    `scripts/cloud-foreman-scout-apply.ts`'s own top comment for how much it narrows it by.
 #
 # No secret beyond the existing CLAUDE_CODE_OAUTH_TOKEN is used anywhere in this file; GH_TOKEN
 # is the job's own automatic token, not a repository secret.

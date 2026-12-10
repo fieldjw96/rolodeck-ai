@@ -13,6 +13,15 @@
  *
  * A Scout that produced no valid batch files nothing and leaves older Pitches open: this exits
  * 0 either way, because "the backup had nothing to add today" is not a failure of the workflow.
+ *
+ * The already-filed-today check in `cloud-foreman-scout-check.ts` runs before the Scout starts,
+ * not at the moment of filing, and the Scout can take many minutes to read the repo. If the
+ * laptop Foreman starts its own Scout late, it can still be filing its batch while this one is
+ * reading — the gap the issue's own notes ask about. This re-checks the same signal
+ * immediately before writing, which narrows that window from "the length of a Scout run" to
+ * "the moment between the recheck and the first `POST`": not provably zero, since the two hosts
+ * share no lock, but short enough that only an almost-exact tie between two Scouts would still
+ * land both batches.
  */
 
 import { appendFileSync, readFileSync } from "node:fs";
@@ -23,6 +32,7 @@ import { parseEnv } from "../lib/env/parse-env";
 import {
   EXPIRED_COMMENT,
   PITCH,
+  alreadyFiledToday,
   expiredPitches,
   parsePitches,
   pitchBody,
@@ -30,6 +40,10 @@ import {
   type OpenPitch,
   type Pitch,
 } from "../lib/foreman/pitches";
+import {
+  fetchPitchIssues,
+  type GitHubAccess,
+} from "./cloud-foreman-scout-check";
 
 const environmentSchema = z.object({
   GITHUB_TOKEN: z.string().min(1),
@@ -202,6 +216,19 @@ async function fileNewPitches(
   }
 }
 
+/**
+ * The recheck this file's own top comment describes: a Pitch may have landed on GitHub while
+ * the Scout was reading the repo. Filing on top of it would double the day's batch, so this
+ * asks the same question `cloud-foreman-scout-check.ts` asked before the Scout started, right
+ * before writing anything.
+ */
+export async function wouldDuplicateToday(
+  environment: GitHubAccess,
+  today: string,
+): Promise<boolean> {
+  return alreadyFiledToday(await fetchPitchIssues(environment), today);
+}
+
 async function main(): Promise<void> {
   const environment = parseEnv(
     environmentSchema,
@@ -224,6 +251,14 @@ async function main(): Promise<void> {
   if (!parsed.ok) {
     console.log(
       `Filed nothing: ${parsed.reason}. Older Pitches are left open.`,
+    );
+    appendFileSync(environment.GITHUB_OUTPUT, "filed=0\nexpired=0\n");
+    return;
+  }
+
+  if (await wouldDuplicateToday(environment, environment.PACIFIC_DATE)) {
+    console.log(
+      `A Pitch was filed on GitHub while the Scout was running; filing nothing to avoid a second batch today.`,
     );
     appendFileSync(environment.GITHUB_OUTPUT, "filed=0\nexpired=0\n");
     return;

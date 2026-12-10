@@ -3,15 +3,22 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { readScoutReply } from "./cloud-foreman-scout-apply";
+import {
+  readScoutReply,
+  wouldDuplicateToday,
+} from "./cloud-foreman-scout-apply";
 
 /**
  * Ticket #498: `readScoutReply` is the one piece of the apply step that is not a straight port
  * from `fieldjw96/foreman` — the laptop Scout's answer is read from its own log file, the cloud
  * Scout's from `anthropics/claude-code-action@v1`'s execution log, a JSON array of Claude Agent
  * SDK messages. These tests pin down what that file can look like and what each shape means.
+ *
+ * `wouldDuplicateToday` is the recheck this file's own top comment describes: the same
+ * already-filed-today question `cloud-foreman-scout-check.ts` asks before the Scout starts,
+ * asked again right before writing, so a laptop Scout that finishes mid-run is still caught.
  */
 
 let dir: string | undefined;
@@ -85,5 +92,48 @@ describe("readScoutReply", () => {
     const bad = join(dir, "bad.json");
     writeFileSync(bad, "not json");
     expect(readScoutReply(bad)).toBe("");
+  });
+});
+
+describe("wouldDuplicateToday", () => {
+  const environment = {
+    GITHUB_TOKEN: "token",
+    GITHUB_REPOSITORY: "test/repo",
+    GITHUB_API_URL: "https://api.github.com",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("is true when a Pitch was filed today while the Scout was running", async () => {
+    global.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify([
+            {
+              labels: ["pitch"],
+              body: "no marker",
+              created_at: "2026-12-07T15:00:00Z",
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    ) as unknown as typeof fetch;
+
+    // 2026-12-07T15:00:00Z is Pacific morning on 2026-12-07 (PST, UTC-8).
+    expect(await wouldDuplicateToday(environment, "2026-12-07")).toBe(true);
+  });
+
+  it("is false when no Pitch has landed yet", async () => {
+    global.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    ) as unknown as typeof fetch;
+
+    expect(await wouldDuplicateToday(environment, "2026-12-07")).toBe(false);
   });
 });

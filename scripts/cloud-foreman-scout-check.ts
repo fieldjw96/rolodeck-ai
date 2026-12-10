@@ -37,7 +37,12 @@ const environmentSchema = z.object({
   GITHUB_OUTPUT: z.string().min(1),
 });
 
-type Environment = z.infer<typeof environmentSchema>;
+/** The slice of the environment `fetchPitchIssues` needs, so `cloud-foreman-scout-apply.ts`'s own (differently shaped) environment can reuse it without importing this file's full schema. */
+export type GitHubAccess = {
+  GITHUB_TOKEN: string;
+  GITHUB_REPOSITORY: string;
+  GITHUB_API_URL: string;
+};
 
 const issueSchema = z.object({
   labels: z.array(z.union([z.string(), z.object({ name: z.string() })])),
@@ -61,7 +66,7 @@ function labelNames(labels: z.infer<typeof issueSchema>["labels"]): string[] {
  * this repo has ever had.
  */
 export async function fetchPitchIssues(
-  environment: Environment,
+  environment: GitHubAccess,
 ): Promise<PitchIssue[]> {
   const perPage = 100;
   const maxPages = 5;
