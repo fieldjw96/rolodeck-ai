@@ -590,12 +590,22 @@ export function settleOutcome(input: {
   return {
     status: STATUS.review,
     newCommit,
-    why:
-      input.conclusion === "success"
-        ? "the fix Run finished without pushing anything"
-        : `the fix Run ${input.conclusion} without pushing anything`,
+    why: WHY_NOTHING[input.conclusion],
   };
 }
+
+/**
+ * Why nothing was pushed, in the words the Ticket and the job summary get. `success` means the
+ * fix job's steps all exited zero, which is not the same as the fix having worked: the agent
+ * step does not fail the job, because what settles a Ticket is whether the branch moved rather
+ * than what a step's exit code was.
+ */
+const WHY_NOTHING: Record<FixConclusion, string> = {
+  success: "the fix Run finished without pushing anything",
+  failure: "the fix Run failed without pushing anything",
+  cancelled: "the fix Run was cancelled without pushing anything",
+  skipped: "no fix Run started",
+};
 
 /**
  * Whether a `/review` still has to be asked for. True when nothing has asked since the fix Run

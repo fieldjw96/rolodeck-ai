@@ -237,8 +237,15 @@ describe("the select job", () => {
 });
 
 describe("the fix job", () => {
-  it("does not run at all when the sweep chose nothing", () => {
-    expect(job("fix").if).toBe("needs.select.outputs.pull_request != ''");
+  it("does not run at all without the prompt the select job builds", () => {
+    expect(job("fix").if).toBe("needs.select.outputs.prompt != ''");
+  });
+
+  it("is guarded on the prompt where settle is guarded on the number, so a half-made claim still settles", () => {
+    expect(job("fix").if).not.toContain("pull_request");
+    expect(job("settle").if).toContain(
+      "needs.select.outputs.pull_request != ''",
+    );
   });
 
   it("checks out the pull request's own branch, with the history a merge needs", () => {

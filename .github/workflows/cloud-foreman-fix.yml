@@ -104,7 +104,12 @@ jobs:
   # the pull request's old red checks sitting on a commit that fixed them.
   fix:
     needs: select
-    if: needs.select.outputs.pull_request != ''
+    # Guarded on the prompt, not on the number. A select job that claimed a Ticket and then
+    # failed to build the prompt — a gh call that fell over reading the Gate's findings — has
+    # written the number but not the brief, and an agent given nothing to go on is worse than
+    # no agent. The settle job is guarded on the number instead, so that Ticket still comes
+    # off status:running.
+    if: needs.select.outputs.prompt != ''
     runs-on: ubuntu-latest
     # Foreman's own runTimeoutMinutes. A Run that has not finished by then is reaped, and the
     # settle job below puts the Ticket back at status:review either way.
@@ -138,10 +143,12 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - uses: anthropics/claude-code-action@v1
         id: agent
-        # A crashing agent step must not decide this job's conclusion on its own: the settle
-        # job below reads whether the branch moved, which is the question that matters, and it
-        # needs `needs.fix.result` to mean "did the fix run finish" rather than "did every step
-        # exit zero". The failure is still visible — the step is marked red in the run.
+        # A crashing agent step must not decide this job's conclusion on its own. The question
+        # that settles a Ticket is "did the branch move", which the settle job reads from
+        # GitHub, and claude-review.yml records that this action can do its work and then exit
+        # 1 anyway. A red scheduled workflow also mails Jack, so an agent that pushed a good
+        # fix and then crashed would raise an alarm about nothing. The crash is not swallowed:
+        # the step's own outcome is reported in the job summary below.
         continue-on-error: true
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -152,6 +159,18 @@ jobs:
             --model claude-sonnet-5
             --max-turns 120
             --allowedTools "Read,Grep,Glob,Write,Edit,TodoWrite,Bash"
+
+      - name: Note the agent step's failure in the job summary
+        id: note
+        if: always() && steps.agent.outcome == 'failure'
+        run: |
+          {
+            echo "### The fix agent step did not exit cleanly"
+            echo ""
+            echo "Step outcome: \`${{ steps.agent.outcome }}\`. Whether that cost anything" \
+                 "is answered by the settle job below, which reads the branch rather than" \
+                 "this step's exit code."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Where the Ticket is left. This runs whatever became of the fix, including when the agent
   # never started, because the one outcome that must not happen is a Ticket left at

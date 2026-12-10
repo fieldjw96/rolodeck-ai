@@ -23,7 +23,6 @@ import {
   ALL_STATUSES,
   GATE_REVIEWER,
   STATUS,
-  type FixConclusion,
   type FixTicket,
   type OpenPullRequest,
   buildFixPrompt,
@@ -345,26 +344,36 @@ async function select(): Promise<void> {
     ]);
     await setStatus(repo, issue, STATUS.running);
 
-    const prompt = buildFixPrompt({
-      repo,
-      pullRequest: pr.number,
-      branch: pr.branch,
-      baseBranch: pr.baseBranch,
-      issue,
-      findings: await reviewFindings(repo, pr.number),
-      failedChecks: pr.failedChecks.map((check) => check.name),
-      checkLog:
-        pr.failedChecks.length > 0 ? await failedCheckLog(repo, pr.branch) : "",
-      conflicting: pr.mergeable === "CONFLICTING",
-    });
-
+    // Which pull request, before what to say about it. Gathering the findings and the log
+    // tail is several more gh calls, and a claim whose prompt then failed to build must still
+    // leave the settle job the numbers it needs: `status:running` is the one label nothing
+    // else clears, and a Ticket stuck at it is a Ticket both hosts leave alone for ever. The
+    // fix job is guarded on the prompt rather than on these, so a missing prompt skips the
+    // agent and settles the Ticket instead of running it with nothing to go on.
     output("pull_request", String(pr.number));
     output("issue", String(issue));
     output("branch", pr.branch);
     output("base_branch", pr.baseBranch);
     output("head_sha", pr.headSha);
     output("started_at", now.toISOString());
-    output("prompt", prompt);
+
+    output(
+      "prompt",
+      buildFixPrompt({
+        repo,
+        pullRequest: pr.number,
+        branch: pr.branch,
+        baseBranch: pr.baseBranch,
+        issue,
+        findings: await reviewFindings(repo, pr.number),
+        failedChecks: pr.failedChecks.map((check) => check.name),
+        checkLog:
+          pr.failedChecks.length > 0
+            ? await failedCheckLog(repo, pr.branch)
+            : "",
+        conflicting: pr.mergeable === "CONFLICTING",
+      }),
+    );
 
     summary(
       `Sending a cloud fix Run to pull request #${pr.number} (Ticket #${issue}): ` +
@@ -384,7 +393,12 @@ async function settle(): Promise<void> {
   const issue = Number(requireEnv("CLOUD_FIX_ISSUE"));
   const headBefore = requireEnv("CLOUD_FIX_HEAD_SHA");
   const startedAt = requireEnv("CLOUD_FIX_STARTED_AT");
-  const conclusion = requireEnv("CLOUD_FIX_CONCLUSION") as FixConclusion;
+  // GitHub's own four, read through a schema like anything else from outside: a result this
+  // does not recognise is read as a failure, which is the answer that settles the Ticket.
+  const conclusion = z
+    .enum(["success", "failure", "cancelled", "skipped"])
+    .catch("failure")
+    .parse(requireEnv("CLOUD_FIX_CONCLUSION"));
 
   let headAfter: string | null = null;
   let comments: { body: string; createdAt: string }[] = [];

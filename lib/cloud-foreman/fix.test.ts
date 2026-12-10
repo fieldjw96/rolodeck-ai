@@ -692,7 +692,16 @@ describe("settleOutcome", () => {
   });
 
   it("leaves it at status:review when the fix Run failed, as Foreman does", () => {
-    for (const conclusion of ["failure", "cancelled", "skipped"] as const) {
+    const expected = {
+      success: "the fix Run finished without pushing anything",
+      failure: "the fix Run failed without pushing anything",
+      cancelled: "the fix Run was cancelled without pushing anything",
+      skipped: "no fix Run started",
+    } as const;
+
+    for (const conclusion of Object.keys(
+      expected,
+    ) as (keyof typeof expected)[]) {
       const outcome = settleOutcome({
         headBefore: before,
         headAfter: before,
@@ -700,7 +709,7 @@ describe("settleOutcome", () => {
       });
       expect(outcome.status).toBe(STATUS.review);
       expect(outcome.newCommit).toBe(false);
-      expect(outcome.why).toContain(conclusion);
+      expect(outcome.why).toBe(expected[conclusion]);
     }
   });
 
