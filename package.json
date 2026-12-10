@@ -22,6 +22,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "echo Applying pending migrations with drizzle-kit migrate... && drizzle-kit migrate && echo Running the plain-visible-text backfill... && tsx scripts/backfill-plain-visible-text.ts",
     "account:provision": "tsx scripts/provision-account.ts",
+    "foreman:cloud-build": "tsx scripts/cloud-foreman-build.ts",
     "source:show-hn": "tsx scripts/fetch-show-hn.ts",
     "ingest:sec-form-d": "tsx scripts/ingest-sec-form-d.ts",
     "ingest:accelerators": "tsx scripts/ingest-accelerator-batches.ts",
