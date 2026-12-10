@@ -6,22 +6,11 @@ import {
   readKeptProfiles,
   type DeckProfile,
 } from "../../../db/deck";
-import type { Founder } from "../../../db/profile-input";
 import { asUser } from "../../../db/rls";
 import { authenticated } from "../../../lib/api/authenticated";
+import { founderToJson } from "../../../lib/api/founder-wire";
 import { unprocessable } from "../../../lib/api/responses";
 import { wireText, wireTextNullable } from "../../../lib/api/wire-text";
-
-/** A founder on the wire, `name`/`role`/`bio` run through `wireText` for the reason `toJson`
- * below gives. */
-function founderToJson(founder: Founder) {
-  return {
-    ...founder,
-    name: wireText(founder.name),
-    role: founder.role === undefined ? undefined : wireText(founder.role),
-    bio: founder.bio === undefined ? undefined : wireText(founder.bio),
-  };
-}
 
 /**
  * A Profile on the wire. Keys are the column names, which is also where `next_cursor` gets
