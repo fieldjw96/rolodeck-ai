@@ -27,7 +27,10 @@ import {
   type ShownEventListing,
 } from "../lib/ingest/event-identity";
 import { plainVisibleText } from "../lib/ingest/plain-visible-text";
-import { cleanEventTitle, stripTrailingDateTime } from "../lib/ingest/event-title";
+import {
+  cleanEventTitle,
+  stripTrailingDateTime,
+} from "../lib/ingest/event-title";
 import {
   isLumaSource,
   reduceLumaOrganizerName,

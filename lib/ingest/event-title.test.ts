@@ -106,9 +106,9 @@ describe("cleaning a Luma `Venue Placeholder` prefix and a doubled `Members Only
   });
 
   it("collapses a doubled suffix introduced by a pipe or an en dash, case-insensitively", () => {
-    expect(cleanEventTitle("Founders Mixer | members only | MEMBERS ONLY")).toBe(
-      "Founders Mixer - Members Only",
-    );
+    expect(
+      cleanEventTitle("Founders Mixer | members only | MEMBERS ONLY"),
+    ).toBe("Founders Mixer - Members Only");
     expect(
       cleanEventTitle("Founders Mixer – Members Only – Members Only"),
     ).toBe("Founders Mixer - Members Only");

@@ -1037,9 +1037,9 @@ describe("Ticket #494: a cleaned Venue Placeholder title still groups with a cle
       url: "https://example.com/lifespan-pitch-day",
     });
 
-    expect(
-      resolveEvents([frontierTower, anotherSource]).groups,
-    ).toEqual([["frontier-luma", "other-source"]]);
+    expect(resolveEvents([frontierTower, anotherSource]).groups).toEqual([
+      ["frontier-luma", "other-source"],
+    ]);
 
     expect(resolveEvents([frontierTower, anotherSource]).joins).toEqual([
       { rule: "title+start+venue", ids: ["frontier-luma", "other-source"] },
