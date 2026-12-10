@@ -1,0 +1,181 @@
+# The backup build. Ticket #496.
+#
+# The laptop supervisor (`fieldjw96/foreman`) is unchanged and is still the thing that builds
+# Tickets. It ticks every few minutes and claims a `status:ready` Ticket within about five. When
+# the laptop is off, nothing claims anything and the queue simply waits. This workflow is the
+# backup for exactly that: it looks for a Ticket that has carried `status:ready` for twenty
+# minutes, which on a running laptop never happens, claims it the way the laptop claims one, and
+# builds it with `anthropics/claude-code-action`.
+#
+# The two hosts coordinate through GitHub labels and comments and through nothing else. There is
+# no lock: the claim is `status:running` arriving on the issue. Between this workflow's
+# eligibility check and its claim, the laptop can claim the same Ticket, and labels are not a
+# compare-and-swap, so the post-claim re-read in `pick` narrows that window to one round trip
+# rather than closing it. See `lib/foreman/decide.ts`'s `claimVerdict` for what it checks and
+# what it admits it cannot.
+#
+# Every rule this workflow applies is a tested function in `lib/foreman/`, invoked by
+# `scripts/cloud-foreman-build.ts`. The YAML holds the trigger, the one slot, the timeout and the
+# model — nothing that decides anything. `scripts/cloud-foreman-build-workflow.test.ts` asserts
+# the properties below against this file.
+#
+# It holds no secret but `CLAUDE_CODE_OAUTH_TOKEN`, which `claude-review.yml` and
+# `ingest-team-pages.yml` already use. A build Run needs no database credential: CI stands up its
+# own Postgres and reads `.env.example`. See CLAUDE.md and docs/adr/0013.
+
+name: Cloud Foreman - build
+
+on:
+  # Four times an hour. A Ticket the laptop has not claimed is picked up within fifteen minutes
+  # of becoming eligible, which is twenty minutes after it became `status:ready`.
+  schedule:
+    - cron: "*/15 * * * *"
+  # A Ticket that has just been labelled `status:ready` is never itself eligible — twenty minutes
+  # have not passed — so this trigger does not build the Ticket that fired it. What it does is
+  # re-check the queue at the moment it changes, which is when an *earlier* Ticket may have aged
+  # past twenty minutes while the laptop stayed quiet. Filtered to `status:ready` in the job's
+  # `if`, so editing a complexity label does not start a run.
+  issues:
+    types: [labeled]
+  workflow_dispatch: {}
+
+# One cloud build at a time, repository-wide. The laptop runs up to `maxConcurrent` Runs because
+# it has three worktrees and one subscription to spend; the cloud is a backup and takes one slot,
+# which is also what lets `pick` treat "the first eligible Ticket" as "the Ticket to build".
+#
+# `cancel-in-progress: false` deliberately: a scheduled tick arriving mid-build must not kill a
+# Run that is forty minutes into a Ticket. GitHub keeps at most one run pending per group, so the
+# queue cannot grow.
+concurrency:
+  group: cloud-foreman-build
+  cancel-in-progress: false
+
+# `contents: read`, not write, on purpose. The Run pushes `ticket/<N>` and opens its pull request
+# as the Claude GitHub App: `claude-code-action` is given no `github_token`, so it exchanges this
+# job's OIDC token (hence `id-token: write`) for an App token and replaces the credential
+# `actions/checkout` left behind with it. That is what makes the pull request start CI, which a
+# `GITHUB_TOKEN` pull request would not. Leaving `GITHUB_TOKEN` unable to push is the point: if
+# the App token is ever unavailable, the push fails loudly instead of quietly opening a pull
+# request no check ever runs on.
+#
+# `issues: write` is for the label transitions and the failure comment; `pull-requests: read` is
+# for the settle step's `gh pr list`.
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  id-token: write
+
+env:
+  # What a Run branches from and opens its pull request against.
+  BASE_BRANCH: main
+
+jobs:
+  build:
+    if: >-
+      github.event_name != 'issues' ||
+      github.event.label.name == 'status:ready'
+    runs-on: ubuntu-latest
+    # Covers foreman's `runTimeoutMinutes` of 45 with room for the checkout, `npm ci` and
+    # settling either side of the Run. A Run stopped by this wall is settled as a failure, which
+    # is what the laptop does when it reaps one that outlived its 45 minutes.
+    timeout-minutes: 50
+    steps:
+      # Full history, and all branches' refs, because the next step branches from
+      # `origin/$BASE_BRANCH` and the Run pushes from this checkout.
+      - uses: actions/checkout@v6
+        id: checkout
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        id: setup_node
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+        id: install
+        name: Install, so the picker can run and the Run inherits the dependencies
+
+      # Chooses, claims, and checks the claim stuck. Writes no outputs at all when there is
+      # nothing to build, which is the normal case while the laptop is on, and every step after
+      # this one is conditional on `number` being non-empty.
+      - name: Find a Ticket the laptop has not claimed, and claim it
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run foreman:cloud-build -- pick
+
+      # The Run is told it is "already on the correct branch", the same sentence foreman's prompt
+      # uses, so it has to be true before the agent starts. `-B` from `origin/$BASE_BRANCH` is
+      # what `createWorktree` in foreman's `src/git.ts` does.
+      - name: Put the checkout on the Ticket's branch
+        id: branch
+        if: steps.pick.outputs.number != ''
+        env:
+          BRANCH: ${{ steps.pick.outputs.branch }}
+        run: git checkout -B "$BRANCH" "origin/$BASE_BRANCH"
+
+      # `claude_code_oauth_token` and no `github_token`, for the reason the permissions block
+      # gives. `continue-on-error` because the question this workflow answers is "did a pull
+      # request appear", which the settle step asks GitHub directly; a Run that crashed after
+      # opening one still succeeded, and a Run that exited cleanly without one still failed.
+      #
+      # No `--max-turns`: the bound on a build is the job's `timeout-minutes`, and a cap low
+      # enough to stop a long Ticket mid-flight would settle it as a failure that was really a
+      # budget running out.
+      - uses: anthropics/claude-code-action@v1
+        id: build
+        if: steps.pick.outputs.number != ''
+        continue-on-error: true
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: ${{ steps.pick.outputs.prompt }}
+          claude_args: |
+            --model ${{ steps.pick.outputs.model }}
+            --allowedTools "${{ steps.pick.outputs.allowed_tools }}"
+
+      # `always()`, so a cancelled or timed-out job still leaves the Ticket somewhere a host will
+      # pick it up from, rather than at `status:running` with nothing running.
+      - name: Settle the Ticket the way the laptop settles a Run
+        id: settle
+        if: always() && steps.pick.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TICKET_NUMBER: ${{ steps.pick.outputs.number }}
+          TICKET_BRANCH: ${{ steps.pick.outputs.branch }}
+          RUN_STARTED_AT: ${{ steps.pick.outputs.started_at }}
+          JOB_STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: npm run foreman:cloud-build -- settle
+
+      # Through `env:` rather than `${{ }}` inside the script, the way every other workflow here
+      # does it: a Ticket title or a picker message expanded into a shell is an injection waiting
+      # for somebody to file an issue with a backtick in it.
+      - name: Record what this run did
+        id: report
+        if: always()
+        env:
+          TICKET_NUMBER: ${{ steps.pick.outputs.number }}
+          TICKET_BRANCH: ${{ steps.pick.outputs.branch }}
+          MODEL: ${{ steps.pick.outputs.model }}
+          WHY: ${{ steps.pick.outputs.why }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          SETTLED_AS: ${{ steps.settle.outputs.status }}
+          PULL_REQUEST: ${{ steps.settle.outputs.pull_request }}
+          PRIOR_FAILURES: ${{ steps.settle.outputs.prior_failures }}
+        run: |
+          {
+            echo "### Cloud Foreman"
+            echo ""
+            if [ -z "$TICKET_NUMBER" ]; then
+              printf 'Built nothing: %s\n' "${WHY:-the picker did not finish}"
+            else
+              printf 'Ticket #%s on `%s`, built with `%s`.\n\n' \
+                "$TICKET_NUMBER" "$TICKET_BRANCH" "$MODEL"
+              printf -- '- Claude Code step: `%s`\n' "${BUILD_OUTCOME:-did not run}"
+              printf -- '- Settled as: `%s` (pull request `%s`, earlier failures `%s`)\n' \
+                "${SETTLED_AS:-not settled}" "${PULL_REQUEST:-none}" "${PRIOR_FAILURES:-0}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
