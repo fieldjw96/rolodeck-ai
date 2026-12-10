@@ -8,6 +8,7 @@ import {
   gatherTeamPages,
   summariseTeamPagesRun,
   teamPagesRunFailed,
+  teamPagesRunFailureReason,
   type TeamPageWork,
 } from "./team-pages-run";
 
@@ -130,12 +131,17 @@ describe("applyTeamAnswers", () => {
       expect.objectContaining({ company: "Company 5", field: "(answer)" }),
     ]);
     expect(results).toEqual([
-      { profileId: id(1), founders: [{ name: "Ada Lovelace" }] },
-      { profileId: id(2), founders: null },
-      { profileId: id(3), founders: null },
-      { profileId: id(4), founders: null },
-      { profileId: id(5), founders: null },
-      // Company 6 had no answer at all, so it is not recorded, and is read again next run.
+      {
+        profileId: id(1),
+        outcome: "answered",
+        founders: [{ name: "Ada Lovelace" }],
+      },
+      { profileId: id(2), outcome: "answered", founders: null },
+      { profileId: id(3), outcome: "answered", founders: null },
+      { profileId: id(4), outcome: "answered", founders: null },
+      { profileId: id(5), outcome: "answered", founders: null },
+      // Company 6 had no answer at all, so it only counts towards its unanswered-run streak.
+      { profileId: id(6), outcome: "unanswered" },
     ]);
   });
 
@@ -159,6 +165,17 @@ describe("applyTeamAnswers", () => {
 describe("teamPagesRunFailed", () => {
   const reportOf = (items: TeamPageWork[]) =>
     applyTeamAnswers(items, new Map()).report;
+
+  /** `n` read candidates, the first `answered` of which get a reply naming nobody. */
+  const readReport = (n: number, answered: number) => {
+    const items = Array.from({ length: n }, (_, i) => work(i + 1, {}));
+    const answers = new Map(
+      items
+        .slice(0, answered)
+        .map((item) => [item.profileId, '{"founders":[]}']),
+    );
+    return applyTeamAnswers(items, answers).report;
+  };
 
   it("fails a run where every candidate failed to fetch", () => {
     expect(
@@ -184,5 +201,41 @@ describe("teamPagesRunFailed", () => {
       ),
     ).toBe(false);
     expect(teamPagesRunFailed(reportOf([]))).toBe(false);
+  });
+
+  it("fails a run where 34 of 34 read candidates got no answer", () => {
+    const report = readReport(34, 0);
+    expect(teamPagesRunFailed(report)).toBe(true);
+    expect(teamPagesRunFailureReason(report)).toBe(
+      "34 of 34 read sites got no answer from the model.",
+    );
+  });
+
+  it("passes a run where only 1 of 34 read candidates got no answer", () => {
+    expect(teamPagesRunFailed(readReport(34, 33))).toBe(false);
+  });
+
+  it("passes a run where exactly half of the read candidates got no answer", () => {
+    expect(teamPagesRunFailed(readReport(34, 17))).toBe(false);
+  });
+
+  it("leaves robots-disallowed and not-found candidates out of the unanswered count", () => {
+    const items = [
+      work(1, {}),
+      work(2, { outcome: "robots-disallowed", pages: [], text: "" }),
+      work(3, {
+        outcome: "not-found",
+        reason: "answered 404",
+        pages: [],
+        text: "",
+      }),
+    ];
+    // The one read candidate went unanswered, which is all of the one read candidate — but
+    // the robots-disallowed and not-found ones must not inflate the denominator or the count.
+    const report = applyTeamAnswers(items, new Map()).report;
+    expect(teamPagesRunFailed(report)).toBe(true);
+    expect(teamPagesRunFailureReason(report)).toBe(
+      "1 of 1 read sites got no answer from the model.",
+    );
   });
 });
