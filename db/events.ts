@@ -27,7 +27,10 @@ import {
   type ShownEventListing,
 } from "../lib/ingest/event-identity";
 import { plainVisibleText } from "../lib/ingest/plain-visible-text";
-import { stripTrailingDateTime } from "../lib/ingest/event-title";
+import {
+  cleanEventTitle,
+  stripTrailingDateTime,
+} from "../lib/ingest/event-title";
 import {
   isLumaSource,
   reduceLumaOrganizerName,
@@ -125,7 +128,10 @@ export type EventIngestReport = {
  * `name` also has a trailing date or time `stripTrailingDateTime` may have leaked into it
  * stripped, per Ticket #482 — a parser stating "A Priority Queue Became the Backbone of Meta's
  * AI Infrastructure, Mon, Dec 7, 2026, 7:00 PM" when `startDate` and `startTime` already hold
- * that date and time apart from the title.
+ * that date and time apart from the title — and then `cleanEventTitle`'s own prefix and suffix
+ * removed, per Ticket #494: the Luma calendar `luma-frontier-tower-sf` states its own titles as
+ * "Venue Placeholder – Spaceship (Jan 9) – Lifespan.io Longevity Biotech Pitch Day - Members
+ * Only - Members Only".
  */
 function sanitizeEventInput(event: EventInput): EventInput {
   const location =
@@ -133,7 +139,7 @@ function sanitizeEventInput(event: EventInput): EventInput {
 
   return {
     ...event,
-    name: stripTrailingDateTime(plainVisibleText(event.name)),
+    name: cleanEventTitle(stripTrailingDateTime(plainVisibleText(event.name))),
     location: location === "" ? undefined : location,
   };
 }
