@@ -1,5 +1,4 @@
 import {
-  BRANCH_IN_USE_MINUTES,
   DEFAULT_COMPLEXITY,
   READY_FOR_MINUTES,
   type Complexity,
@@ -119,14 +118,19 @@ export type ClaimVerdict = { held: true } | { held: false; why: string };
  * The branch check is the second, independent signal — the laptop's Run creates and pushes
  * `ticket/<N>` early — and together they make the surviving race a short one.
  *
- * A `ticket/<N>` branch that nothing has touched for longer than a Run can live is debris from
- * an attempt that died, not work in progress, so it does not hold the Ticket.
+ * What counts as "has started a branch" is a push newer than the `status:ready` label this Run
+ * timed the Ticket from, and not a clock window. Every push an attempt made happened before the
+ * settle that put the Ticket back to `status:ready`, so a branch older than that label event is
+ * the debris of an attempt already accounted for; a fixed window would instead let a failed
+ * attempt's own branch refuse the retry, and the Ticket would sit at `status:running` with
+ * nothing running. A push newer than it is work somebody has started since, which is the case
+ * this check exists for.
  */
 export function claimVerdict(claim: {
   labels: string[];
   branchTip: Date | null;
-  now: Date;
-  branchInUseMinutes?: number;
+  /** When the Ticket most recently became `status:ready`, from `readySince`. */
+  readySince: Date;
 }): ClaimVerdict {
   if (!claim.labels.includes(STATUS.running)) {
     return {
@@ -134,14 +138,13 @@ export function claimVerdict(claim: {
       why: `the Ticket is no longer ${STATUS.running}; something else moved it`,
     };
   }
-  const inUse = claim.branchInUseMinutes ?? BRANCH_IN_USE_MINUTES;
   if (
     claim.branchTip !== null &&
-    ageMinutes(claim.branchTip, claim.now) < inUse
+    claim.branchTip.getTime() > claim.readySince.getTime()
   ) {
     return {
       held: false,
-      why: `a ticket branch was pushed ${Math.round(ageMinutes(claim.branchTip, claim.now))} minute(s) ago, so another host has started it`,
+      why: `a ticket branch was pushed at ${claim.branchTip.toISOString()}, after this Ticket became ${STATUS.ready}, so another host has started it`,
     };
   }
   return { held: true };

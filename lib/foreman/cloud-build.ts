@@ -112,7 +112,7 @@ export async function pickAndClaim(
       verdict = claimVerdict({
         labels: await host.labelsOf(ticket.number),
         branchTip: await host.branchTip(branch),
-        now: host.now(),
+        readySince: since,
       });
     } catch (error) {
       // Put the Ticket back before giving up. A Ticket left at `status:running` with nothing

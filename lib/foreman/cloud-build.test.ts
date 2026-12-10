@@ -214,11 +214,12 @@ describe("picking and claiming a Ticket", () => {
     );
   });
 
-  it("builds anyway when the only ticket branch is debris from a dead attempt", async () => {
+  it("builds anyway when the only ticket branch predates the Ticket becoming ready again", async () => {
     const { host } = fakeHost({
       tickets: [ticket({ number: 10 })],
       events: { 10: readyFor(21) },
-      branchTips: { "ticket/10": minutesAgo(5000) },
+      // Pushed by the attempt whose failure put the Ticket back to status:ready.
+      branchTips: { "ticket/10": minutesAgo(25) },
     });
     const picked = await pickAndClaim(host, "main");
 

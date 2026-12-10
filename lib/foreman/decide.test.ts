@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  BRANCH_IN_USE_MINUTES,
   DEFAULT_COMPLEXITY,
   MAX_ATTEMPTS,
   MODELS,
@@ -60,9 +59,8 @@ describe("the constants mirrored from the laptop Foreman", () => {
     expect(RUN_TIMEOUT_MINUTES).toBe(45);
   });
 
-  it("waits four times the laptop's claim latency, and holds a branch for longer than a Run can live", () => {
+  it("waits four times the laptop's claim latency before treating a Ticket as unclaimed", () => {
     expect(READY_FOR_MINUTES).toBe(20);
-    expect(BRANCH_IN_USE_MINUTES).toBeGreaterThan(RUN_TIMEOUT_MINUTES);
   });
 
   it("knows every status label the laptop writes, so a claim clears all of them", () => {
@@ -213,7 +211,7 @@ describe("the post-claim re-check", () => {
       claimVerdict({
         labels: ["lane:claude", STATUS.running],
         branchTip: null,
-        now: NOW,
+        readySince: minutesAgo(30),
       }),
     ).toEqual({ held: true });
   });
@@ -222,38 +220,40 @@ describe("the post-claim re-check", () => {
     const verdict = claimVerdict({
       labels: ["lane:claude", STATUS.review],
       branchTip: null,
-      now: NOW,
+      readySince: minutesAgo(30),
     });
     expect(verdict.held).toBe(false);
     expect(verdict.held === false && verdict.why).toContain("status:running");
   });
 
-  it("gives the claim up when a ticket branch was pushed while this run was deciding", () => {
+  it("gives the claim up when a ticket branch was pushed since the Ticket became ready", () => {
     const verdict = claimVerdict({
       labels: [STATUS.running],
       branchTip: minutesAgo(2),
-      now: NOW,
+      readySince: minutesAgo(30),
     });
     expect(verdict.held).toBe(false);
     expect(verdict.held === false && verdict.why).toContain("another host");
   });
 
-  it("ignores a branch left by an attempt that can no longer be running", () => {
+  it("ignores the branch a failed attempt left, so its own retry is not refused", () => {
+    // The sequence that would otherwise wedge a Ticket at status:running with nothing running:
+    // an attempt pushes, fails, is settled back to status:ready, and waits its twenty minutes.
     expect(
       claimVerdict({
         labels: [STATUS.running],
-        branchTip: minutesAgo(BRANCH_IN_USE_MINUTES + 1),
-        now: NOW,
+        branchTip: minutesAgo(35),
+        readySince: minutesAgo(30),
       }),
     ).toEqual({ held: true });
   });
 
-  it("still counts a branch from a Run inside the laptop's own timeout", () => {
+  it("counts a branch pushed by a laptop Run still inside its own timeout", () => {
     expect(
       claimVerdict({
         labels: [STATUS.running],
         branchTip: minutesAgo(RUN_TIMEOUT_MINUTES - 1),
-        now: NOW,
+        readySince: minutesAgo(RUN_TIMEOUT_MINUTES + 10),
       }).held,
     ).toBe(false);
   });

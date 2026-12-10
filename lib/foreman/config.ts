@@ -46,15 +46,6 @@ export const JOB_TIMEOUT_MINUTES = 50;
  */
 export const READY_FOR_MINUTES = 20;
 
-/**
- * How recently a `ticket/<N>` branch must have moved to count as somebody else's work in
- * progress. The post-claim re-check stops the cloud building a Ticket the laptop has already
- * started a branch for; a branch nothing has touched for longer than a Run can live is instead
- * the debris of an attempt that died, and must not wedge the Ticket for ever. Longer than
- * `RUN_TIMEOUT_MINUTES`, so a laptop Run still inside its own timeout always counts.
- */
-export const BRANCH_IN_USE_MINUTES = 60;
-
 /** `FAILURE_MARKER` in foreman's `src/tick.ts`. Both hosts count these comments. */
 export const FAILURE_MARKER = "<!-- foreman:run-failed -->";
 
