@@ -386,6 +386,24 @@ describe("persistEvents", () => {
     expect(row?.name).toBe("Sprocket Summit");
   });
 
+  it("stores a cleaned name for a Venue Placeholder title with a doubled Members Only suffix", async () => {
+    await persistEvents(scratch.db, {
+      source: "luma-frontier-tower-sf",
+      events: [
+        {
+          ...SUMMIT,
+          name: "Venue Placeholder – Spaceship (Jan 9) – Lifespan.io Longevity Biotech Pitch Day - Members Only - Members Only",
+        },
+      ],
+    });
+
+    const [row] = await scratch.db.select().from(events);
+
+    expect(row?.name).toBe(
+      "Lifespan.io Longevity Biotech Pitch Day - Members Only",
+    );
+  });
+
   it("stores a location that sanitises to empty as null", async () => {
     await persistEvents(scratch.db, {
       source: "luma",

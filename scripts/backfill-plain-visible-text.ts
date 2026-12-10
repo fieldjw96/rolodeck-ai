@@ -12,6 +12,11 @@ import {
   EVENT_TITLE_TRAILING_DATE_BACKFILL_V1,
   summariseEventTitleBackfill,
 } from "../db/event-title-backfill";
+import {
+  backfillEventTitleVenuePlaceholderOnce,
+  EVENT_TITLE_VENUE_PLACEHOLDER_BACKFILL_V1,
+  summariseEventTitleVenuePlaceholderBackfill,
+} from "../db/event-title-venue-placeholder-backfill";
 import * as schema from "../db/schema";
 
 /**
@@ -75,6 +80,19 @@ async function main(): Promise<void> {
     if (titleReport === null) {
       console.log(
         `${EVENT_TITLE_TRAILING_DATE_BACKFILL_V1} backfill already ran; skipping.`,
+      );
+    }
+    // Ticket #494: backfill event titles to clean a Venue Placeholder prefix and a doubled
+    // Members Only suffix
+    const venuePlaceholderReport = await backfillEventTitleVenuePlaceholderOnce(
+      db,
+      EVENT_TITLE_VENUE_PLACEHOLDER_BACKFILL_V1,
+      (report) =>
+        console.log(summariseEventTitleVenuePlaceholderBackfill(report)),
+    );
+    if (venuePlaceholderReport === null) {
+      console.log(
+        `${EVENT_TITLE_VENUE_PLACEHOLDER_BACKFILL_V1} backfill already ran; skipping.`,
       );
     }
   } finally {
