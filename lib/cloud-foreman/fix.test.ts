@@ -867,6 +867,88 @@ describe("toPullRequest", () => {
     expect(pr.lastCommitAt).toBe(new Date(0).toISOString());
   });
 
+  // The case the backup exists for: a job that hangs is stopped rather than failed, so it
+  // concludes CANCELLED (timeout-minutes, or a hand) or TIMED_OUT (GitHub's own limit), and
+  // neither is FAILURE. Reading only FAILURE made the overnight red pull request the one this
+  // path could not see.
+  it.each(["FAILURE", "TIMED_OUT", "CANCELLED"])(
+    "reads a %s check as red, as claude-review.yml does",
+    (conclusion) => {
+      const pr = toPullRequest(
+        pullRequestRowSchema.parse({
+          ...row,
+          reviews: [],
+          statusCheckRollup: [
+            { name: "ci", conclusion, completedAt: minutesAgo(40) },
+          ],
+        }),
+      );
+      expect(pr.failedChecks).toEqual([
+        { name: "ci", completedAt: minutesAgo(40) },
+      ]);
+      // And red by a name that is not the Gate's is a fix, not a wait.
+      expect(classifyPullRequest(pr, NOW)).toBe("needs-fix");
+      expect(needsFixSince(pr, minutesAgo(120), NOW)).toBe(minutesAgo(40));
+    },
+  );
+
+  it.each(["SUCCESS", "NEUTRAL", "SKIPPED", "ACTION_REQUIRED", ""])(
+    "leaves a %s check out of the failures",
+    (conclusion) => {
+      const pr = toPullRequest(
+        pullRequestRowSchema.parse({
+          ...row,
+          statusCheckRollup: [
+            { name: "ci", conclusion, completedAt: minutesAgo(40) },
+          ],
+        }),
+      );
+      expect(pr.failedChecks).toEqual([]);
+    },
+  );
+
+  // A status context's vocabulary belongs to whoever posted it, so it is read by exclusion:
+  // SUCCESS, PENDING and EXPECTED are not complaints and everything else is, ERROR included.
+  it.each([
+    ["ERROR", true],
+    ["FAILURE", true],
+    ["SUCCESS", false],
+    ["PENDING", false],
+    ["EXPECTED", false],
+  ] as const)("reads a %s status context as red: %s", (state, red) => {
+    const pr = toPullRequest(
+      pullRequestRowSchema.parse({
+        ...row,
+        statusCheckRollup: [{ context: "vercel", state }],
+      }),
+    );
+    expect(pr.failedChecks).toEqual(
+      red ? [{ name: "vercel", completedAt: null }] : [],
+    );
+  });
+
+  // A timed-out or cancelled Gate check is still only the Gate's check, and the remedy for it
+  // is another review rather than a Run sent at code nobody has found fault with.
+  it("still treats the Gate's own check as a wait however it went red", () => {
+    const pr = toPullRequest(
+      pullRequestRowSchema.parse({
+        ...row,
+        reviews: [],
+        statusCheckRollup: [
+          {
+            name: GATE_CHECK,
+            conclusion: "TIMED_OUT",
+            completedAt: minutesAgo(5),
+          },
+        ],
+      }),
+    );
+    expect(pr.failedChecks).toEqual([
+      { name: GATE_CHECK, completedAt: minutesAgo(5) },
+    ]);
+    expect(classifyPullRequest(pr, NOW)).toBe("waiting");
+  });
+
   it("fails loudly when GitHub stops sending a field it is read on", () => {
     const withoutHead: Record<string, unknown> = { ...row };
     delete withoutHead.headRefOid;

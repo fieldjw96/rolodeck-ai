@@ -672,6 +672,65 @@ export const pullRequestRowSchema = z.looseObject({
 
 export type PullRequestRow = z.infer<typeof pullRequestRowSchema>;
 
+/**
+ * The check-run conclusions that mean a check is red.
+ *
+ * `FAILURE` alone is not enough, and the case it misses is the one this whole workflow exists
+ * for: a job that hangs does not fail, it is stopped. GitHub reports that as `CANCELLED` when
+ * `timeout-minutes` or a human cuts it off, and as `TIMED_OUT` when the run hits GitHub's own
+ * limit. A CI run that hung at midnight therefore concluded in neither of those, and the
+ * overnight pull request the backup is for was the one it classified as `waiting` and left
+ * alone until somebody opened a lid.
+ *
+ * These three are exactly the set `.github/workflows/claude-review.yml` selects on, and the
+ * agreement matters more than completeness: the Gate refuses to review a pull request whose
+ * other checks are red by this rule and tells it to comment `/review` once they are fixed, so
+ * every conclusion the Gate calls red has to be one this path will send a Run at, or the pull
+ * request waits forever on a review that will not happen. `ACTION_REQUIRED` and
+ * `STARTUP_FAILURE` are deliberately absent for the same reason read the other way: the Gate
+ * reviews straight through them, and neither describes something a Run can push a commit to
+ * fix.
+ */
+export const FAILED_CONCLUSIONS: readonly string[] = [
+  "FAILURE",
+  "TIMED_OUT",
+  "CANCELLED",
+];
+
+/**
+ * The status-context states that are not red: passing, or not finished. Anything else — `ERROR`
+ * as well as `FAILURE` — is a failure, which is how `claude-review.yml` buckets a context too.
+ * A context is read by exclusion rather than by a list of bad states because its vocabulary
+ * belongs to whatever posted it, so the states worth naming are the few that mean "no
+ * complaint".
+ */
+const UNFAILED_CONTEXT_STATES: readonly string[] = [
+  "SUCCESS",
+  "PENDING",
+  "EXPECTED",
+];
+
+/**
+ * Whether one `statusCheckRollup` entry is red.
+ *
+ * A CheckRun reports `conclusion`; a status context from anything other than GitHub Actions
+ * reports `state` instead. `conclusion` is read first because it is the field only a CheckRun
+ * has, and an unfinished CheckRun carries it as `""` or null rather than as a verdict, which
+ * leaves it correctly unred.
+ */
+export function isFailedCheck(entry: {
+  conclusion?: string | null;
+  state?: string | null;
+}): boolean {
+  const conclusion = entry.conclusion ?? "";
+  if (conclusion !== "") return FAILED_CONCLUSIONS.includes(conclusion);
+
+  const state = entry.state ?? "";
+  if (state !== "") return !UNFAILED_CONTEXT_STATES.includes(state);
+
+  return false;
+}
+
 const EPOCH = new Date(0).toISOString();
 
 /** One `gh pr list` row, reduced to {@link OpenPullRequest}. */
@@ -699,12 +758,10 @@ export function toPullRequest(
     gateVerdict: verdict?.state ?? null,
     gateVerdictAt: verdict?.at ?? null,
     failedChecks: (row.statusCheckRollup ?? [])
-      // A CheckRun reports `conclusion`; a status context from anything other than GitHub
-      // Actions reports `state` instead. Both shapes can say FAILURE, and the Gate's check is
-      // the first kind, so the name is what distinguishes it either way.
-      .filter(
-        (check) => check.conclusion === "FAILURE" || check.state === "FAILURE",
-      )
+      // Red by {@link isFailedCheck}, which covers both shapes an entry comes in and every
+      // conclusion the Gate reads as red. The Gate's own check is red the same way as any
+      // other, so the name is what distinguishes it, in `codeChecks`.
+      .filter((check) => isFailedCheck(check))
       .map((check) => ({
         name: check.name ?? check.context ?? "unnamed",
         completedAt: check.completedAt ?? null,
