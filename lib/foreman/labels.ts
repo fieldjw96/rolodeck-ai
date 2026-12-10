@@ -26,6 +26,14 @@ export const ALL_STATUSES: Status[] = Object.values(STATUS);
  */
 export const LANE = "lane:claude";
 
+/**
+ * `PITCH` and `PITCH_PICKED` in foreman's `src/labels.ts`. Pitches are deliberately not a
+ * status: foreman never builds one, it only files them and expires the ones nobody decided on,
+ * which is what `lib/foreman/pitches.ts`'s cloud Scout backup also does.
+ */
+export const PITCH = "pitch";
+export const PITCH_PICKED = "pitch:picked";
+
 export function statusOf(labels: string[]): Status | null {
   return ALL_STATUSES.find((status) => labels.includes(status)) ?? null;
 }
