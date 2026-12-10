@@ -474,9 +474,9 @@ export function buildFixPrompt(context: FixContext): string {
   if (context.conflicting) {
     lines.push(
       `This branch no longer merges into "${context.baseBranch}". Resolving that is the first`,
-      "job and possibly the only one:",
+      "job and possibly the only one. The job that started you checked this branch out with",
+      `its whole history, so origin/${context.baseBranch} is already here and needs no fetch:`,
       "",
-      `  git fetch origin ${context.baseBranch}`,
       `  git merge origin/${context.baseBranch}`,
       "",
       "Resolve every conflict by keeping both sides' intent rather than taking one wholesale.",

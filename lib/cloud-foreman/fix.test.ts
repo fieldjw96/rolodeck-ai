@@ -804,7 +804,8 @@ describe("toPullRequest", () => {
   });
 
   it("fails loudly when GitHub stops sending a field it is read on", () => {
-    const { headRefOid: _omitted, ...withoutHead } = row;
+    const withoutHead: Record<string, unknown> = { ...row };
+    delete withoutHead.headRefOid;
     expect(() => pullRequestRowSchema.parse(withoutHead)).toThrow(/headRefOid/);
   });
 });
