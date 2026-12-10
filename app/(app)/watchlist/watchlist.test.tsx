@@ -44,6 +44,7 @@ type KeptProfile = {
   sector: string;
   stage: string;
   location: string | null;
+  description?: string;
   hiring: { open: number; internships: number };
 };
 
@@ -57,6 +58,11 @@ const acme: KeptProfile = {
   location: "San Francisco, CA",
   hiring: NO_OPEN_ROLES,
 };
+
+/** Comfortably past `ROW_DESCRIPTION_LIMIT` (180), with a tail that can only be on screen once
+ * the row has actually been expanded — the same device `search.test.tsx`'s own
+ * `LONG_DESCRIPTION` is. */
+const LONG_DESCRIPTION = `Acme builds warehouse robots that pick, pack and sort without a human in the aisle, and sells them to the logistics operators who already run the buildings. ${"The fleet learns from every shift. ".repeat(3)}Only the whole description says kumquat.`;
 
 const globex: KeptProfile = {
   id: "22222222-2222-2222-2222-222222222222",
@@ -417,6 +423,61 @@ describe("the Watchlist", () => {
         swipes.answer(`/api/profiles/${acme.id}/pass`, 200),
       );
     });
+  });
+});
+
+describe("a Watchlist row's description", () => {
+  async function renderGrid(...profiles: KeptProfile[]): Promise<void> {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ profiles, next_cursor: null })),
+    );
+
+    render(<Watchlist />);
+    await screen.findByText(profiles[0]!.name);
+  }
+
+  it("shows a short description in full, with nothing to expand", async () => {
+    await renderGrid({
+      ...acme,
+      description: "Acme builds warehouse robots.",
+    });
+
+    expect(
+      screen.getByText("Acme builds warehouse robots."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Show the whole description/ }),
+    ).toBeNull();
+  });
+
+  it("shows no description at all, and no gap, when the row has none", async () => {
+    await renderGrid(acme);
+
+    expect(screen.queryByRole("button", { name: /description/ })).toBeNull();
+  });
+
+  it("cuts a long description with an ellipsis, and expands and collapses it in place without opening the Dialog", async () => {
+    await renderGrid({ ...acme, description: LONG_DESCRIPTION });
+
+    const truncated = screen.getByText(/^Acme builds warehouse robots/);
+    expect(truncated).toHaveTextContent("…");
+    expect(screen.queryByText(/kumquat/)).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Show the whole description of Acme",
+      }),
+    );
+
+    expect(screen.getByText(/kumquat/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Shorten the description of Acme" }),
+    );
+
+    expect(screen.queryByText(/kumquat/)).toBeNull();
   });
 });
 
