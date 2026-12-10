@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { recordSwipe } from "./deck";
 import { asUser } from "./rls";
-import { profiles, swipes, userProfiles } from "./schema";
+import { jobPostings, profiles, swipes, userProfiles } from "./schema";
 import {
   decodeSearchCursor,
   encodeSearchCursor,
@@ -37,6 +37,27 @@ const search = (overrides: {
 const names = (page: { profiles: { name: string }[] }) =>
   page.profiles.map((profile) => profile.name);
 
+/** One open posting on `profileId`'s board, for the hiring-badge tests — the same fixture
+ * `db/deck.test.ts`'s own `addOpenPosting` writes. */
+async function addOpenPosting(
+  profileId: string,
+  title: string,
+  overrides: Partial<{ isInternship: boolean; isBayArea: boolean }> = {},
+) {
+  await scratch.db.insert(jobPostings).values({
+    profileId,
+    provider: "lever",
+    externalId: `${profileId}-${title.toLowerCase().replace(/\s+/g, "-")}`,
+    title,
+    location: "San Francisco, CA",
+    employmentType: overrides.isInternship ? "internship" : "full-time",
+    isInternship: overrides.isInternship ?? false,
+    isBayArea: overrides.isBayArea ?? true,
+    url: "https://jobs.lever.co/acme/role",
+    postedAt: null,
+  });
+}
+
 beforeAll(async () => {
   scratch = await createScratchDb();
   await scratch.createUser(JACK);
@@ -50,6 +71,7 @@ beforeEach(async () => {
   await scratch.reset();
   await scratch.db.delete(swipes);
   await scratch.db.delete(userProfiles);
+  await scratch.db.delete(jobPostings);
   await scratch.db.delete(profiles);
 });
 
@@ -332,5 +354,75 @@ describe("searching the Catalogue by Sector and Stage", () => {
 
     expect(names(last)).toEqual(["Startup 0"]);
     expect(last.nextCursor).toBeNull();
+  });
+});
+
+describe("the opened card's Sibling-filled fields", () => {
+  it("fills the website, Founders and links from a Sibling that states them, and names every Source", async () => {
+    const WEBSITE = "https://sprocket.example.com";
+    const FOUNDERS = [{ name: "Ada Lovelace", role: "CEO" }];
+    const LINKS = { twitter: "https://twitter.com/sprocket" };
+
+    const [, newer] = await seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: [
+        {
+          source: "show-hn",
+          sector: "ai-ml",
+          website: WEBSITE,
+          founders: FOUNDERS,
+          links: LINKS,
+        },
+        // The newer Sibling states none of the three, so the search page's own row (this
+        // one, per "newest first") leaves them to the fill.
+        { source: "ycombinator", sector: "ai-ml" },
+      ],
+    });
+
+    const page = await search({ sectors: ["ai-ml"] });
+
+    expect(page.profiles.map((profile) => profile.id)).toEqual([newer]);
+    expect(page.profiles[0]?.website).toEqual(WEBSITE);
+    expect(page.profiles[0]?.founders).toEqual(FOUNDERS);
+    expect(page.profiles[0]?.links).toEqual(LINKS);
+    expect(page.profiles[0]?.sources).toEqual(["show-hn", "ycombinator"]);
+  });
+
+  it("carries hiring counts above zero when a Sibling has an open posting", async () => {
+    const [older, newer] = await seedSiblings(scratch.db, {
+      name: "Sprocket",
+      sources: [
+        { source: "show-hn", sector: "ai-ml" },
+        { source: "ycombinator", sector: "ai-ml" },
+      ],
+    });
+    await addOpenPosting(older!, "Engineer");
+
+    const page = await search({ sectors: ["ai-ml"] });
+
+    expect(page.profiles.map((profile) => profile.id)).toEqual([newer]);
+    expect(page.profiles[0]?.hiring.open).toBeGreaterThan(0);
+  });
+
+  it("carries its own values, and null or [] where it states nothing, for a company with no Siblings", async () => {
+    const [id] = await seedProfiles(scratch.db, {
+      count: 1,
+      sector: "ai-ml",
+      stage: "seed",
+    });
+
+    const page = await search({ sectors: ["ai-ml"] });
+
+    expect(page.profiles.map((profile) => profile.id)).toEqual([id]);
+    expect(page.profiles[0]?.website).toBeNull();
+    expect(page.profiles[0]?.founders).toBeNull();
+    expect(page.profiles[0]?.links).toBeNull();
+    // `seedProfiles` writes `source: "seed"`, so the row names itself as its only Source.
+    expect(page.profiles[0]?.sources).toEqual(["seed"]);
+    expect(page.profiles[0]?.hiring).toEqual({
+      open: 0,
+      internships: 0,
+      bayArea: 0,
+    });
   });
 });

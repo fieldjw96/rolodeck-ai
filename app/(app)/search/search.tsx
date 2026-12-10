@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import type { CompanyLinks, Founder } from "../../../db/profile-input";
 import { SECTOR_LABELS } from "../../../db/sector-labels";
 import { STAGE_LABELS } from "../../../db/stage-labels";
 import { Dialog } from "../../../lib/ui/dialog";
@@ -10,7 +11,10 @@ import {
   MultiSelect,
   type MultiSelectOption,
 } from "../../../lib/ui/multi-select";
-import { ProfileCard } from "../../../lib/ui/profile-card";
+import {
+  ProfileCard,
+  type HiringBadgeData,
+} from "../../../lib/ui/profile-card";
 import { StateNotice } from "../../../lib/ui/state-notice";
 import styles from "./search.module.css";
 
@@ -72,6 +76,15 @@ type SearchResult = {
   stage: string;
   location: string | null;
   decision: Decision | null;
+  // What the opened card reads: the row's own value or, per the Deck's Sibling fill rule, the
+  // newest Sibling's, exactly as `GET /api/profiles` sends them. `GET /api/search` sends all of
+  // it with every Profile, the same way the comment on `KeptProfile` in
+  // `app/(app)/watchlist/watchlist.tsx` describes for `GET /api/profiles`.
+  website?: string | null;
+  founders?: Founder[] | null;
+  links?: CompanyLinks | null;
+  sources?: string[];
+  hiring: HiringBadgeData;
 };
 
 type SearchPageWire = {
@@ -725,9 +738,10 @@ function ResultRow({
  * the Watchlist's `OpenCard` is: it mounts exactly when a company's Dialog opens, so the card
  * inside it starts on the Company tab without an effect to put it back there.
  *
- * No News or Events tabs: Search's payload is the row, and this card fetches nothing but its own
- * Roles tab (`ProfileCard` owns that). The Dialog is the way to Keep or Pass what Search found,
- * not a second Watchlist.
+ * No News or Events tabs: the Deck and the Watchlist's own card is what Search opens too, but
+ * News and Events are out of the Ticket's scope, so neither is passed and this card fetches
+ * nothing but its own Roles tab (`ProfileCard` owns that). The Dialog is the way to Keep or Pass
+ * what Search found, not a second Watchlist.
  */
 function OpenProfile({
   profile,
@@ -748,6 +762,11 @@ function OpenProfile({
         sector={profile.sector}
         stage={profile.stage}
         location={profile.location}
+        website={profile.website}
+        founders={profile.founders}
+        links={profile.links}
+        sources={profile.sources}
+        hiring={profile.hiring}
       />
 
       {status?.status === "error" ? (

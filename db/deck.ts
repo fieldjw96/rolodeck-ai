@@ -246,6 +246,30 @@ function filledProvenance(
 }
 
 /**
+ * `website`, `founders`, `links` and `sources` as the Deck's card deals them: the row's own
+ * value when it is non-null, otherwise the newest Sibling's (same `company_id`, a different
+ * `id`, higher `id` breaking a tie) — decided per field, so `website` may come from one Sibling
+ * while `founders` comes from another — and every Source that found the company, sorted. Split
+ * out of `deckColumns` so `db/search.ts` can read the same fill rule for its own page's rows,
+ * bounded the same way `deckColumns` already is: by the caller selecting it only for rows it has
+ * already cut to a page. Does not include `location` or `provenance`, which stay `deckColumns`'
+ * own — Search does not fill `location` (the Ticket's "Search fills nothing" for the row's own
+ * fields) and does not send `provenance` at all.
+ */
+export const siblingFilledColumns = (db: Database) => ({
+  website: filled<string | null>(db, profiles.website, filler.website).as(
+    "website",
+  ),
+  founders: filled<Founder[] | null>(db, profiles.founders, filler.founders).as(
+    "founders",
+  ),
+  links: filled<CompanyLinks | null>(db, profiles.links, filler.links).as(
+    "links",
+  ),
+  sources: siblingSources(db).as("sources"),
+});
+
+/**
  * The Profile as the Deck deals it. `name_key` is left out because it is ingest's bookkeeping —
  * what the write key deduplicates on — and says nothing about the company on the card. `source`
  * is left out too, and answered instead by `sources` below: which one Source's row happened to
@@ -273,18 +297,10 @@ const deckColumns = (db: Database) => ({
   description: profiles.description,
   sector: profiles.sector,
   stage: profiles.stage,
-  website: filled<string | null>(db, profiles.website, filler.website).as(
-    "website",
-  ),
   location: filled<string | null>(db, profiles.location, filler.location).as(
     "location",
   ),
-  founders: filled<Founder[] | null>(db, profiles.founders, filler.founders).as(
-    "founders",
-  ),
-  links: filled<CompanyLinks | null>(db, profiles.links, filler.links).as(
-    "links",
-  ),
+  ...siblingFilledColumns(db),
   provenance:
     sql<ProfileProvenance>`${profiles.provenance} || jsonb_build_object(
     'website', ${filledProvenance(db, "website", filler.website)},
@@ -292,7 +308,6 @@ const deckColumns = (db: Database) => ({
     'founders', ${filledProvenance(db, "founders", filler.founders)},
     'links', ${filledProvenance(db, "links", filler.links)}
   )`.as("provenance"),
-  sources: siblingSources(db).as("sources"),
   createdAt: profiles.createdAt,
 });
 
