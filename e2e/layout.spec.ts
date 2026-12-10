@@ -240,6 +240,60 @@ for (const [name, viewport] of [
 }
 
 /**
+ * Ticket #501's own check: a Watchlist row's description, including one that is a single long
+ * unbroken token with no space for `truncatedDescription` to break on, must not widen the page
+ * past a 390px phone, collapsed or expanded.
+ */
+test("the Watchlist holds at a 390px phone with a long, unbroken-token description", async ({
+  browser,
+  app,
+}) => {
+  const context = await browser.newContext({ viewport: PHONE });
+  await context.addCookies(
+    app.cookies.map(({ name: cookie, value }) => ({
+      name: cookie,
+      value,
+      url: app.baseURL,
+    })),
+  );
+
+  const page = await context.newPage();
+
+  const keptProfile = {
+    id: "11111111-1111-1111-1111-111111111111",
+    name: PROFILE.name,
+    description: "unbroken".repeat(28),
+    sector: PROFILE.sector,
+    stage: PROFILE.stage,
+    location: null,
+    hiring: { open: 0, internships: 0 },
+  };
+
+  await page.route("**/api/profiles*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ profiles: [keptProfile], next_cursor: null }),
+    });
+  });
+
+  await page.goto(`${app.baseURL}/watchlist`);
+
+  const more = page.getByRole("button", {
+    name: `Show the whole description of ${keptProfile.name}`,
+  });
+  await expect(more).toBeVisible();
+
+  await expectNoHorizontalScroll(page);
+
+  await more.click();
+
+  await expectNoHorizontalScroll(page);
+
+  await context.close();
+});
+
+/**
  * Ticket #466's own check, literally: the enlarged header brand (42px/46px desktop, scaled
  * down below the tablet breakpoint) must not widen Search's page past a 390px phone.
  */

@@ -10,6 +10,7 @@ import { SECTOR_LABELS } from "../../db/sector-labels";
 import { STAGE_LABELS } from "../../db/stage-labels";
 import { formatEventTime } from "./event-time";
 import { formatRelativeDate } from "./relative-date";
+import { truncatedDescription } from "./row-description";
 import styles from "./profile-card.module.css";
 
 /**
@@ -105,8 +106,10 @@ type ProfileCardProps = {
   name: string;
   sector: string;
   stage: string;
-  /** The Watchlist reads no description, so the card renders without one rather than with a
-   * gap where one would be. */
+  /** Absent where a caller has none to pass, and then the card renders without one rather than
+   * with a gap where one would be. On the compact card, a description past
+   * `ROW_DESCRIPTION_LIMIT` (`lib/ui/row-description.ts`) is cut and given a "More" control,
+   * the same way Search's own rows cut theirs; the full card always shows the whole of it. */
   description?: string;
   /** Not every Source states a location, so the field is left off the card rather than
    * shown blank, matching how `description` above is handled. */
@@ -160,7 +163,8 @@ export function ProfileCard(props: ProfileCardProps) {
   );
 }
 
-/** The Watchlist's card, exactly as it was before the full card grew tabs. */
+/** The Watchlist's card, exactly as it was before the full card grew tabs, plus a description
+ * cut and expanded the same way Search's own rows are: see `ROW_DESCRIPTION_LIMIT`. */
 function CompactCard({
   name,
   sector,
@@ -171,6 +175,15 @@ function CompactCard({
   hiring,
 }: ProfileCardProps) {
   const Heading = headingLevel === 1 ? "h1" : "h2";
+  const [expanded, setExpanded] = useState(false);
+  // Blank after trimming reads the same as absent: nothing is shown and no gap is left where a
+  // description would have been.
+  const trimmedDescription = description?.trim();
+  const truncated =
+    trimmedDescription === undefined || trimmedDescription.length === 0
+      ? null
+      : truncatedDescription(trimmedDescription);
+  const whole = truncated === null || expanded;
 
   return (
     <article className={`${styles.card} ${styles.compact}`}>
@@ -178,8 +191,31 @@ function CompactCard({
 
       {hiring === undefined ? null : <HiringBadge hiring={hiring} />}
 
-      {description === undefined ? null : (
-        <p className={styles.description}>{description}</p>
+      {trimmedDescription === undefined ||
+      trimmedDescription.length === 0 ? null : (
+        <p className={styles.description}>
+          {whole ? trimmedDescription : truncated}
+          {truncated === null ? null : (
+            <>
+              {" "}
+              <button
+                type="button"
+                className={styles.expand}
+                aria-expanded={expanded}
+                // Named per company, the same reason Search's own expand control is: a grid of
+                // these would otherwise be many buttons all called "More".
+                aria-label={
+                  expanded
+                    ? `Shorten the description of ${name}`
+                    : `Show the whole description of ${name}`
+                }
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? "Less" : "More"}
+              </button>
+            </>
+          )}
+        </p>
       )}
 
       <dl className={styles.meta}>
