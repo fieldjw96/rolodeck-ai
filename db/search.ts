@@ -3,8 +3,18 @@ import { z } from "zod";
 
 import { notArchived } from "./archived";
 import type { Database } from "./connection";
-import { companyPartition } from "./deck";
-import { SECTOR_VALUES, STAGE_VALUES } from "./profile-input";
+import { companyPartition, siblingFilledColumns } from "./deck";
+import {
+  EMPTY_HIRING_SUMMARY,
+  readHiringSummary,
+  type HiringSummary,
+} from "./open-roles";
+import {
+  SECTOR_VALUES,
+  STAGE_VALUES,
+  type CompanyLinks,
+  type Founder,
+} from "./profile-input";
 import { profiles, swipes, type SwipeDecision } from "./schema";
 
 /**
@@ -118,7 +128,10 @@ export type SearchProfile = {
   name: string;
   /** The Source's own company description — the pitch the row's Source wrote, `notNull` in
    * `db/schema.ts`. This row's own, never a Sibling's, for the same reason `sector`, `stage` and
-   * `location` are: Search is a direct filter and fills nothing. */
+   * `location` are: Search is a direct filter and fills none of its own row's fields. The opened
+   * card's own `website`, `founders`, `links` and `sources` below are a different thing: those
+   * follow the Deck's Sibling fill rule, read for the page's rows alone once they are cut to
+   * `limit`, the same bound `readDeckPage` keeps. See `siblingFilledColumns` in `db/deck.ts`. */
   description: string;
   sector: string;
   stage: string;
@@ -127,6 +140,15 @@ export type SearchProfile = {
   /** This reader's current Keep or Pass on the company this row stands for — across every
    * Sibling, not just this row — or null where they have decided nothing. See `readDecisions`. */
   decision: SwipeDecision | null;
+  /** The row's own value, or the newest Sibling's — `siblingFilledColumns` in `db/deck.ts`,
+   * read for this page's rows only. */
+  website: string | null;
+  founders: Founder[] | null;
+  links: CompanyLinks | null;
+  /** Every Source that found the company, sorted. See `siblingSources` in `db/deck.ts`. */
+  sources: string[];
+  /** This company's open-role counts, from `readHiringSummary`, read for the page's rows only. */
+  hiring: HiringSummary;
 };
 
 export type SearchPage = {
@@ -273,9 +295,44 @@ export function searchQuery(
 }
 
 /**
+ * The opened card's own fields for `ids` alone — `siblingFilledColumns` (`db/deck.ts`)'s
+ * Sibling fill for `website`, `founders`, `links` and `sources` — keyed by Profile id. Run only
+ * once `searchProfiles` has already cut its page to `limit`, the same bound `readDeckPage` keeps
+ * for `deckColumns`: a correlated subquery per field runs once per row selected here, so calling
+ * this for the whole Catalogue rather than for a cut page is exactly the regression
+ * `db/search-scale.test.ts` and #433 exist to keep out of `searchQuery` itself.
+ */
+async function readSiblingFilledFields(
+  db: Database,
+  ids: readonly string[],
+): Promise<
+  Map<
+    string,
+    Pick<SearchProfile, "website" | "founders" | "links" | "sources">
+  >
+> {
+  if (ids.length === 0) {
+    return new Map();
+  }
+
+  const rows = await db
+    .select({ id: profiles.id, ...siblingFilledColumns(db) })
+    .from(profiles)
+    .where(inArray(profiles.id, ids));
+
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/**
  * One page of Search: every Company Profile matching the given Sectors and Stages (OR within a
  * list, AND between the two, neither constraining anything when it is empty), not Archived, one
  * row per company. Already Kept or Passed companies are included, with `decision` naming which.
+ *
+ * The opened card's own `website`, `founders`, `links`, `sources` and `hiring` are read here too,
+ * for the page's rows alone, after `rows` is already cut to `limit`: see
+ * `readSiblingFilledFields` and `readHiringSummary`. `searchQuery` itself stays the flat,
+ * subquery-free statement `db/search-scale.test.ts` holds it to; the fill is a second, separate
+ * query bounded by the page's own ids, the same way `readDeckPage` bounds `deckColumns`.
  */
 export async function searchProfiles(
   db: Database,
@@ -297,11 +354,17 @@ export async function searchProfiles(
   const page = rows.slice(0, limit);
   const last = page.at(-1);
 
-  const decisions = await readDecisions(
-    db,
-    userId,
-    page.map((row) => row.companyKey),
-  );
+  const ids = page.map((row) => row.id);
+
+  const [decisions, filledFields, hiring] = await Promise.all([
+    readDecisions(
+      db,
+      userId,
+      page.map((row) => row.companyKey),
+    ),
+    readSiblingFilledFields(db, ids),
+    readHiringSummary(db, ids),
+  ]);
 
   return {
     profiles: page.map((row) => ({
@@ -313,6 +376,11 @@ export async function searchProfiles(
       location: row.location,
       createdAt: row.createdAt,
       decision: decisions.get(row.companyKey) ?? null,
+      website: filledFields.get(row.id)?.website ?? null,
+      founders: filledFields.get(row.id)?.founders ?? null,
+      links: filledFields.get(row.id)?.links ?? null,
+      sources: filledFields.get(row.id)?.sources ?? [],
+      hiring: hiring.get(row.id) ?? EMPTY_HIRING_SUMMARY,
     })),
     nextCursor:
       rows.length > limit && last !== undefined
