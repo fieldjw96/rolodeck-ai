@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { classifyPullRequest, closesIssue, latestGateVerdict, type OpenPullRequest } from "./pulls";
+import {
+  classifyPullRequest,
+  closesIssue,
+  latestGateVerdict,
+  type OpenPullRequest,
+} from "./pulls";
 
 const COMMIT = "2026-09-13T18:17:04Z";
 const BEFORE = "2026-09-13T18:10:00Z";
@@ -26,48 +31,74 @@ const pr = (over: Partial<OpenPullRequest> = {}): OpenPullRequest => ({
 
 describe("classifyPullRequest", () => {
   it("sends a Run back when the rejection is newer than the code", () => {
-    expect(classifyPullRequest(pr({ gateVerdict: "CHANGES_REQUESTED", gateVerdictAt: AFTER }))).toBe(
-      "needs-fix",
-    );
+    expect(
+      classifyPullRequest(
+        pr({ gateVerdict: "CHANGES_REQUESTED", gateVerdictAt: AFTER }),
+      ),
+    ).toBe("needs-fix");
   });
 
   it("waits when a fix has already been pushed since the rejection", () => {
-    expect(classifyPullRequest(pr({ gateVerdict: "CHANGES_REQUESTED", gateVerdictAt: BEFORE }))).toBe(
-      "waiting",
-    );
+    expect(
+      classifyPullRequest(
+        pr({ gateVerdict: "CHANGES_REQUESTED", gateVerdictAt: BEFORE }),
+      ),
+    ).toBe("waiting");
   });
 
   it("treats a verdict landing in the same second as the commit as already answered", () => {
-    expect(classifyPullRequest(pr({ gateVerdict: "CHANGES_REQUESTED", gateVerdictAt: COMMIT }))).toBe(
-      "waiting",
-    );
+    expect(
+      classifyPullRequest(
+        pr({ gateVerdict: "CHANGES_REQUESTED", gateVerdictAt: COMMIT }),
+      ),
+    ).toBe("waiting");
   });
 
   it("sends a Run back for a red check whatever the Gate said", () => {
     expect(classifyPullRequest(pr({ failedChecks: ["ci"] }))).toBe("needs-fix");
     expect(
-      classifyPullRequest(pr({ failedChecks: ["ci"], gateVerdict: "APPROVED", gateVerdictAt: AFTER })),
+      classifyPullRequest(
+        pr({
+          failedChecks: ["ci"],
+          gateVerdict: "APPROVED",
+          gateVerdictAt: AFTER,
+        }),
+      ),
     ).toBe("needs-fix");
   });
 
   it("calls an approval of current code ready to merge", () => {
-    expect(classifyPullRequest(pr({ gateVerdict: "APPROVED", gateVerdictAt: AFTER }))).toBe(
-      "ready-to-merge",
-    );
+    expect(
+      classifyPullRequest(
+        pr({ gateVerdict: "APPROVED", gateVerdictAt: AFTER }),
+      ),
+    ).toBe("ready-to-merge");
   });
 
   it("does not call a stale approval ready to merge", () => {
-    expect(classifyPullRequest(pr({ gateVerdict: "APPROVED", gateVerdictAt: BEFORE }))).toBe("waiting");
+    expect(
+      classifyPullRequest(
+        pr({ gateVerdict: "APPROVED", gateVerdictAt: BEFORE }),
+      ),
+    ).toBe("waiting");
   });
 
   it("waits when there is no verdict at all", () => {
     expect(classifyPullRequest(pr())).toBe("waiting");
-    expect(classifyPullRequest(pr({ gateVerdict: null, gateVerdictAt: null }))).toBe("waiting");
+    expect(
+      classifyPullRequest(pr({ gateVerdict: null, gateVerdictAt: null })),
+    ).toBe("waiting");
   });
 
   it("sends a Run back to a conflicting pull request even when the Gate approved it", () => {
     expect(
-      classifyPullRequest(pr({ mergeable: "CONFLICTING", gateVerdict: "APPROVED", gateVerdictAt: AFTER })),
+      classifyPullRequest(
+        pr({
+          mergeable: "CONFLICTING",
+          gateVerdict: "APPROVED",
+          gateVerdictAt: AFTER,
+        }),
+      ),
     ).toBe("needs-fix");
   });
 
@@ -75,7 +106,13 @@ describe("classifyPullRequest", () => {
   // conflict would send a Run at every pull request the moment it opened.
   it("does not treat UNKNOWN as a conflict", () => {
     expect(
-      classifyPullRequest(pr({ mergeable: "UNKNOWN", gateVerdict: "APPROVED", gateVerdictAt: AFTER })),
+      classifyPullRequest(
+        pr({
+          mergeable: "UNKNOWN",
+          gateVerdict: "APPROVED",
+          gateVerdictAt: AFTER,
+        }),
+      ),
     ).toBe("ready-to-merge");
   });
 
@@ -83,17 +120,23 @@ describe("classifyPullRequest", () => {
   // exhausted its turn budget and posted a red `review` check rather than a verdict. That is
   // not a statement about the code.
   it("does not send a Run when only the Gate's own check failed", () => {
-    expect(classifyPullRequest(pr({ failedChecks: ["review"] }))).toBe("waiting");
+    expect(classifyPullRequest(pr({ failedChecks: ["review"] }))).toBe(
+      "waiting",
+    );
   });
 
   it("still sends a Run when a real check failed alongside it", () => {
-    expect(classifyPullRequest(pr({ failedChecks: ["review", "ci"] }))).toBe("needs-fix");
+    expect(classifyPullRequest(pr({ failedChecks: ["review", "ci"] }))).toBe(
+      "needs-fix",
+    );
   });
 
   it("a conflict outranks a failed Gate check", () => {
-    expect(classifyPullRequest(pr({ failedChecks: ["review"], mergeable: "CONFLICTING" }))).toBe(
-      "needs-fix",
-    );
+    expect(
+      classifyPullRequest(
+        pr({ failedChecks: ["review"], mergeable: "CONFLICTING" }),
+      ),
+    ).toBe("needs-fix");
   });
 });
 
@@ -126,7 +169,10 @@ describe("latestGateVerdict", () => {
 
   it("takes the Gate's latest verdict", () => {
     const v = latestGateVerdict(
-      [review("github-actions", "CHANGES_REQUESTED", BEFORE), review("github-actions", "APPROVED", AFTER)],
+      [
+        review("github-actions", "CHANGES_REQUESTED", BEFORE),
+        review("github-actions", "APPROVED", AFTER),
+      ],
       "github-actions",
     );
     expect(v).toEqual({ state: "APPROVED", at: AFTER });
@@ -134,14 +180,22 @@ describe("latestGateVerdict", () => {
 
   it("ignores COMMENTED", () => {
     const v = latestGateVerdict(
-      [review("github-actions", "CHANGES_REQUESTED", BEFORE), review("github-actions", "COMMENTED", AFTER)],
+      [
+        review("github-actions", "CHANGES_REQUESTED", BEFORE),
+        review("github-actions", "COMMENTED", AFTER),
+      ],
       "github-actions",
     );
     expect(v).toEqual({ state: "CHANGES_REQUESTED", at: BEFORE });
   });
 
   it("ignores other reviewers", () => {
-    expect(latestGateVerdict([review("someone", "APPROVED", AFTER)], "github-actions")).toBeNull();
+    expect(
+      latestGateVerdict(
+        [review("someone", "APPROVED", AFTER)],
+        "github-actions",
+      ),
+    ).toBeNull();
   });
 
   it("returns null when the Gate has not reviewed", () => {

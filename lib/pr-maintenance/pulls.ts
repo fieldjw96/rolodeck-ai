@@ -47,7 +47,11 @@ export function closesIssue(body: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-export type RawReview = { author: { login: string } | null; state: string; submittedAt: string };
+export type RawReview = {
+  author: { login: string } | null;
+  state: string;
+  submittedAt: string;
+};
 
 /**
  * The Gate's own latest verdict. Only APPROVED and CHANGES_REQUESTED are verdicts, so a
@@ -59,7 +63,10 @@ export function latestGateVerdict(
 ): { state: GateVerdict; at: string } | null {
   const verdicts = reviews
     .filter((r) => r.author?.login === gateLogin)
-    .filter((r): r is RawReview & { state: GateVerdict } => r.state === "APPROVED" || r.state === "CHANGES_REQUESTED");
+    .filter(
+      (r): r is RawReview & { state: GateVerdict } =>
+        r.state === "APPROVED" || r.state === "CHANGES_REQUESTED",
+    );
   const last = verdicts[verdicts.length - 1];
   if (last === undefined) return null;
   return { state: last.state, at: last.submittedAt };
@@ -90,12 +97,14 @@ export function classifyPullRequest(
   if (pr.failedChecks.includes(GATE_CHECK)) return "waiting";
 
   if (pr.gateVerdict === "CHANGES_REQUESTED") {
-    const verdictAt = pr.gateVerdictAt === null ? 0 : new Date(pr.gateVerdictAt).getTime();
+    const verdictAt =
+      pr.gateVerdictAt === null ? 0 : new Date(pr.gateVerdictAt).getTime();
     return verdictAt > committedAt ? "needs-fix" : "waiting";
   }
 
   if (pr.gateVerdict === "APPROVED") {
-    const verdictAt = pr.gateVerdictAt === null ? 0 : new Date(pr.gateVerdictAt).getTime();
+    const verdictAt =
+      pr.gateVerdictAt === null ? 0 : new Date(pr.gateVerdictAt).getTime();
     return verdictAt >= committedAt ? "ready-to-merge" : "waiting";
   }
 

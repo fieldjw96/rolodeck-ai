@@ -107,7 +107,10 @@ export function needsStuckReport(
 }
 
 /** The newest moment anything happened to this pull request. */
-function quietSinceMs(pr: OpenPullRequest, lastRequestAt: string | null): number {
+function quietSinceMs(
+  pr: OpenPullRequest,
+  lastRequestAt: string | null,
+): number {
   return Math.max(
     ...[pr.lastCommitAt, pr.gateVerdictAt, lastRequestAt]
       .filter((at): at is string => at !== null)
@@ -119,9 +122,13 @@ function quietSinceMs(pr: OpenPullRequest, lastRequestAt: string | null): number
  * What this workflow says about a stalled pull request: what it can see, and since when. No
  * instruction and no diagnosis, because it does not know which of the two cases this is.
  */
-export function stuckReport(pr: OpenPullRequest, lastRequestAt: string | null): string {
+export function stuckReport(
+  pr: OpenPullRequest,
+  lastRequestAt: string | null,
+): string {
   const since = new Date(quietSinceMs(pr, lastRequestAt)).toISOString();
-  const checks = pr.failedChecks.length === 0 ? "none red" : pr.failedChecks.join(", ");
+  const checks =
+    pr.failedChecks.length === 0 ? "none red" : pr.failedChecks.join(", ");
   return [
     STUCK_MARKER,
     `Nothing has happened here since ${since}, and this pull request is not merging.`,
@@ -152,6 +159,9 @@ export function needsBranchUpdate(mergeState: string): boolean {
  * bypasses a rule, since GitHub still merges only when every required check is green, the Gate
  * has approved, the branch is current, and any CODEOWNERS path has its human approval.
  */
-export function needsAutoMergeArming(pr: { autoMergeArmed: boolean; issue: number | null }): boolean {
+export function needsAutoMergeArming(pr: {
+  autoMergeArmed: boolean;
+  issue: number | null;
+}): boolean {
   return !pr.autoMergeArmed && pr.issue !== null;
 }
