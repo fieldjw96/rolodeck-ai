@@ -36,6 +36,27 @@
   font-size: var(--text-lg);
   line-height: var(--leading-normal);
   color: var(--color-text-muted);
+  /* A description arrives scraped, and the cut head of one with no spaces to break on is still
+     one unbroken token up to `ROW_DESCRIPTION_LIMIT` long; see `.name` above. */
+  overflow-wrap: anywhere;
+}
+
+/* Lifted above the Watchlist's own stretched "Open" button (`watchlist.module.css`'s `.open`),
+   the same device Search's own `.expand` (`search.module.css`) uses: this control, and only
+   this control, expands the description instead of opening the company. */
+.expand {
+  position: relative;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  text-decoration: underline;
 }
 
 /*

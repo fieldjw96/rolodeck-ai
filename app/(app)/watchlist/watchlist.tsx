@@ -394,6 +394,7 @@ export function Watchlist() {
                 compact
                 headingLevel={2}
                 name={profile.name}
+                description={profile.description}
                 sector={profile.sector}
                 stage={profile.stage}
                 location={profile.location}
