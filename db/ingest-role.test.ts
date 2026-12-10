@@ -281,6 +281,10 @@ describe("the ingest role itself", () => {
           "description",
           "founders",
           "founders_sought_at",
+          // `founders_unanswered_runs` is 0028's, granted for the same reason
+          // `founders_sought_at` was: the team-page enrichment writes it every run. See
+          // docs/adr/0016 and Ticket #493.
+          "founders_unanswered_runs",
           "links",
           "location",
           "name",
