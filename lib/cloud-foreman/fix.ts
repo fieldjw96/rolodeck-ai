@@ -678,9 +678,9 @@ export type PullRequestRow = z.infer<typeof pullRequestRowSchema>;
  * `FAILURE` alone is not enough, and the case it misses is the one this whole workflow exists
  * for: a job that hangs does not fail, it is stopped. GitHub reports that as `CANCELLED` when
  * `timeout-minutes` or a human cuts it off, and as `TIMED_OUT` when the run hits GitHub's own
- * limit. A CI run that hung at midnight therefore concluded in neither of those, and the
- * overnight pull request the backup is for was the one it classified as `waiting` and left
- * alone until somebody opened a lid.
+ * limit. A CI run that hung at midnight therefore matches neither, so reading only `FAILURE`
+ * classified the overnight pull request this backup exists for as `waiting` and left it alone
+ * until somebody opened a lid.
  *
  * These three are exactly the set `.github/workflows/claude-review.yml` selects on, and the
  * agreement matters more than completeness: the Gate refuses to review a pull request whose
@@ -691,7 +691,7 @@ export type PullRequestRow = z.infer<typeof pullRequestRowSchema>;
  * reviews straight through them, and neither describes something a Run can push a commit to
  * fix.
  */
-export const FAILED_CONCLUSIONS: readonly string[] = [
+const FAILED_CONCLUSIONS: readonly string[] = [
   "FAILURE",
   "TIMED_OUT",
   "CANCELLED",
@@ -716,7 +716,7 @@ const UNFAILED_CONTEXT_STATES: readonly string[] = [
  * A CheckRun reports `conclusion`; a status context from anything other than GitHub Actions
  * reports `state` instead. `conclusion` is read first because it is the field only a CheckRun
  * has, and an unfinished CheckRun carries it as `""` or null rather than as a verdict, which
- * leaves it correctly unred.
+ * correctly counts as not red.
  */
 export function isFailedCheck(entry: {
   conclusion?: string | null;
