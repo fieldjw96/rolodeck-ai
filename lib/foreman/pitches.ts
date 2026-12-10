@@ -11,14 +11,15 @@
  * system clock, this reads the Pacific wall clock explicitly.
  */
 
+import { PITCH, PITCH_PICKED } from "./labels";
+
 const PACIFIC_TIME_ZONE = "America/Los_Angeles";
 
 export const PITCHES_START = "<<<PITCHES";
 export const PITCHES_END = "PITCHES>>>";
 export const PITCHES_PER_DAY = 3;
 
-export const PITCH = "pitch";
-export const PITCH_PICKED = "pitch:picked";
+export { PITCH, PITCH_PICKED };
 
 export const PITCH_SIZES = ["small", "medium", "large"] as const;
 export const PITCH_KINDS = ["fix", "feature"] as const;
