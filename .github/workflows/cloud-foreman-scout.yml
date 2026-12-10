@@ -1,0 +1,129 @@
+# Ticket #498: a backup for the laptop Foreman's Scout, for the Mondays and Thursdays it
+# doesn't run — most commonly because the laptop is off. The laptop Foreman (repo
+# `fieldjw96/foreman`) keeps running unchanged; this workflow and it are coordinated only
+# through GitHub, never through shared code or shared state: the Pitch issues themselves and
+# their `<!-- foreman:pitch YYYY-MM-DD -->` marker (`pitchMarker` in foreman's `src/scout.ts`,
+# ported into `lib/foreman/pitches.ts`).
+#
+# Same shape as a Scout: it reads the repo and proposes work, it changes nothing itself, and
+# a plain step — never the model's own say-so — parses, files and expires. See
+# `buildScoutPrompt` and `parsePitches` in foreman's `src/prompt.ts` and `src/scout.ts`.
+#
+# 1. hour_gate: a plain step that only lets the run continue at 13:00 Pacific. GitHub evaluates
+#    `schedule` in UTC, so the two cron entries below are 13:00 PST and 13:00 PDT; this is what
+#    keeps the batch from shifting by an hour across the daylight-saving boundary.
+# 2. already_filed: a plain step — the backup rule. If a `pitch`-labelled issue already carries
+#    today's marker (or, lacking one, was created today Pacific), there is nothing to back up:
+#    the run exits here without starting Claude or touching any older Pitch. It also emits the
+#    Scout's prompt, built by the ported `buildScoutPrompt` (`lib/foreman/prompt.ts`), as a step
+#    output for the scout step below to read — this is what pins that step to the laptop's own
+#    Scout prompt rather than a hand-copied approximation of it.
+# 3. scout: `anthropics/claude-code-action@v1` running Foreman's own Scout prompt, read-only,
+#    on the strongest model. It prints its Pitches between `<<<PITCHES` and `PITCHES>>>` as the
+#    last thing it says and changes nothing else.
+# 4. apply: a plain step that reads the Scout's execution log, runs the ported `parsePitches`
+#    against it, and only on a valid batch expires the undecided older Pitches and files the
+#    new ones. A Scout that produced nothing valid leaves everything as it was. Immediately
+#    before filing, it re-asks step 2's question: the Scout can take many minutes to read the
+#    repo, and a laptop Scout that started late could file its own batch in that time. The two
+#    hosts share no lock, so this narrows the race rather than closing it — see
+#    `scripts/cloud-foreman-scout-apply.ts`'s own top comment for how much it narrows it by.
+#
+# No secret beyond the existing CLAUDE_CODE_OAUTH_TOKEN is used anywhere in this file; GH_TOKEN
+# is the job's own automatic token, not a repository secret.
+
+name: Cloud Foreman Scout
+
+on:
+  schedule:
+    - cron: "0 21 * * 1,4" # 13:00 PST (UTC-8), Mondays and Thursdays
+    - cron: "0 20 * * 1,4" # 13:00 PDT (UTC-7), Mondays and Thursdays
+  workflow_dispatch: {}
+
+concurrency:
+  group: cloud-foreman-scout
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # A manual workflow_dispatch run is for testing or forcing a batch, so it bypasses the
+      # hour check; the schedule's two cron entries are what it exists to filter between.
+      - name: Only run at 13:00 Pacific
+        id: hour_gate
+        run: |
+          hour=$(TZ="America/Los_Angeles" date +%H)
+          today=$(TZ="America/Los_Angeles" date +%F)
+          echo "date=$today" >> "$GITHUB_OUTPUT"
+          if [ "$hour" = "13" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            echo "Current Pacific hour is $hour, not 13; one of the two cron entries fires an hour off the daylight-saving boundary and is expected to skip."
+          fi
+
+      - name: Check whether a Pitch was already filed today
+        id: already_filed
+        if: steps.hour_gate.outputs.proceed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PACIFIC_DATE: ${{ steps.hour_gate.outputs.date }}
+        run: npm run foreman:scout:check
+
+      - name: Scout
+        id: scout
+        if: steps.hour_gate.outputs.proceed == 'true' && steps.already_filed.outputs.already_filed != 'true'
+        # Mirrors claude-review.yml's own continue-on-error: a crashing agent step must not
+        # itself fail the job, because the "apply" step below is what decides whether there is
+        # anything to report, and a Scout that produced a usable answer before crashing
+        # afterwards should still be read.
+        continue-on-error: true
+        env:
+          # For the Bash(gh ...) tools below. Not the action's own `github_token:` input, which
+          # is deliberately not set: the Scout changes nothing on GitHub, so it needs none of
+          # the write access that input would grant the action itself.
+          GH_TOKEN: ${{ github.token }}
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Built by `buildScoutPrompt` (`lib/foreman/prompt.ts`, ported word for word from
+          # foreman's own `src/prompt.ts`) and emitted by the already_filed step, so this prompt
+          # is pinned to the laptop Scout's actual prompt rather than a hand-copied approximation
+          # of it.
+          prompt: ${{ steps.already_filed.outputs.prompt }}
+          # The Scout reads CLAUDE.md, CONTEXT.md, README.md, every ADR, past Pitches and open
+          # issues/pull requests before it writes a word, which costs more turns than a diff
+          # review does; 150 leaves room for that without leaving a runaway Scout unbounded.
+          claude_args: |
+            --model claude-opus-5
+            --max-turns 150
+            --allowedTools "Read,Glob,Grep,WebFetch,WebSearch,Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh pr list:*),Bash(gh pr view:*),Bash(git log:*),Bash(git show:*)"
+
+      - name: Parse, file and expire
+        id: apply
+        if: steps.hour_gate.outputs.proceed == 'true' && steps.already_filed.outputs.already_filed != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PACIFIC_DATE: ${{ steps.hour_gate.outputs.date }}
+          EXECUTION_FILE: ${{ steps.scout.outputs.execution_file }}
+        run: npm run foreman:scout:apply
