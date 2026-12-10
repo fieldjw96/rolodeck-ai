@@ -53,7 +53,9 @@ function jsonResponse(
 }
 
 /** One row as `GET /api/search` sends it, written out rather than inferred so a fixture may
- * state `location: null` or a decision. */
+ * state `location: null` or a decision. The opened card's own fields — `website`, `founders`,
+ * `links` and `sources` — are left optional, for a fixture that states none of them, the way
+ * `KeptProfile` in `app/(app)/watchlist/watchlist.tsx` leaves them. */
 type Row = {
   id: string;
   name: string;
@@ -62,7 +64,14 @@ type Row = {
   stage: string;
   location: string | null;
   decision: "keep" | "pass" | null;
+  website?: string | null;
+  founders?: { name: string; role?: string; bio?: string }[] | null;
+  links?: { linkedin?: string; twitter?: string; github?: string } | null;
+  sources?: string[];
+  hiring: { open: number; internships: number };
 };
+
+const NO_OPEN_ROLES = { open: 0, internships: 0 };
 
 const acme: Row = {
   id: "11111111-1111-1111-1111-111111111111",
@@ -72,6 +81,7 @@ const acme: Row = {
   stage: "seed",
   location: "San Francisco, CA",
   decision: null,
+  hiring: NO_OPEN_ROLES,
 };
 
 /** Comfortably past `ROW_DESCRIPTION_LIMIT`, with a tail that can only be on screen once the
@@ -596,6 +606,67 @@ describe("opening a Search result", () => {
     pick("Stage", "Seed");
 
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("opening a Search result with the Catalogue's extra fields", () => {
+  const detailed: Row = {
+    ...acme,
+    website: "https://acme.example",
+    founders: [{ name: "Wile Coyote", role: "CEO" }],
+    links: null,
+    sources: ["ycombinator", "show-hn"],
+    hiring: { open: 2, internships: 0 },
+  };
+
+  async function openRow(profile: Row): Promise<HTMLElement> {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ profiles: [profile], next_cursor: null }),
+      ),
+    );
+
+    render(<Search />);
+    pick("Sector", /Hardware & robotics/);
+    fireEvent.click(await screen.findByRole("button", { name: "Open Acme" }));
+
+    return screen.getByRole("dialog", { name: "Acme" });
+  }
+
+  it("shows the Contact tab's link, a Team tab, Listed by and the Hiring badge, as the Watchlist's own card does", async () => {
+    const dialog = await openRow(detailed);
+
+    expect(
+      within(dialog).getByRole("tab", { name: "Team" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/Hiring/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Company" }));
+    expect(
+      within(dialog).getByText("Listed by: Show HN, Y Combinator"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Contact" }));
+    expect(
+      within(dialog).getByRole("link", { name: "Website" }),
+    ).toHaveAttribute("href", "https://acme.example");
+    expect(
+      within(dialog).queryByText("No company links stated."),
+    ).toBeNull();
+  });
+
+  it("shows no Team tab, no Listed by and no Hiring badge, and 'No company links stated.' for a result stating none of them", async () => {
+    const dialog = await openRow(acme);
+
+    expect(within(dialog).queryByRole("tab", { name: "Team" })).toBeNull();
+    expect(within(dialog).queryByText(/Hiring/)).toBeNull();
+    expect(within(dialog).queryByText(/Listed by/)).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Contact" }));
+    expect(
+      within(dialog).getByText("No company links stated."),
+    ).toBeInTheDocument();
   });
 });
 
