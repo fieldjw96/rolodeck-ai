@@ -508,7 +508,10 @@ export function buildFixPrompt(context: FixContext): string {
   }
 
   if (failedChecks.length > 0) {
-    lines.push(`These required checks are red: ${failedChecks.join(", ")}.`, "");
+    lines.push(
+      `These required checks are red: ${failedChecks.join(", ")}.`,
+      "",
+    );
     if (context.checkLog !== "") {
       lines.push(
         "The tail of the failing log:",
