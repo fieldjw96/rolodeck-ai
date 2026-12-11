@@ -15,8 +15,8 @@
 # qualify is decided in `lib/review-catch-up/rule.ts` and fetched in
 # `scripts/review-catch-up.ts`, both covered by `npm run test`, and this file's own guarantees
 # are asserted in `scripts/review-catch-up-workflow.test.ts`. Untested logic in a `run:` block
-# is what left the failure-reporting step in `ingest-run.yml` silently wrong for as long as it
-# was.
+# is what left the failure-reporting step in the shared ingest runner silently wrong for as
+# long as it was.
 #
 # It holds no secret of any kind: the job token is all it needs, and it needs `actions: write`
 # only to dispatch `claude-review.yml`. No database credential (ADR 0013), no environment, and
@@ -56,7 +56,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           # Nothing after checkout needs git credentials, and leaving the job token persisted
-          # makes it readable to `npm ci`'s install scripts. Same reasoning as `ingest-run.yml`.
+          # makes it readable to `npm ci`'s install scripts. The same reasoning every scheduled
+          # workflow here checks out under.
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
