@@ -142,9 +142,9 @@ describe("the deploy catch-up workflow", () => {
     // in the `production` environment only. This workflow is part of neither widening, and the
     // simplest way to stay out of both is to name nothing from the `secrets` context.
     expect(text).not.toContain("secrets.");
-    expect([...text.matchAll(/\$\{\{\s*([^}]+?)\s*\}\}/g)].map((m) => m[1])).toEqual(
-      ["github.token"],
-    );
+    expect(
+      [...text.matchAll(/\$\{\{\s*([^}]+?)\s*\}\}/g)].map((m) => m[1]),
+    ).toEqual(["github.token"]);
   });
 
   it("holds no database credential and no service role key", () => {

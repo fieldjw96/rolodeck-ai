@@ -52,7 +52,7 @@ type Reply = { status?: number; body?: unknown; text?: string };
 
 /** A `fetch` that answers only the URLs named, and 404s anything else, so a typo cannot pass. */
 function mockFetch(replies: Record<string, Reply>): ReturnType<typeof vi.fn> {
-  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+  const fetchMock = vi.fn(async (url: string) => {
     const reply = replies[url];
 
     if (reply === undefined) {
@@ -144,7 +144,10 @@ describe("the dispatch that starts a deploy", () => {
 
     await catchUp(environment, NOW);
 
-    for (const [url, init] of fetchMock.mock.calls as [string, RequestInit?][]) {
+    for (const [url, init] of fetchMock.mock.calls as [
+      string,
+      RequestInit?,
+    ][]) {
       const body = init?.body;
 
       if (typeof body === "string" && body.includes('"ref"')) {
@@ -164,7 +167,10 @@ describe("the dispatch that starts a deploy", () => {
 
     await catchUp(environment, NOW);
 
-    for (const [url, init] of fetchMock.mock.calls as [string, RequestInit?][]) {
+    for (const [url, init] of fetchMock.mock.calls as [
+      string,
+      RequestInit?,
+    ][]) {
       expect(url).not.toContain("token");
       expect(
         (init?.headers as Record<string, string> | undefined)?.authorization,
@@ -189,9 +195,9 @@ describe("when there is nothing to do", () => {
       const decision = await catchUp(environment, NOW);
 
       expect(decision.dispatch).toBe(false);
-      expect(
-        fetchMock.mock.calls.some(([url]) => url === DISPATCH_URL),
-      ).toBe(false);
+      expect(fetchMock.mock.calls.some(([url]) => url === DISPATCH_URL)).toBe(
+        false,
+      );
     }
   });
 

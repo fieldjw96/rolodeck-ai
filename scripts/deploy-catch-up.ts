@@ -145,9 +145,7 @@ export type MainTip = {
 };
 
 /** The commit `main` points at now, and when it was committed. */
-export async function fetchMainTip(
-  environment: Environment,
-): Promise<MainTip> {
+export async function fetchMainTip(environment: Environment): Promise<MainTip> {
   const branch = branchSchema.parse(
     await getJson(
       environment,
