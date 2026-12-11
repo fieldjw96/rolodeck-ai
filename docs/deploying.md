@@ -175,14 +175,15 @@ the app secretly needed but nobody documented fails there instead of in producti
 
 ## Running a deploy by hand
 
-A merge that never started a Deploy run — Ticket #489's #487, where GitHub appears to have
-dropped the push trigger — gets one from the Actions tab: open `Deploy`, **Run workflow**,
-branch `main`. The job's `if:` and the `production` environment's branch restriction both still
-apply, so running it against any other branch does nothing. Everything in the numbered list
-above runs exactly as it would for a push, tip-of-`main` checks included.
+A merge that never started a Deploy run — Ticket #489's #487 — gets one from the Actions tab:
+open `Deploy`, **Run workflow**, branch `main`. The job's `if:` and the `production`
+environment's branch restriction both still apply, so running it against any other branch does
+nothing. Everything in the numbered list above runs exactly as it would for a push,
+tip-of-`main` checks included.
 
-Since Ticket #515 nobody has to notice first. **Deploy catch-up** does the same thing on a
-schedule, and the section below is what it is for.
+Ticket #489 read that merge as GitHub having dropped the push trigger. The next one, in Ticket
+#515, turned out not to be dropped but never sent: see below. Either way this button is the
+same answer, and since #515 nobody has to notice first — **Deploy catch-up** presses it.
 
 ## Catching up a merge that started no deploy
 
