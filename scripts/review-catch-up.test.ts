@@ -52,6 +52,8 @@ function mockFetch(routes: Record<string, Reply>) {
     const reply = routes[match]!;
     const status = reply.status ?? 200;
 
+    // `init` is named only so that `fetchMock.mock.calls` types the request options the
+    // dispatch assertions read back; the reply itself does not depend on them.
     void init;
 
     if (status === 204) {
