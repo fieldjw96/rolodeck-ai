@@ -1,0 +1,59 @@
+# Ticket #495: a backup for foreman's own pull-request maintenance (arming auto-merge,
+# updating stale branches, asking for a fresh review, reporting a stall) for when Jack's
+# laptop — where foreman actually runs — is off. The laptop keeps running unchanged; this is
+# coordinated with it only through GitHub labels, comments and pull request state, never
+# directly, per `fieldjw96/foreman/docs/DESIGN.md`.
+#
+# Deliberately thin, the same way `ingest-freshness.yml` is: every decision is pure, tested
+# TypeScript in `lib/pr-maintenance/` and `scripts/cloud-foreman-pr-maintenance.ts`, and this
+# file's own guarantees are asserted in `scripts/cloud-foreman-pr-maintenance-workflow.test.ts`.
+#
+# This file is itself a CODEOWNERS path (`.github/workflows/`), which CLAUDE.md's "Definition
+# of done" says is advisory only and worth saying plainly: this pull request adds a new
+# workflow file under `.github/workflows/`.
+
+name: Cloud Foreman PR maintenance
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch: {}
+
+# Serialises rather than cancels: a run already partway through posting comments should finish
+# rather than be cut off mid-way by the next trigger, the same choice `ingest-freshness.yml`
+# and `coverage-report.yml` make for their own scheduled runs.
+concurrency:
+  group: cloud-foreman-pr-maintenance
+  cancel-in-progress: false
+
+permissions:
+  # To arm auto-merge, update stale branches, read pull requests and their checks, and post
+  # comments on them.
+  pull-requests: write
+  # To read and comment on the Ticket a pull request closes, including its status label.
+  issues: write
+  # Only `pulls/{number}/update-branch` needs this: it lands a merge commit on the pull
+  # request's branch.
+  contents: write
+  # To read check status.
+  actions: read
+
+jobs:
+  maintain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Arm auto-merge, update stale branches, ask for review, report stalls
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run pr-maintenance
