@@ -10,7 +10,14 @@ import {
   vi,
 } from "vitest";
 
-import { eventAttendances, events, swipes } from "../../../../../db/schema";
+import { assignCompanyIds } from "../../../../../db/company-identity";
+import {
+  eventAttendances,
+  events,
+  profiles,
+  swipes,
+} from "../../../../../db/schema";
+import { SEEDED_PROVENANCE } from "../../../../../db/testing/seed-profiles";
 import {
   startRouteHarness,
   type RouteHarness,
@@ -80,6 +87,31 @@ async function addEvent(
 
 const attend = (eventId: string, profileId: string) =>
   harness.scratch.db.insert(eventAttendances).values({ eventId, profileId });
+
+/** A Company Profile with a stated website, for the Sibling test below: `harness.seed` states
+ * none, so two of its rows never join by docs/adr/0028's rule 2. */
+async function company(
+  name: string,
+  source: string,
+  website: string,
+): Promise<string> {
+  const [row] = await harness.scratch.db
+    .insert(profiles)
+    .values({
+      source,
+      name,
+      description: "A company.",
+      sector: "other",
+      stage: "seed",
+      website,
+      provenance: { ...SEEDED_PROVENANCE, website: "scraped" },
+    })
+    .returning({ id: profiles.id });
+
+  await assignCompanyIds(harness.scratch.db);
+
+  return row!.id;
+}
 
 beforeAll(async () => {
   harness = await startRouteHarness();
@@ -204,5 +236,17 @@ describe("GET /api/profiles/:id/events", () => {
     const body = await readOk(id!);
 
     expect(body.items.map((item) => item.name)).toEqual(["Sprocket Summit"]);
+  });
+
+  // docs/adr/0028: a Sibling sharing a website is read too, the case Ticket #500 is about.
+  it("lists an Event stated against a differently-named Sibling sharing a website", async () => {
+    const yc = await company("Cambio", "ycombinator", "https://cambio.ai");
+    const pear = await company("Cambio AI", "pear", "https://cambio.ai");
+    const eventId = await addEvent("Robotics Meetup", SOONER);
+    await attend(eventId, yc);
+
+    const body = await readOk(pear);
+
+    expect(body.items.map((item) => item.name)).toEqual(["Robotics Meetup"]);
   });
 });
