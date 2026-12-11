@@ -2,11 +2,17 @@ import { writeFile } from "node:fs/promises";
 
 import { chromium, type Page } from "@playwright/test";
 
+import { SECTOR_LABELS } from "../db/sector-labels";
 import {
   DIARY_LOAD_ERROR_MESSAGE,
   DIARY_LOADING_MESSAGE,
   NEWS_LOAD_ERROR_MESSAGE,
   NEWS_LOADING_MESSAGE,
+  SEARCH_EMPTY_FILTERS_MESSAGE,
+  SEARCH_LOAD_ERROR_MESSAGE,
+  SEARCH_LOADING_MESSAGE,
+  SETTINGS_LOAD_ERROR_MESSAGE,
+  SETTINGS_LOADING_MESSAGE,
 } from "../lib/smoke/copy";
 import {
   parseSmokeOptions,
@@ -15,6 +21,7 @@ import {
   describeWrongPath,
   type CheckResult,
 } from "../lib/smoke/options";
+import { decideRenderCheck } from "../lib/smoke/render-check";
 
 /**
  * A read-only smoke test against a deployed Rolodeck.
@@ -228,6 +235,47 @@ async function main(): Promise<void> {
         }
         // No Events ingested is a designed, healthy empty state, same as an exhausted Deck.
         return "rendered";
+      }),
+    );
+
+    results.push(
+      await check("Search renders", async () => {
+        // Search only fetches once a Sector or a Stage is in the URL; with neither it shows
+        // `SEARCH_EMPTY_FILTERS_MESSAGE` and never calls `/api/search`. One known Sector,
+        // read off `SECTOR_LABELS` rather than hard-coded, is enough to start that fetch.
+        const sector = Object.keys(SECTOR_LABELS)[0]!;
+        await page.goto(`${options.baseUrl}/search?sector=${sector}`, {
+          waitUntil: "networkidle",
+        });
+        await page.waitForTimeout(2_000);
+
+        // No Company Profile matching the Sector is a designed, healthy empty state, same as
+        // an exhausted Deck; `decideRenderCheck` does not treat it as a failure.
+        return decideRenderCheck({
+          path: new URL(page.url()).pathname,
+          expectedPath: "/search",
+          body: await textOf(page),
+          loadErrorMessage: SEARCH_LOAD_ERROR_MESSAGE,
+          loadingMessage: SEARCH_LOADING_MESSAGE,
+          emptyFiltersMessage: SEARCH_EMPTY_FILTERS_MESSAGE,
+        });
+      }),
+    );
+
+    results.push(
+      await check("Settings renders", async () => {
+        await page.goto(`${options.baseUrl}/settings`, {
+          waitUntil: "networkidle",
+        });
+        await page.waitForTimeout(2_000);
+
+        return decideRenderCheck({
+          path: new URL(page.url()).pathname,
+          expectedPath: "/settings",
+          body: await textOf(page),
+          loadErrorMessage: SETTINGS_LOAD_ERROR_MESSAGE,
+          loadingMessage: SETTINGS_LOADING_MESSAGE,
+        });
       }),
     );
   } finally {
