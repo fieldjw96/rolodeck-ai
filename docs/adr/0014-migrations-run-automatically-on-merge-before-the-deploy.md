@@ -27,6 +27,16 @@ already asks of `deploy.yml` itself. It names neither `MIGRATION_DATABASE_URL` n
 otherwise unchanged: still exactly two database credentials, in this one environment, held by
 `deploy.yml` alone.
 
+**Amended, 2026-12-11.** Ticket #515 adds a second automated way a Deploy run starts.
+`.github/workflows/deploy-catch-up.yml` notices a tip of `main` with no run of this workflow and
+dispatches one, because a pull request that auto-merges is merged with a workflow's own
+`GITHUB_TOKEN` and GitHub starts no workflow run from an event that token caused — so the `push`
+trigger below never fires for exactly the merges this repository makes most, and production falls
+behind with nothing red. It names only `github.token`, declares no `environment:`, and holds no
+database credential, so neither this ADR's widening nor ADR 0013's rule changes. `deploy.yml` is
+not edited: the three `main`-only guards and the two tip-of-`main` checks described here are what
+make a dispatched run as safe as a push run. See `docs/adr/0036`.
+
 Until Ticket #137, merging did not deploy and nothing applied migrations. Deploying was
 `deploy-rolodeck.ps1`, run by hand on the server laptop, and migrating was nobody's job. Five
 Tickets merged over two days and none of them reached `rolodeck-ai.vercel.app`; by the time
