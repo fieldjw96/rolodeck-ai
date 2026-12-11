@@ -1,0 +1,241 @@
+# The cloud backup for Foreman's fix path, and only the backup.
+#
+# The laptop Foreman is unchanged by this file and is still the thing that fixes a rejected or
+# red pull request: it ticks every minute, it has a Run's whole worktree to hand, and nothing
+# here touches it. What it cannot do is tick while the laptop is off, and a pull request whose
+# CI went red at midnight then sits there until somebody opens a lid.
+#
+# The two hosts share no state. They are coordinated entirely by what is on GitHub:
+#
+#   status:running     the claim. Whichever host claims a Ticket first, the other sees the
+#                      label and stays away. It is the only signal the cloud can read about a
+#                      live laptop Run, which otherwise exists only in a state file on a
+#                      machine that may be switched off.
+#   the fix-run marker the attempt counter, shared by construction: Foreman counts the same
+#                      comments this does, so three attempts means three attempts whoever made
+#                      them, and the fourth asks for a human.
+#   twenty minutes     the rule that keeps the cloud from racing the laptop at all. An awake
+#                      laptop claims a broken pull request within a minute or two; twenty
+#                      minutes of nobody claiming it means nobody is going to.
+#
+# Every one of those rules is in lib/cloud-foreman/fix.ts, under `npm test`, and reached from
+# here through scripts/cloud-foreman-fix.ts. Nothing in a `run:` block below decides anything,
+# deliberately: logic that lives in a workflow file is logic no test can reach, which is how
+# ingest-run.yml's failure reporting came to be wrong and stay wrong.
+
+name: Cloud Foreman Fix
+
+on:
+  # The backup rule is a twenty minute wait, so the sweep has to come round more often than
+  # that for the wait to mean twenty minutes rather than "the next sweep after twenty".
+  schedule:
+    - cron: "*/15 * * * *"
+  # The two things that make a pull request need a fix and that can be watched from here: CI
+  # going red, and the Gate submitting its verdict — `Claude Review` is the workflow that posts
+  # it, so its completion is that event. These runs almost always decide to do nothing, which
+  # is the point: between them and the quarter-hour sweep, a pull request that has been broken
+  # for twenty minutes is picked up promptly rather than at the next quarter hour.
+  #
+  # `pull_request_review` is deliberately not here, and it was until the pull request that
+  # added this file failed its own `select` job on it. Two reasons, either of which is enough:
+  #
+  #   - GitHub runs a pull-request event's workflow from the *head branch* of the pull request,
+  #     not from the default branch. So a review-triggered run executes whatever copy of this
+  #     file the reviewed branch happens to carry, while the job below checks out `main` for
+  #     its code — and that pair need not fit. On the pull request adding this workflow it did
+  #     not fit at all: the branch's file called `npm run foreman:fix:select`, which exists on
+  #     no commit of `main`, and the job failed with "Missing script".
+  #   - A run from a pull-request event posts its jobs as check runs *on that pull request*.
+  #     A red `select` there is a red check on code that has nothing to do with it, which both
+  #     Foremen then read as "this pull request needs a fix" — the sweep would manufacture the
+  #     work it exists to do.
+  #
+  # Nothing is lost by its absence. The Gate's verdict is submitted by `Claude Review`, which
+  # is watched above, and a verdict is in any case unactionable for twenty minutes after it
+  # lands, by the rule this whole workflow is built around.
+  workflow_run:
+    workflows: [CI, Claude Review]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Decide and report, claiming nothing and starting no agent
+        type: boolean
+        default: false
+
+# One cloud fix at a time, repository-wide, and never cancelled part-way. A fix Run that is
+# killed mid-push leaves a branch half-fixed and an attempt already counted, so a scheduled
+# sweep must queue behind a running fix rather than interrupt it — GitHub then keeps at most
+# one run pending, which is what stops sweeps piling up on the pull request being fixed.
+concurrency:
+  group: cloud-foreman-fix
+  cancel-in-progress: false
+
+# Nothing by default; each job asks for what it needs and no more.
+permissions: {}
+
+jobs:
+  # Read every open pull request, pick the one to fix, and claim its Ticket. Claiming here
+  # rather than in the job that runs the agent is deliberate: the claim is cheap and the agent
+  # is not, and a Ticket claimed by a job that then fails to start still leaves the marker that
+  # counts the attempt, which is exactly how Foreman behaves.
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Commenting on the Ticket and setting its status label.
+      issues: write
+      pull-requests: read
+      # `gh run view --log-failed`, for the tail of the failing log the fix prompt carries.
+      actions: read
+    outputs:
+      pull_request: ${{ steps.choose.outputs.pull_request }}
+      issue: ${{ steps.choose.outputs.issue }}
+      branch: ${{ steps.choose.outputs.branch }}
+      base_branch: ${{ steps.choose.outputs.base_branch }}
+      head_sha: ${{ steps.choose.outputs.head_sha }}
+      started_at: ${{ steps.choose.outputs.started_at }}
+      prompt: ${{ steps.choose.outputs.prompt }}
+    steps:
+      # main, explicitly, on every trigger. The triggers above all start from the default
+      # branch's copy of this file anyway, bar a `workflow_dispatch` aimed at some other
+      # branch; naming the ref keeps that one honest too, because the rules that claim a
+      # Ticket must not be editable by the branch whose Ticket is being claimed.
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Choose a pull request and claim its Ticket
+        id: choose
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUD_FIX_DRY_RUN: ${{ inputs.dry_run }}
+        run: npm run foreman:fix:select
+
+  # The fix itself. No `github_token` input, so claude-code-action exchanges this job's OIDC
+  # token for the Claude GitHub App's installation token and acts as the App: a push
+  # authenticated as the workflow's own GITHUB_TOKEN starts no workflow run, which would leave
+  # the pull request's old red checks sitting on a commit that fixed them.
+  fix:
+    needs: select
+    # Guarded on the prompt, not on the number. A select job that claimed a Ticket and then
+    # failed to build the prompt — a gh call that fell over reading the Gate's findings — has
+    # written the number but not the brief, and an agent given nothing to go on is worse than
+    # no agent. The settle job is guarded on the number instead, so that Ticket still comes
+    # off status:running.
+    if: needs.select.outputs.prompt != ''
+    runs-on: ubuntu-latest
+    # Foreman's own runTimeoutMinutes. A Run that has not finished by then is reaped, and the
+    # settle job below puts the Ticket back at status:review either way.
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+      actions: read
+      # Required for the App token exchange. Without it the action has no identity at all.
+      id-token: write
+    steps:
+      # fetch-depth 0 brings every branch, so origin/main is already here and a conflict can be
+      # merged without a fetch — which matters, because persist-credentials is off below and
+      # there is nothing in .git/config to fetch a private repository with.
+      #
+      # persist-credentials: false so the only credential git has is the one the action
+      # configures as the Claude GitHub App. Leaving this job's GITHUB_TOKEN in .git/config
+      # would let the agent push with it, and that push would start no CI.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.select.outputs.branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      # Installed here rather than left to the agent: it is the same cached install either way,
+      # and turns spent on `npm ci` are turns not spent on the fix.
+      - run: npm ci --no-audit --no-fund
+      - uses: anthropics/claude-code-action@v1
+        id: agent
+        # A crashing agent step must not decide this job's conclusion on its own. The question
+        # that settles a Ticket is "did the branch move", which the settle job reads from
+        # GitHub, and claude-review.yml records that this action can do its work and then exit
+        # 1 anyway. A red scheduled workflow also mails Jack, so an agent that pushed a good
+        # fix and then crashed would raise an alarm about nothing. The crash is not swallowed:
+        # the step's own outcome is reported in the job summary below.
+        continue-on-error: true
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Built by the select job from Foreman's own buildFixPrompt: the review findings, the
+          # failing check names, the tail of the failing log and the conflict state.
+          prompt: ${{ needs.select.outputs.prompt }}
+          claude_args: |
+            --model claude-sonnet-5
+            --max-turns 120
+            --allowedTools "Read,Grep,Glob,Write,Edit,TodoWrite,Bash"
+
+      - name: Note the agent step's failure in the job summary
+        id: note
+        if: always() && steps.agent.outcome == 'failure'
+        run: |
+          {
+            echo "### The fix agent step did not exit cleanly"
+            echo ""
+            echo "Step outcome: \`${{ steps.agent.outcome }}\`. Whether that cost anything" \
+                 "is answered by the settle job below, which reads the branch rather than" \
+                 "this step's exit code."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Where the Ticket is left. This runs whatever became of the fix, including when the agent
+  # never started, because the one outcome that must not happen is a Ticket left at
+  # status:running: both hosts read that label as "someone is on it" and would leave it alone
+  # for good.
+  settle:
+    needs: [select, fix]
+    if: always() && needs.select.outputs.pull_request != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Settle the Ticket
+        id: settle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUD_FIX_PULL_REQUEST: ${{ needs.select.outputs.pull_request }}
+          CLOUD_FIX_ISSUE: ${{ needs.select.outputs.issue }}
+          CLOUD_FIX_HEAD_SHA: ${{ needs.select.outputs.head_sha }}
+          CLOUD_FIX_STARTED_AT: ${{ needs.select.outputs.started_at }}
+          CLOUD_FIX_CONCLUSION: ${{ needs.fix.result }}
+        run: npm run foreman:fix:settle
+
+      # Foreman's fix prompt asks the Run itself to post this, and that is still the comment
+      # that reaches the Gate: GitHub starts no workflow run from an event caused by a
+      # workflow's own GITHUB_TOKEN, so the `issue_comment` trigger in claude-review.yml does
+      # not see the one below. It is posted anyway, for two reasons: it is on the pull request
+      # where a human looking for "was a review asked for" will look, and the day a token that
+      # is not GITHUB_TOKEN is added here — the follow-up Ticket #497 names — it starts working
+      # with no other change. The body is exactly "/review" because that workflow matches on a
+      # comment *starting* with it.
+      - name: Ask for a fresh review
+        id: rereview
+        if: steps.settle.outputs.request_review == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ needs.select.outputs.pull_request }}
+        run: gh pr comment "$PULL_REQUEST" --repo "$GITHUB_REPOSITORY" --body "/review"
