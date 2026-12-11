@@ -205,8 +205,9 @@ npm run smoke -- http://localhost:3000
 ```
 
 Signs in to a running deployment and checks that `/login` offers Google, that the unlisted
-`/login/password` form renders, that signing in through it lands on the Deck, that the Deck deals a Company Profile out of Postgres, and that the
-Watchlist renders. Exits non-zero if any of that fails.
+`/login/password` form renders, that signing in through it lands on the Deck, that the Deck
+deals a Company Profile out of Postgres, and that the Watchlist, News, Diary, Search and
+Settings tabs each render. Exits non-zero if any of that fails.
 
 **It writes nothing.** It never Keeps or Passes. Destructive testing belongs in
 `npm run test:e2e:db`, which runs against a throwaway Postgres and a throwaway user; this
