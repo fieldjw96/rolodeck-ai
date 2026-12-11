@@ -105,3 +105,10 @@ manual **Run workflow** button stays the fallback.
 A commit whose deploy was cancelled, including by the job's own 30-minute timeout, is a commit
 this will never deploy. ADR 0014's alarm issue is what reports it, and a person re-runs the
 latest Deploy run or merges again.
+
+The evidence is GitHub's run history, which it eventually deletes — 90 days by default. A tip of
+`main` that sat untouched for longer than that would, once its Deploy run aged out, look like a
+commit that never had one, and be redeployed every 15 minutes. That is a repository nobody has
+merged to in three months, and the cost is wasted Actions minutes redeploying a commit already
+serving, not a wrong deploy. Noted rather than fixed, because fixing it means a second source of
+truth for what has deployed, which is a bigger thing than the problem.
