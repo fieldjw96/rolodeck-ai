@@ -27,10 +27,28 @@ on:
       - ".github/workflows/claude-review.yml"
   issue_comment:
     types: [created]
+  # Ticket #516. A `/review` comment is how a re-review was asked for, and a comment posted by
+  # a workflow holding `GITHUB_TOKEN` starts nothing at all: GitHub raises no new workflow run
+  # from an event created with the job token. `workflow_dispatch` is one of the two exceptions,
+  # so it is the only way anything running inside Actions can start this Gate. Dispatched by
+  # `.github/workflows/review-catch-up.yml` for a head commit that carries no `review` check,
+  # and by hand with `gh workflow run claude-review.yml -f pull_request=<n>`.
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: The number of the pull request to review.
+        required: true
+        type: string
 
-# Both trigger shapes carry the number in a different place.
+# Quoted, because an unquoted `#` would start a YAML comment and take the number with it. Every
+# trigger shape ends this name in `#<number>`, which is how `review-catch-up.yml` tells a review
+# that is already queued or running for a pull request from one that was never started: until
+# the run posts its check there is nothing else to see it by.
+run-name: "Claude Review #${{ github.event.pull_request.number || github.event.issue.number || github.event.inputs.pull_request }}"
+
+# All three trigger shapes carry the number in a different place.
 env:
-  PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+  PR: ${{ github.event.pull_request.number || github.event.issue.number || github.event.inputs.pull_request }}
   REPO: ${{ github.repository }}
 
 jobs:
@@ -39,6 +57,7 @@ jobs:
     # both, so the job has to filter down to "/review on a pull request" itself.
     if: >-
       github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
       (github.event.issue.pull_request != null &&
       startsWith(github.event.comment.body, '/review'))
     runs-on: ubuntu-latest
@@ -47,8 +66,8 @@ jobs:
       pull-requests: write
       issues: read
       id-token: write
-      # Only needed for the explicit check-run posted on an `issue_comment` run; see
-      # "Post a check on the pull request's head commit" below.
+      # Only needed for the explicit check-run posted on an `issue_comment` or
+      # `workflow_dispatch` run; see "Post a check on the pull request's head commit" below.
       checks: write
       # Required by "Check other CI before reviewing". `gh pr view --json statusCheckRollup`
       # reaches through each check to its checkSuite.workflowRun, and without this the whole
@@ -62,13 +81,13 @@ jobs:
       # queue that could not merge because auto-merge waits on a verdict nobody could post.
       actions: read
     steps:
-      # refs/pull/N/head resolves for both trigger shapes, which an `issue_comment` run
-      # needs because it starts on the default branch rather than on the pull request.
-      # These repos are private and take no outside contributions, so checking out head
-      # code is not the fork-privilege problem it would be on a public repo.
+      # refs/pull/N/head resolves for every trigger shape, which an `issue_comment` or a
+      # `workflow_dispatch` run needs because both start on the default branch rather than on
+      # the pull request. These repos are private and take no outside contributions, so
+      # checking out head code is not the fork-privilege problem it would be on a public repo.
       - uses: actions/checkout@v6
         with:
-          ref: refs/pull/${{ github.event.pull_request.number || github.event.issue.number }}/head
+          ref: refs/pull/${{ github.event.pull_request.number || github.event.issue.number || github.event.inputs.pull_request }}/head
           fetch-depth: 0
 
       # An APPROVED badge on a pull request whose own CI is red is a claim the reviewer has
@@ -360,17 +379,23 @@ jobs:
               ;;
           esac
 
-      # `issue_comment` is how `/review` re-runs a review. That run starts on the default
-      # branch -- GitHub takes the workflow file from there, and the automatic per-job
-      # check follows the same commit -- so a `/review` verdict landed on the pull
-      # request as a review but left no check on it at all (PR #37), and whatever check
-      # an earlier `pull_request` run had left for that same head commit just sat there
-      # unanswered (PR #40). This posts a check explicitly, against the actual head
-      # commit, under this job's own name ("review"): GitHub's per-commit check display
-      # shows the latest check run for a given name, so this one supersedes whatever an
-      # earlier run left for the same commit rather than sitting beside it.
+      # `issue_comment` and `workflow_dispatch` both start on the default branch -- GitHub
+      # takes the workflow file from there, and the automatic per-job check follows the same
+      # commit -- so a `/review` verdict landed on the pull request as a review but left no
+      # check on it at all (PR #37), and whatever check an earlier `pull_request` run had left
+      # for that same head commit just sat there unanswered (PR #40). This posts a check
+      # explicitly, against the actual head commit, under this job's own name ("review"):
+      # GitHub's per-commit check display shows the latest check run for a given name, so this
+      # one supersedes whatever an earlier run left for the same commit rather than sitting
+      # beside it.
+      #
+      # Every event but `pull_request`, rather than `issue_comment` alone (Ticket #516): a
+      # dispatched run is started precisely because the head commit has no `review` check, so
+      # leaving one is the whole point of it. A `pull_request` run needs no explicit check,
+      # since its own automatic one is already on the right commit, and posting a second would
+      # be a duplicate rather than a supersession.
       - name: Post a check on the pull request's head commit
-        if: always() && github.event_name == 'issue_comment'
+        if: always() && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
