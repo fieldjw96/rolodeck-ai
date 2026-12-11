@@ -311,8 +311,9 @@ const deckColumns = (db: Database) => ({
   createdAt: profiles.createdAt,
 });
 
-// `foundersSoughtAt` and `boardSoughtAt` record what ingest did, not anything about the company,
-// so the Deck neither reads nor shows either. See docs/adr/0016 and docs/adr/0029.
+// `foundersSoughtAt`, `foundersUnansweredRuns` and `boardSoughtAt` record what ingest did, not
+// anything about the company, so the Deck neither reads nor shows any of them. See
+// docs/adr/0016, Ticket #493 and docs/adr/0029.
 export type DeckProfile = Omit<
   Profile,
   | "source"
@@ -320,6 +321,7 @@ export type DeckProfile = Omit<
   | "websiteHost"
   | "companyId"
   | "foundersSoughtAt"
+  | "foundersUnansweredRuns"
   | "boardSoughtAt"
   // A card never carries its archived marker, because a card is never an Archived row: every
   // read path that produces one applies `notArchived` first. There is nothing for the browser

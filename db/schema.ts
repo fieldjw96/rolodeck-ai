@@ -5,6 +5,7 @@ import {
   date,
   doublePrecision,
   index,
+  integer,
   jsonb,
   pgPolicy,
   pgRole,
@@ -233,6 +234,20 @@ export const profiles = pgTable(
      * because null there already means the Source stated none. See docs/adr/0016.
      */
     foundersSoughtAt: timestamp("founders_sought_at", { withTimezone: true }),
+    /**
+     * Consecutive team-page runs that read this company's site and got no answer from the
+     * model at all — not "the page named nobody", which is `founders_sought_at` with `founders`
+     * still null, but the model writing nothing for this company's file. Reset to 0 the moment
+     * a run gets any answer, however read, or otherwise records this Profile as attempted.
+     * Reaching `TEAM_PAGE_UNANSWERED_RUN_LIMIT` (`db/team-pages.ts`) is itself recorded as an
+     * attempt, which sets `founders_sought_at` and so starts the usual
+     * `TEAM_PAGE_RETRY_AFTER_DAYS` backoff — otherwise a company whose site keeps costing the
+     * model's run its turns before it can write would be re-read and resent to the model every
+     * day for nothing. See Ticket #493.
+     */
+    foundersUnansweredRuns: integer("founders_unanswered_runs")
+      .notNull()
+      .default(0),
     /**
      * When the Open roles run last read this company's own site looking for a link to its job
      * board, or null if it never has. Not a Profile field and so not provenanced, exactly like

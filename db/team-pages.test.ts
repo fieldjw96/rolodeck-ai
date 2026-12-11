@@ -9,6 +9,7 @@ import {
   recordTeamPageResults,
   selectTeamPageCandidates,
   TEAM_PAGE_RETRY_AFTER_DAYS,
+  TEAM_PAGE_UNANSWERED_RUN_LIMIT,
 } from "./team-pages";
 import { assignCompanyIds } from "./company-identity";
 import { createScratchDb, type ScratchDb } from "./testing/scratch-db";
@@ -214,6 +215,7 @@ describe("recordTeamPageResults", () => {
       results: [
         {
           profileId: id,
+          outcome: "answered",
           founders: [{ name: "Joachim Lohse", role: "CEO & Founder" }],
         },
       ],
@@ -236,7 +238,7 @@ describe("recordTeamPageResults", () => {
 
     await scratch.as("rolodeck_ingest");
     const { updated } = await recordTeamPageResults(scratch.db, {
-      results: [{ profileId: looked, founders: null }],
+      results: [{ profileId: looked, outcome: "answered", founders: null }],
       at: NOW,
     });
 
@@ -259,7 +261,13 @@ describe("recordTeamPageResults", () => {
 
     await scratch.as("rolodeck_ingest");
     const { updated } = await recordTeamPageResults(scratch.db, {
-      results: [{ profileId: id, founders: [{ name: "Someone Else" }] }],
+      results: [
+        {
+          profileId: id,
+          outcome: "answered",
+          founders: [{ name: "Someone Else" }],
+        },
+      ],
       at: NOW,
     });
 
@@ -278,7 +286,13 @@ describe("recordTeamPageResults", () => {
 
     await scratch.as("rolodeck_ingest");
     const { updated } = await recordTeamPageResults(scratch.db, {
-      results: [{ profileId: id, founders: [{ name: "Joachim Lohse" }] }],
+      results: [
+        {
+          profileId: id,
+          outcome: "answered",
+          founders: [{ name: "Joachim Lohse" }],
+        },
+      ],
       at: NOW,
     });
 
@@ -287,6 +301,82 @@ describe("recordTeamPageResults", () => {
       founders: [{ name: "Joachim Lohse" }],
       foundersSoughtAt: NOW,
     });
+  });
+});
+
+describe("recordTeamPageResults with an unanswered outcome", () => {
+  it(`sets founders_sought_at on the ${TEAM_PAGE_UNANSWERED_RUN_LIMIT}rd consecutive unanswered run`, async () => {
+    const id = await profile({ name: "Quiet" });
+
+    await scratch.as("rolodeck_ingest");
+    for (let run = 1; run < TEAM_PAGE_UNANSWERED_RUN_LIMIT; run += 1) {
+      await recordTeamPageResults(scratch.db, {
+        results: [{ profileId: id, outcome: "unanswered" }],
+        at: new Date(NOW.getTime() + run * DAY),
+      });
+      expect(await read(id)).toMatchObject({
+        foundersSoughtAt: null,
+        foundersUnansweredRuns: run,
+      });
+    }
+
+    const last = new Date(NOW.getTime() + TEAM_PAGE_UNANSWERED_RUN_LIMIT * DAY);
+    await recordTeamPageResults(scratch.db, {
+      results: [{ profileId: id, outcome: "unanswered" }],
+      at: last,
+    });
+
+    expect(await read(id)).toMatchObject({
+      foundersSoughtAt: last,
+      foundersUnansweredRuns: 0,
+      founders: null,
+    });
+  });
+
+  it("resets the streak to 0 once a run gets any answer", async () => {
+    const id = await profile({ name: "AnsweredSecond" });
+
+    await scratch.as("rolodeck_ingest");
+    await recordTeamPageResults(scratch.db, {
+      results: [{ profileId: id, outcome: "unanswered" }],
+      at: new Date(NOW.getTime() + DAY),
+    });
+    expect(await read(id)).toMatchObject({
+      foundersSoughtAt: null,
+      foundersUnansweredRuns: 1,
+    });
+
+    const answered = new Date(NOW.getTime() + 2 * DAY);
+    await recordTeamPageResults(scratch.db, {
+      results: [{ profileId: id, outcome: "answered", founders: null }],
+      at: answered,
+    });
+
+    expect(await read(id)).toMatchObject({
+      foundersSoughtAt: answered,
+      foundersUnansweredRuns: 0,
+    });
+  });
+
+  it(`still leaves a Profile inside the ${TEAM_PAGE_RETRY_AFTER_DAYS}-day backoff unselected after reaching the limit`, async () => {
+    const id = await profile({ name: "BackedOff" });
+
+    await scratch.as("rolodeck_ingest");
+    for (let run = 1; run <= TEAM_PAGE_UNANSWERED_RUN_LIMIT; run += 1) {
+      await recordTeamPageResults(scratch.db, {
+        results: [{ profileId: id, outcome: "unanswered" }],
+        at: new Date(NOW.getTime() + run * DAY),
+      });
+    }
+
+    const candidates = await selectTeamPageCandidates(scratch.db, {
+      limit: 10,
+      now: new Date(NOW.getTime() + TEAM_PAGE_UNANSWERED_RUN_LIMIT * DAY),
+    });
+
+    expect(candidates.map((candidate) => candidate.profileId)).not.toContain(
+      id,
+    );
   });
 });
 
@@ -310,7 +400,13 @@ describe("a Source re-ingesting a Profile the enrichment filled", () => {
     const id = await profile({ name: "Acme", website: "https://acme.dev" });
     await scratch.as("rolodeck_ingest");
     await recordTeamPageResults(scratch.db, {
-      results: [{ profileId: id, founders: [{ name: "Joachim Lohse" }] }],
+      results: [
+        {
+          profileId: id,
+          outcome: "answered",
+          founders: [{ name: "Joachim Lohse" }],
+        },
+      ],
       at: NOW,
     });
 
@@ -328,7 +424,13 @@ describe("a Source re-ingesting a Profile the enrichment filled", () => {
     const id = await profile({ name: "Acme", website: "https://acme.dev" });
     await scratch.as("rolodeck_ingest");
     await recordTeamPageResults(scratch.db, {
-      results: [{ profileId: id, founders: [{ name: "Joachim Lohse" }] }],
+      results: [
+        {
+          profileId: id,
+          outcome: "answered",
+          founders: [{ name: "Joachim Lohse" }],
+        },
+      ],
       at: NOW,
     });
 

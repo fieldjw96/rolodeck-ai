@@ -148,10 +148,12 @@ export type TeamAnswersApplied = {
 /**
  * Turns one run's reads and the model's answers into what to write and what to report.
  *
- * Recorded as attempted, so the same site is not read again next run: a site `robots.txt`
- * refused, one that could not be read, one whose page named nobody, and one whose answer was
- * rejected. Not recorded: a company the model wrote no answer for at all, which is the model
- * step failing rather than anything the site did, and should be read again next run.
+ * Recorded as attempted at once, so the same site is not read again next run: a site
+ * `robots.txt` refused, one that could not be read, one whose page named nobody, and one whose
+ * answer was rejected. A company the model wrote no answer for at all is recorded differently —
+ * `db/team-pages.ts` only counts it towards `founders_unanswered_runs` and keeps reading it
+ * again, until that counter reaches `TEAM_PAGE_UNANSWERED_RUN_LIMIT`, because an unanswered
+ * company is the model step failing rather than anything the site did. See Ticket #493.
  */
 export function applyTeamAnswers(
   work: readonly TeamPageWork[],
@@ -168,7 +170,11 @@ export function applyTeamAnswers(
 
   for (const item of work) {
     const attempted = (founders: readonly Founder[] | null) =>
-      results.push({ profileId: item.profileId, founders });
+      results.push({
+        profileId: item.profileId,
+        outcome: "answered",
+        founders,
+      });
 
     if (item.outcome === "robots-disallowed") {
       robotsSkipped += 1;
@@ -188,6 +194,7 @@ export function applyTeamAnswers(
     const answer = answers.get(item.profileId);
     if (answer === undefined) {
       unanswered += 1;
+      results.push({ profileId: item.profileId, outcome: "unanswered" });
       continue;
     }
 
@@ -225,12 +232,34 @@ export function applyTeamAnswers(
 }
 
 /**
- * A run fails only when every candidate it took failed to fetch: that is the network, or this
- * code, being broken. A run that read its whole quota and updated nothing is a success, because
- * most early companies have no team page, and a run with nothing to take has nothing to fail.
+ * Why a run fails, or null for one that did not. Two rules, either enough on its own:
+ *
+ * - Every candidate it took failed to fetch: that is the network, or this code, being broken.
+ * - At least one candidate's site was read, and more than half of those read candidates got no
+ *   answer from the model at all: the model step stopping early, as Ticket #493 found it doing
+ *   silently. A site `robots.txt` refused or that could not be found is left out of both the
+ *   numerator and the denominator — neither is a site the model was ever asked about.
+ *
+ * A run that read its whole quota and updated nothing is still a success, because most early
+ * companies have no team page, and a run with nothing to take has nothing to fail.
  */
+export function teamPagesRunFailureReason(
+  report: TeamPagesReport,
+): string | null {
+  if (report.taken > 0 && report.notFound === report.taken) {
+    return `Every one of the ${report.taken} candidates failed to fetch. See the reasons above.`;
+  }
+
+  const read = report.taken - report.robotsSkipped - report.notFound;
+  if (read > 0 && report.unanswered * 2 > read) {
+    return `${report.unanswered} of ${read} read sites got no answer from the model.`;
+  }
+
+  return null;
+}
+
 export function teamPagesRunFailed(report: TeamPagesReport): boolean {
-  return report.taken > 0 && report.notFound === report.taken;
+  return teamPagesRunFailureReason(report) !== null;
 }
 
 export function summariseTeamPagesRun(

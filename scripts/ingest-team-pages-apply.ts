@@ -7,7 +7,7 @@ import { describeFailure } from "../lib/ingest/driver-error";
 import {
   applyTeamAnswers,
   summariseTeamPagesRun,
-  teamPagesRunFailed,
+  teamPagesRunFailureReason,
   teamPagesWorkSchema,
 } from "../lib/ingest/team-pages-run";
 import { teamPagesDirectory } from "./team-pages-directory";
@@ -18,8 +18,10 @@ import { teamPagesDirectory } from "./team-pages-directory";
  *
  *     ROLODECK_INGEST_DATABASE_URL=... npm run ingest:team-pages:apply
  *
- * Exits non-zero when every candidate taken failed to fetch. A run that read its whole quota
- * and updated nothing is not a failure: most early companies have no team page.
+ * Exits non-zero when every candidate taken failed to fetch, or when more than half of the
+ * candidates whose site was read got no answer from the model at all. A run that read its
+ * whole quota and updated nothing is not a failure: most early companies have no team page.
+ * See `teamPagesRunFailureReason`.
  */
 async function main(): Promise<void> {
   const directory = teamPagesDirectory();
@@ -54,10 +56,9 @@ async function main(): Promise<void> {
 
   console.log(summariseTeamPagesRun(report, updated));
 
-  if (teamPagesRunFailed(report)) {
-    throw new Error(
-      `Every one of the ${report.taken} candidates failed to fetch. See the reasons above.`,
-    );
+  const failureReason = teamPagesRunFailureReason(report);
+  if (failureReason !== null) {
+    throw new Error(failureReason);
   }
 }
 
