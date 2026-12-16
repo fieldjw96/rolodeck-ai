@@ -18,6 +18,19 @@ import { type OpenPullRequest } from "./pulls";
 export const REVIEW_COMMAND = "/review";
 
 /**
+ * Posting this comment with this workflow's own `GITHUB_TOKEN` starts no review at all:
+ * GitHub raises no new `issue_comment` run from an event a workflow's job token created, so
+ * `github-actions[bot]` posting `/review` is a comment and nothing more (`docs/review-gate.md`,
+ * Ticket #516). That is unchanged here, deliberately: this backup is scoped to the same
+ * `GITHUB_TOKEN`-only, no-new-secrets constraint as the rest of it, and the comment still does
+ * its other job of recording, on the pull request itself, that a fresh review was asked for and
+ * when — the same durable signal `needsReviewRequest` reads back via `lastReviewRequestAt`. The
+ * gap this leaves — nothing has actually dispatched a review — is what
+ * `.github/workflows/review-catch-up.yml` closes, on its own schedule, independent of whether
+ * any `/review` comment here ever took effect.
+ */
+
+/**
  * Whether this workflow should ask for a fresh review on a pull request it is otherwise
  * waiting on. Ported verbatim from foreman's `needsReviewRequest`.
  */
