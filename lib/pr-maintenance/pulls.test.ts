@@ -26,6 +26,7 @@ const pr = (over: Partial<OpenPullRequest> = {}): OpenPullRequest => ({
   autoMergeArmed: true,
   gateCheckFailedAt: null,
   gateCheckOnHead: true,
+  isDraft: false,
   ...over,
 });
 

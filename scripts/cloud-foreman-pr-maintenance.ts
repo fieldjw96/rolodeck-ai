@@ -138,6 +138,7 @@ const pullRequestNodeSchema = z.object({
   number: z.number(),
   headRefName: z.string(),
   body: z.string().nullable(),
+  isDraft: z.boolean(),
   mergeable: z.enum(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   mergeStateStatus: z.string(),
   autoMergeRequest: z.unknown().nullable(),
@@ -188,6 +189,7 @@ const PULL_REQUESTS_QUERY = `
           number
           headRefName
           body
+          isDraft
           mergeable
           mergeStateStatus
           autoMergeRequest { enabledAt }
@@ -252,6 +254,7 @@ function toOpenPullRequest(
     repo,
     number: node.number,
     branch: node.headRefName,
+    isDraft: node.isDraft,
     issue: closesIssue(node.body ?? ""),
     lastCommitAt: commit?.commit.committedDate ?? new Date(0).toISOString(),
     gateVerdict: verdict?.state ?? null,
@@ -411,6 +414,14 @@ export async function maintainPullRequest(
   environment: Environment,
   pr: FetchedPullRequest,
 ): Promise<void> {
+  // A draft is a parked, incomplete Run (`lib/foreman/prompt.ts`), not a pull request anyone is
+  // waiting on: arming auto-merge or nagging it with `/review` or a stuck report would all be
+  // wrong, the same reason `review-catch-up.yml`'s own `isCatchUpCandidate` excludes one.
+  if (pr.isDraft) {
+    log(`  PR #${pr.number} is a draft, skipping`);
+    return;
+  }
+
   if (needsAutoMergeArming(pr)) {
     try {
       await armAutoMerge(environment, pr);

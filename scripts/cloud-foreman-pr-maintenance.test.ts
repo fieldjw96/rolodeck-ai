@@ -48,6 +48,7 @@ describe("listOpenPullRequests", () => {
       number: 127,
       headRefName: "ticket/121",
       body: "Closes #121",
+      isDraft: false,
       mergeable: "MERGEABLE",
       mergeStateStatus: "CLEAN",
       autoMergeRequest: null,
@@ -105,6 +106,43 @@ describe("listOpenPullRequests", () => {
         expect(pr.gateCheckFailedAt).toBe("2026-09-14T02:55:34Z");
         expect(pr.failedChecks).toEqual(["review"]);
         expect(pr.autoMergeArmed).toBe(false);
+        expect(pr.isDraft).toBe(false);
+      },
+    );
+  });
+
+  it("carries a draft pull request's isDraft through unchanged", () => {
+    const node = {
+      id: "PR_draft",
+      number: 128,
+      headRefName: "ticket/122",
+      body: "Closes #122",
+      isDraft: true,
+      mergeable: "MERGEABLE",
+      mergeStateStatus: "CLEAN",
+      autoMergeRequest: null,
+      commits: { nodes: [] },
+      reviews: { nodes: [] },
+    };
+
+    queueFetch([
+      {
+        body: {
+          data: {
+            repository: {
+              pullRequests: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [node],
+              },
+            },
+          },
+        },
+      },
+    ]);
+
+    return listOpenPullRequests(environment, "fieldjw96/rolodeck-ai").then(
+      (pulls) => {
+        expect(pulls[0]!.isDraft).toBe(true);
       },
     );
   });
@@ -126,6 +164,7 @@ describe("listOpenPullRequests", () => {
                   number,
                   headRefName: `ticket/${number}`,
                   body: `Closes #${number}`,
+                  isDraft: false,
                   mergeable: "MERGEABLE",
                   mergeStateStatus: "CLEAN",
                   autoMergeRequest: { enabledAt: "2026-09-13T00:00:00Z" },
@@ -254,10 +293,28 @@ const basePr = (
   autoMergeArmed: true,
   gateCheckFailedAt: null,
   gateCheckOnHead: true,
+  isDraft: false,
   ...over,
 });
 
 describe("maintainPullRequest", () => {
+  it("skips a draft pull request entirely: no arming, updating, review request or stuck report", async () => {
+    const fetchMock = queueFetch([]);
+
+    await maintainPullRequest(
+      environment,
+      basePr({
+        isDraft: true,
+        autoMergeArmed: false,
+        mergeState: "BEHIND",
+        gateVerdict: null,
+        gateVerdictAt: null,
+      }),
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("arms auto-merge and updates a behind branch, then stops once the pull request is ready to merge", async () => {
     const fetchMock = queueFetch([
       {

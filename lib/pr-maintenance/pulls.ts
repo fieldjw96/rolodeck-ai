@@ -39,6 +39,13 @@ export type OpenPullRequest = {
   autoMergeArmed: boolean;
   gateCheckFailedAt: string | null;
   gateCheckOnHead: boolean;
+  /**
+   * A parked, incomplete Run's pull request (`lib/foreman/prompt.ts`'s documented "push what
+   * you have and open a draft pull request" case). Not ready for a review, for auto-merge, or
+   * for a stuck report: it is expected to sit quietly until whoever is working it marks it
+   * ready, the same way `review-catch-up.yml`'s own `isCatchUpCandidate` excludes a draft.
+   */
+  isDraft: boolean;
 };
 
 /** The issue a pull request closes, read from "Closes #N" in its body. */
