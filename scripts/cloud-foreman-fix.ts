@@ -446,7 +446,28 @@ async function select(): Promise<void> {
     // The claim is not a lock, so it is read back: `claimVerdict` in `lib/foreman/decide.ts` and
     // `pickAndClaim` in `lib/foreman/cloud-build.ts` are the pattern. Two hosts fixing one pull
     // request push to the same branch, which is worse than two hosts building one Ticket.
-    const after = await readTicket(repo, issue);
+    let after: FixTicket | null;
+    try {
+      after = await reReadTicket(repo, issue);
+    } catch (error) {
+      // A claim that cannot be verified is not a claim that was lost, and the two must not be
+      // treated alike: backing off here would leave the Ticket at `status:running` with nothing
+      // running, which both hosts read as "someone is on it" and leave alone for good. So this
+      // returns it to `status:review` itself and says why, the same shape `pickAndClaim` in
+      // `lib/foreman/cloud-build.ts` uses when it cannot verify a build claim.
+      summary(
+        `Could not verify the claim on Ticket #${issue} (${firstLine(error)}); returning it to ${STATUS.review} and starting nothing.`,
+      );
+      try {
+        await setStatus(repo, issue, STATUS.review);
+      } catch (restoreError) {
+        // Reported, never rethrown: the settle job clears the label on the strength of the
+        // outputs already written, so this is a second chance rather than the only one.
+        summary(`  and could not return it: ${firstLine(restoreError)}`);
+      }
+      return;
+    }
+
     const verdict = fixClaimVerdict({
       labels: after?.labels ?? [],
       markersBefore: decision.attempts,
@@ -499,6 +520,38 @@ async function select(): Promise<void> {
   console.log(
     `Nothing to fix: no open pull request has been broken for ${NEEDS_FIX_FOR_MINUTES} minutes with its Ticket unclaimed.`,
   );
+}
+
+/**
+ * The Ticket again, for the post-claim check, and this one does not swallow its errors.
+ *
+ * {@link readTicket} answers `null` for both "there is no such open issue" and "the read fell
+ * over", which is right when choosing a candidate and wrong when verifying a claim: the second
+ * would read as "something took the Ticket" and back off a claim that was never lost.
+ */
+async function reReadTicket(
+  repo: string,
+  issue: number,
+): Promise<FixTicket | null> {
+  const parsed = ticketSchema.parse(
+    JSON.parse(
+      await gh([
+        "issue",
+        "view",
+        String(issue),
+        "--repo",
+        repo,
+        "--json",
+        "number,state,labels,comments",
+      ]),
+    ),
+  );
+  if (parsed.state !== "OPEN") return null;
+  return {
+    number: parsed.number,
+    labels: parsed.labels.map((label) => label.name),
+    comments: parsed.comments.map((comment) => ({ body: comment.body })),
+  };
 }
 
 /** The pull request's head now, or `null` when it could not be read. */
