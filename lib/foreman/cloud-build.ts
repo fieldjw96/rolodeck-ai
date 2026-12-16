@@ -229,7 +229,8 @@ export async function settle(
     runUrl: string;
     /**
      * The contents of the Claude step's `execution_file`, or `null` when the step wrote none.
-     * Read only on the path where no pull request appeared.
+     * Used only on the path where no pull request appeared, which is the only path with anything
+     * to explain.
      */
     executionOutput?: string | null;
   },

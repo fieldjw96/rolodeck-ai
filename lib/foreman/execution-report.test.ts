@@ -144,6 +144,20 @@ describe("summarising a session's execution output", () => {
     expect(summariseExecution("  ")).toEqual(summariseExecution(null));
   });
 
+  it("says the result message changed shape rather than reading an earlier one", () => {
+    const lines = summariseExecution(
+      session(
+        resultOf({ subtype: "error_during_execution", result: "earlier" }),
+        resultOf({ num_turns: "eighty-five" }),
+      ),
+    );
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("is not the shape this reads");
+    expect(lines[0]).toContain("num_turns");
+    expect(lines[0]).not.toContain("earlier");
+  });
+
   it("reports output it cannot parse, and output that holds no result", () => {
     expect(summariseExecution("not json")[0]).toContain("could not be parsed");
     expect(summariseExecution('{"type":"result"}')[0]).toContain(

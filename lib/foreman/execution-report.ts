@@ -96,11 +96,34 @@ function finalMessage(text: string): string {
     : collapsed;
 }
 
-/** The last `result` entry in the execution output, or `null` if it holds none. */
-function lastResultEntry(entries: unknown[]): ResultEntry | null {
+/**
+ * The last `result` entry in the execution output.
+ *
+ * The last one whose `type` says `result`, not the last one that parses: a field the SDK has
+ * changed the type of should be reported as a changed shape, not quietly skipped in favour of an
+ * earlier message describing a different part of the session.
+ */
+function lastResultEntry(
+  entries: unknown[],
+): { found: ResultEntry } | { problem: string } | null {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const parsed = resultEntrySchema.safeParse(entries[index]);
-    if (parsed.success) return parsed.data;
+    const entry = entries[index];
+    const isResult =
+      typeof entry === "object" &&
+      entry !== null &&
+      (entry as { type?: unknown }).type === "result";
+    if (!isResult) continue;
+    const parsed = resultEntrySchema.safeParse(entry);
+    return parsed.success
+      ? { found: parsed.data }
+      : {
+          problem: `The Claude execution output's result message is not the shape this reads (${parsed.error.issues
+            .map(
+              (issue) =>
+                `${issue.path.join(".") || "(root)"}: ${issue.message}`,
+            )
+            .join("; ")}).`,
+        };
   }
   return null;
 }
@@ -133,12 +156,14 @@ export function summariseExecution(raw: string | null): string[] {
     ];
   }
 
-  const result = lastResultEntry(parsed);
-  if (result === null) {
+  const entry = lastResultEntry(parsed);
+  if (entry === null) {
     return [
       `The Claude execution output holds no result message in its ${parsed.length} entries, so the session did not finish.`,
     ];
   }
+  if (!("found" in entry)) return [entry.problem];
+  const result = entry.found;
 
   const lines: string[] = [];
   const ending = [
