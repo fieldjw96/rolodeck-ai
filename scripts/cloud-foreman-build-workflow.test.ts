@@ -128,9 +128,10 @@ describe("the cloud backup build workflow", () => {
     });
   });
 
-  it("runs the steps in order: checkout, setup_node, install, pick, branch, build, settle, report", () => {
+  it("runs the steps in order: checkout, credentials, setup_node, install, pick, branch, build, settle, report", () => {
     expect(job.steps.map((s) => s.id)).toEqual([
       "checkout",
+      "credentials",
       "setup_node",
       "install",
       "pick",
@@ -143,7 +144,27 @@ describe("the cloud backup build workflow", () => {
 
   it("checks out the full history, because the Run pushes from this checkout", () => {
     expect(step("checkout").uses).toBe("actions/checkout@v6");
-    expect(step("checkout").with).toEqual({ "fetch-depth": 0 });
+    expect(step("checkout").with).toEqual({
+      // Ticket #524: with the default, the checkout leaves this job's `GITHUB_TOKEN` behind as a
+      // git credential that overrides the App token in the `origin` URL, and every push inside
+      // the session is refused because this job has `contents: read`.
+      "persist-credentials": false,
+      "fetch-depth": 0,
+    });
+  });
+
+  it("refuses to build if git holds a credential the Run cannot push with", () => {
+    const credentials = step("credentials");
+    expect(credentials.uses).toBeUndefined();
+    expect(credentials.if).toBeUndefined();
+    expect(credentials["continue-on-error"]).toBeUndefined();
+    expect(credentials.run ?? "").toContain("extraheader");
+    expect(credentials.run ?? "").toContain("exit 1");
+    // Before anything is claimed, so a credential that comes back costs a red run rather than one
+    // of a Ticket's two attempts.
+    expect(job.steps.indexOf(credentials)).toBeLessThan(
+      job.steps.indexOf(step("pick")),
+    );
   });
 
   it("picks and claims through the tested script, with only the workflow's own token", () => {
@@ -214,6 +235,7 @@ describe("the cloud backup build workflow", () => {
       JOB_STATUS: "${{ job.status }}",
       RUN_URL:
         "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+      EXECUTION_FILE: "${{ steps.build.outputs.execution_file }}",
     });
   });
 
@@ -224,6 +246,16 @@ describe("the cloud backup build workflow", () => {
     expect(report.env?.["TICKET_NUMBER"]).toBe(
       "${{ steps.pick.outputs.number }}",
     );
+  });
+
+  it("puts the settle step's diagnosis on the run page", () => {
+    // Ticket #524: runs 48644870153 and 48648750285 each ended `success` with three permission
+    // denials and no pull request, and the run page said only that the Ticket had gone back to
+    // status:ready. The diagnosis is those facts, where they can be read without a rerun.
+    expect(step("report").env?.["DIAGNOSIS"]).toBe(
+      "${{ steps.settle.outputs.diagnosis }}",
+    );
+    expect(step("report").run ?? "").toContain("$DIAGNOSIS");
   });
 
   it("names no secret but the OAuth token every other agent workflow here already uses", () => {
