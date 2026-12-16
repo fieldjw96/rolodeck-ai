@@ -802,36 +802,49 @@ export type ProfileEvent = {
   readonly url: string;
 };
 
+/** A Sibling of the requested Company Profile, for `readEventsForProfile` below. Its own
+ * alias, distinct from `sibling` in `db/deck.ts` and from `attendee` above, since none of
+ * those run inside this query. */
+const eventSibling = alias(profiles, "event_sibling");
+
 /**
- * The upcoming Events this one Company Profile has an Attendance at, soonest first, with past
- * ones left out the same way `readDiary` leaves them out: an Event is past once its last day
- * (or its first, where it states no end) is before `today`.
+ * The upcoming Events this company has an Attendance at, across every Sibling, soonest first,
+ * with past ones left out the same way `readDiary` leaves them out: an Event is past once its
+ * last day (or its first, where it states no end) is before `today`.
  *
  * Unlike `readDiary`, not filtered by area: the Watchlist card is about this one company's own
  * Events, never the reader's Diary, so an Event outside the reader's area still belongs here
  * if this company attends it. Not Keep-gated either — Events are Catalogue, the same for
  * every signed-in reader, per docs/adr/0019.
  *
- * No sibling join is needed the way `readNewsForProfile` needs one for News: `persistEvents`
- * already links an Attendance to every Company Profile sharing the attendee's `name_key`, so
- * each sibling's own row already carries it. See docs/adr/0024.
+ * Siblings are read through `sameCompany`/`companyPartition` (`db/deck.ts`), the same join
+ * `readOpenRoles` (`db/open-roles.ts`) reads them through: `profiles`, filtered to the
+ * requested row, is joined to a Sibling alias on `sameCompany`, and the Attendance join sits on
+ * that Sibling's own id rather than on the requested Profile's. That join is the point now that
+ * identity lives on `company_id` rather than on `name_key` (docs/adr/0028): a Sibling a Source
+ * spelled differently, like "Cambio AI" beside "Cambio", is read here too. `persistEvents` still
+ * matches an attendee string to `name_key` on write, which is a different question and stays out
+ * of scope.
  *
- * Collapsed to one entry per Event, the same way and by the same rules as `readDiary`: a company
- * two Sources both state at one evening is at one evening, and the tab said so twice until
- * docs/adr/0033. The Listings grouped here are the ones this company has an Attendance at, which
- * is the whole of what this tab is about — a Listing of the same Event that names nobody is not
- * one of this company's Events.
+ * `selectDistinct` because that join can now reach the same Event through more than one
+ * Sibling's Attendance — a company two Siblings both attend is one Attendance set, not two —
+ * and every selected column, `attendanceCount`'s subquery included, agrees across those rows for
+ * the same Event, so the duplicate collapses for free. What is left after that is one row per
+ * Listing, which is what `collapseListings` below groups into one entry per Event, the same way
+ * and by the same rules `readDiary` does: a company two Sources both state at one evening is at
+ * one evening, and the tab said so twice until docs/adr/0033.
  *
  * Answers with nothing for an Archived Company Profile, which is what hiding one from the app
- * means. Belt and braces rather than a case that arises: the Watchlist is the only caller, and
- * `readKeptProfiles` no longer hands out an Archived row to ask about. See docs/adr/0031.
+ * means, and leaves out an Attendance whose attending Sibling is Archived — `rowNotArchived` on
+ * that Sibling, the pair `readOpenRoles` applies for the same reason. A company that still has a
+ * live Sibling still shows the Events that Sibling attends. See docs/adr/0031.
  */
 export async function readEventsForProfile(
   db: Database,
   { profileId, today }: { profileId: string; today: string },
 ): Promise<ProfileEvent[]> {
   const rows = await db
-    .select({
+    .selectDistinct({
       id: events.id,
       source: events.source,
       externalId: events.externalId,
@@ -843,13 +856,18 @@ export async function readEventsForProfile(
       location: events.location,
       url: events.url,
     })
-    .from(events)
-    .innerJoin(eventAttendances, eq(eventAttendances.eventId, events.id))
-    .innerJoin(profiles, eq(profiles.id, eventAttendances.profileId))
+    .from(profiles)
+    .innerJoin(eventSibling, sameCompany(eventSibling))
+    .innerJoin(
+      eventAttendances,
+      eq(eventAttendances.profileId, eventSibling.id),
+    )
+    .innerJoin(events, eq(events.id, eventAttendances.eventId))
     .where(
       and(
-        eq(eventAttendances.profileId, profileId),
+        eq(profiles.id, profileId),
         notArchived,
+        rowNotArchived(eventSibling),
         sql`coalesce(${events.endDate}, ${events.startDate}) >= ${today}::date`,
       ),
     )
