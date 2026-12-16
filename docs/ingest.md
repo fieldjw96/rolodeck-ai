@@ -376,16 +376,31 @@ founders, never-read first and then oldest attempt. For each one it reads `robot
 anything else on that host, and obeys it. It then reads the homepage and at most two same-site
 pages that look like a team page, never a link off the site, at one request a second per host.
 The model step is `anthropics/claude-code-action` with the existing `CLAUDE_CODE_OAUTH_TOKEN`.
-It holds no database credential and can neither run a shell nor fetch anything. The apply step
-passes every answer through a strict schema and drops any person whose full name the page text
-does not state verbatim. It writes what survives attributed `enriched`, and records every
-attempt in `founders_sought_at` so a site is not read again for 30 days.
+It holds no database credential and can neither run a shell nor fetch anything. Right after it,
+a logging step reads the model step's own execution output file
+(`steps.model.outputs.execution_file`) and prints one line giving the model's reported
+`subtype`, `is_error` and `num_turns`, plus the number of answer files it actually wrote —
+counts only, never a prompt, a page, a company name or a profile id — or "model result
+unavailable" when that file is missing or an unexpected shape. See
+`lib/ingest/model-result.ts` and Ticket #493: the job log otherwise shows only the model step's
+init message, with nothing to say why it stopped when it did.
+
+The apply step passes every answer through a strict schema and drops any person whose full
+name the page text does not state verbatim. It writes what survives attributed `enriched`, and
+records every attempt in `founders_sought_at` so a site is not read again for 30 days. A
+candidate whose site was read but who got no answer from the model at all instead has its
+`founders_unanswered_runs` bumped, and keeps being read again, until that streak reaches
+`TEAM_PAGE_UNANSWERED_RUN_LIMIT` (3) — which itself counts as the attempt, so a company whose
+answer keeps failing is not reread forever.
 
 The job summary gives the counts: candidates taken, skipped on `robots.txt`, pages not found,
-companies whose page named nobody, people dropped for not appearing in the page, and profiles
-updated. A run that updates nothing is a success, because most early companies have no team
-page. A run where every candidate failed to fetch fails, and opens an "Ingest failure:
-team-pages" issue. It is not a Source, so `ingest-freshness.yml` does not watch it.
+companies whose page named nobody, people dropped for not appearing in the page, companies the
+model wrote no answer for, and profiles updated. A run that updates nothing is a success,
+because most early companies have no team page. A run fails, and opens an "Ingest failure:
+team-pages" issue, when every candidate failed to fetch, or when more than half of the
+candidates whose site was read got no answer from the model at all — sites `robots.txt`
+refused or that could not be found count towards neither half of that fraction. It is not a
+Source, so `ingest-freshness.yml` does not watch it.
 
 ## News
 
