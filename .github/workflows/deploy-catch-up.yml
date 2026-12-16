@@ -1,0 +1,70 @@
+# Ticket #515: starts a Deploy run for a tip of `main` whose merge started none.
+#
+# `deploy.yml` runs on every push to `main`. A pull request that auto-merges produces no such
+# push, as far as Actions is concerned: that merge is made by `github-actions[bot]` with a
+# workflow's own `GITHUB_TOKEN`, and GitHub deliberately starts no workflow run from an event
+# created with that token. Nothing goes red; production simply stops moving. PR #513 merged at
+# 2026-12-10T22:02:01Z and the newest Deploy run was still the push run from 21:40:26Z.
+#
+# `workflow_dispatch` and `repository_dispatch` are the two exceptions to that rule, which is
+# what makes this fixable with `github.token` alone — no personal access token, no GitHub App and
+# no machine account, so there is no secret for anyone to create. See docs/adr/0036, which amends
+# docs/adr/0014, and docs/deploying.md.
+#
+# Deliberately thin, like `ingest-freshness.yml`. Whether to dispatch at all is a pure function
+# tested offline (`lib/deploy-catch-up/decision.ts`), and the I/O edge is
+# `scripts/deploy-catch-up.ts`; this file's own guarantees are asserted in
+# `scripts/deploy-catch-up-workflow.test.ts`. Untested logic in a `run:` block is what left
+# `ingest-run.yml`'s failure reporting silently broken for as long as it was, and this one can
+# start a production deploy.
+#
+# A dispatched run is no more privileged than a push run. `deploy.yml`'s job `if:` still requires
+# `refs/heads/main`, the `production` environment still withholds its secrets from any other ref,
+# and the job still refuses to ship a commit `main` has moved past. This workflow declares no
+# `environment:` of its own and names no secret, so it holds nothing production-shaped itself.
+
+name: Deploy catch-up
+
+on:
+  # Every 15 minutes, off the hour, because on-the-hour is where the scheduler's own queue is
+  # deepest. With the rule's 10-minute grace on the tip commit, a merge that started no Deploy
+  # run deploys within about 25 minutes.
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch: {}
+
+# Its own group, not `deploy.yml`'s `production`: this job must never queue behind a deploy it is
+# waiting to observe. A run in progress is never cancelled, so two overlapping checks serialise
+# rather than one of them being dropped mid-dispatch.
+concurrency:
+  group: deploy-catch-up
+  cancel-in-progress: false
+
+# Exactly what the check needs and nothing else: the repository to run the script, and Actions to
+# list `deploy.yml`'s runs and to dispatch one. `actions: write` is the narrowest permission that
+# can dispatch a workflow; it cannot push, cannot read a secret, and cannot open an issue.
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  catch-up:
+    runs-on: ubuntu-latest
+    # Without this the job inherits GitHub's 6-hour default. Nothing here should take a minute,
+    # and a wedged check every 15 minutes would pile up runs rather than report anything.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Nothing after checkout needs git credentials, and leaving the job token persisted
+          # makes it readable to `npm ci`'s install scripts. Same reasoning as `ingest-run.yml`.
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start a Deploy run for a tip of main that never got one
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run deploy:catch-up

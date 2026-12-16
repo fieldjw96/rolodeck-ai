@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { count, eq } from "drizzle-orm";
+import { count, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -1982,8 +1982,9 @@ describe("readEventsForProfile", () => {
     ).toEqual([]);
   });
 
-  // `persistEvents` already links the Attendance to every sibling a Source's attendee name
-  // matched, so this needs no sibling join of its own. See docs/adr/0024.
+  // The read joins Siblings by `company_id`, since docs/adr/0028 moved identity off `name_key`:
+  // `persistEvents` still links the Attendance to the one Profile a Source's attendee name
+  // matched, and it is `readEventsForProfile`'s own Sibling join that reaches the rest.
   it("lists the Event for every sibling a Source's attendee name matched", async () => {
     const showHn = await company("Sprocket", { source: "show-hn" });
     const secFormD = await company("Sprocket", { source: "sec-form-d" });
@@ -2044,6 +2045,137 @@ describe("readEventsForProfile", () => {
       startTime: "18:00",
       url: "https://luma.com/skwlv4im",
     });
+  });
+
+  // docs/adr/0028: a shared website joins two differently-spelled Siblings, the case
+  // `name_key` alone missed and the one Ticket #500 is about.
+  it("lists an Event stated against a differently-named Sibling sharing a website", async () => {
+    const yc = await company("Cambio", {
+      source: "ycombinator",
+      website: "https://cambio.ai",
+    });
+    const pear = await company("Cambio AI", {
+      source: "pear",
+      website: "https://cambio.ai",
+    });
+    // Matched by `name_key` to the YC row alone: "Cambio AI" and "Cambio" are not the same
+    // name, only the same company.
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...MEETUP, attendees: ["Cambio"] }],
+    });
+
+    const forYc = await readEventsForProfile(scratch.db, {
+      profileId: yc,
+      today: TODAY,
+    });
+    const forPear = await readEventsForProfile(scratch.db, {
+      profileId: pear,
+      today: TODAY,
+    });
+
+    expect(forYc.map((item) => item.name)).toEqual(["Robotics Meetup"]);
+    expect(forPear.map((item) => item.name)).toEqual(["Robotics Meetup"]);
+  });
+
+  it("lists an Event once when both Siblings have their own Attendance at it", async () => {
+    const yc = await company("Cambio", {
+      source: "ycombinator",
+      website: "https://cambio.ai",
+    });
+    const pear = await company("Cambio AI", {
+      source: "pear",
+      website: "https://cambio.ai",
+    });
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...MEETUP, attendees: ["Cambio", "Cambio AI"] }],
+    });
+
+    const forYc = await readEventsForProfile(scratch.db, {
+      profileId: yc,
+      today: TODAY,
+    });
+    const forPear = await readEventsForProfile(scratch.db, {
+      profileId: pear,
+      today: TODAY,
+    });
+
+    expect(forYc).toHaveLength(1);
+    expect(forPear).toHaveLength(1);
+  });
+
+  // docs/adr/0031: an Archived Sibling's data is hidden with it, even under a live Sibling.
+  it("leaves out an Attendance stated only against an Archived Sibling", async () => {
+    const yc = await company("Cambio", {
+      source: "ycombinator",
+      website: "https://cambio.ai",
+    });
+    const pear = await company("Cambio AI", {
+      source: "pear",
+      website: "https://cambio.ai",
+    });
+    await scratch.db
+      .update(profiles)
+      .set(archivedNow("source-stated-exit"))
+      .where(eq(profiles.id, pear));
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...MEETUP, attendees: ["Cambio AI"] }],
+    });
+
+    const forYc = await readEventsForProfile(scratch.db, {
+      profileId: yc,
+      today: TODAY,
+    });
+
+    expect(forYc).toEqual([]);
+  });
+
+  // docs/adr/0031: an Archived Company Profile is hidden, which is what this answers for a
+  // requested row that is itself Archived.
+  it("answers [] for an Archived Company Profile", async () => {
+    const sprocket = await company("Sprocket");
+    await scratch.db
+      .update(profiles)
+      .set(archivedNow("source-stated-exit"))
+      .where(eq(profiles.id, sprocket));
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [{ ...MEETUP, attendees: ["Sprocket"] }],
+    });
+
+    expect(
+      await readEventsForProfile(scratch.db, {
+        profileId: sprocket,
+        today: TODAY,
+      }),
+    ).toEqual([]);
+  });
+
+  // A row with no `company_id` is a company of one (`db/deck.ts`'s `companyPartition`), not a
+  // row the join should pull every other unassigned Profile in alongside.
+  it("gets its own Attendances and no others for a Profile with no company_id", async () => {
+    const lonely = await company("Lonely Co");
+    const other = await company("Other Co");
+    await scratch.db
+      .update(profiles)
+      .set({ companyId: null })
+      .where(inArray(profiles.id, [lonely, other]));
+    await persistEvents(scratch.db, {
+      source: "luma",
+      events: [
+        { ...MEETUP, attendees: ["Lonely Co"] },
+        { ...SUMMIT, attendees: ["Other Co"] },
+      ],
+    });
+
+    const items = await readEventsForProfile(scratch.db, {
+      profileId: lonely,
+      today: TODAY,
+    });
+
+    expect(items.map((item) => item.name)).toEqual(["Robotics Meetup"]);
   });
 });
 
