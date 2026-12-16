@@ -37,12 +37,16 @@ import { z } from "zod";
 
 import { parseEnv } from "../lib/env/parse-env";
 import {
+  allReviewChecksFailed,
   chooseCatchUpDispatches,
   describeDecision,
   isCatchUpCandidate,
+  titleTargetsPullRequest,
   BASE_BRANCH,
+  REVIEW_CHECK_NAME,
   REVIEW_WORKFLOW_FILE,
   type CatchUpPullRequest,
+  type ReviewCheckOutcome,
 } from "../lib/review-catch-up/rule";
 
 const environmentSchema = z.object({
@@ -79,7 +83,19 @@ const commitSchema = z.object({
 
 const checkRunsSchema = z.object({
   total_count: z.number(),
-  check_runs: z.array(z.object({ name: z.string() })),
+  check_runs: z.array(
+    z.object({
+      name: z.string(),
+      /** `null` while queued or in progress; GitHub never omits the field outright. */
+      conclusion: z.string().nullable().default(null),
+      /**
+       * Always present once a check run exists, even one posted already `completed`, which is
+       * how `reviewCheckRunsOldestFirst` below puts same-named check runs in the order they
+       * actually happened.
+       */
+      started_at: z.string().default(""),
+    }),
+  ),
 });
 
 const runsSchema = z.object({
@@ -92,6 +108,35 @@ const runsSchema = z.object({
     }),
   ),
 });
+
+/**
+ * Ticket #523: enough of one `claude-review.yml` run to find the run behind a head's latest
+ * failed `review` check, and the one job in it.
+ */
+const completedRunsSchema = z.object({
+  workflow_runs: z.array(
+    z.object({
+      id: z.number(),
+      conclusion: z.string().nullable(),
+      name: z.string().nullable().optional(),
+      display_title: z.string().nullable().optional(),
+    }),
+  ),
+});
+
+const jobsSchema = z.object({
+  jobs: z.array(z.object({ id: z.number() })),
+});
+
+/**
+ * The text `claude-code-action` throws when `checkHumanActor` refuses a run, verbatim from the
+ * action's own source (`src/github/validation/actor.ts`) and from the job log evidence Ticket
+ * #523 was filed with: "Workflow initiated by non-human actor: github-actions (type: Bot).".
+ * Matched against the job's raw log rather than the check run's output, because the Gate's
+ * "Post a check on the pull request's head commit" step (deliberately unchanged by this file,
+ * see Ticket #523's Acceptance Criteria) posts the same generic summary whatever the failure.
+ */
+const ACTOR_REFUSAL_LOG_MARKER = "Workflow initiated by non-human actor";
 
 /** The statuses that mean "a review is already on its way and must not be started twice". */
 const ACTIVE_RUN_STATUSES = ["queued", "in_progress"] as const;
@@ -181,17 +226,17 @@ export async function fetchHeadCommittedAt(
 }
 
 /**
- * The names of every check run on one commit, of any status or conclusion.
+ * Every check run on one commit, of any status or conclusion.
  *
  * `filter=all` rather than the default `latest`: the question is whether a `review` check exists
  * at all, and a head that already carries one must not be reviewed again whether that check
  * passed, failed or is still running.
  */
-export async function fetchCheckRunNames(
+export async function fetchCheckRuns(
   environment: Environment,
   sha: string,
-): Promise<string[]> {
-  const names: string[] = [];
+): Promise<z.infer<typeof checkRunsSchema>["check_runs"]> {
+  const runs: z.infer<typeof checkRunsSchema>["check_runs"] = [];
 
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const listed = checkRunsSchema.parse(
@@ -202,14 +247,118 @@ export async function fetchCheckRunNames(
       ),
     );
 
-    names.push(...listed.check_runs.map((run) => run.name));
+    runs.push(...listed.check_runs);
 
-    if (names.length >= listed.total_count || listed.check_runs.length === 0) {
+    if (runs.length >= listed.total_count || listed.check_runs.length === 0) {
       break;
     }
   }
 
-  return names;
+  return runs;
+}
+
+/** The names of every check run on one commit, of any status or conclusion. */
+export async function fetchCheckRunNames(
+  environment: Environment,
+  sha: string,
+): Promise<string[]> {
+  return (await fetchCheckRuns(environment, sha)).map((run) => run.name);
+}
+
+/** Every `review` check run on one commit, oldest first — what `chooseCatchUpDispatches` reads. */
+function reviewCheckRunsOldestFirst(
+  checkRuns: z.infer<typeof checkRunsSchema>["check_runs"],
+): ReviewCheckOutcome[] {
+  return checkRuns
+    .filter((run) => run.name === REVIEW_CHECK_NAME)
+    .sort((a, b) => a.started_at.localeCompare(b.started_at))
+    .map((run) => ({ conclusion: run.conclusion }));
+}
+
+/**
+ * Whether the most recently completed `claude-review.yml` run for this pull request failed
+ * because `claude-code-action` refused its actor, read from that run's own job log rather than
+ * from the check run it posted — the generic check summary cannot tell this apart from any other
+ * failure. Only called when `allReviewChecksFailed` already holds, so this is skipped entirely
+ * for the common case of a passing, running, or never-attempted review.
+ *
+ * `actions: write`, which `review-catch-up.yml` already holds to dispatch `claude-review.yml`,
+ * includes the read access every call here needs: listing runs, listing a run's jobs, and
+ * downloading one job's log. No new permission.
+ */
+export async function wasLatestReviewRunRefusedForActor(
+  environment: Environment,
+  pullRequest: number,
+): Promise<boolean> {
+  const runs = completedRunsSchema.parse(
+    await callGitHub(
+      environment,
+      `/repos/${environment.GITHUB_REPOSITORY}/actions/workflows/${REVIEW_WORKFLOW_FILE}/runs` +
+        `?status=completed&per_page=${PER_PAGE}`,
+    ),
+  );
+
+  // GitHub lists runs newest first, so the first one matching this pull request's run-name is
+  // the one behind its most recent review check, whatever that run's own conclusion was. Only
+  // if that specific run failed (a cancellation is never a bot-dispatch refusal — the refusal
+  // is a thrown error, which always concludes a run `failure`) is it worth reading its log.
+  const latestMatchingRun = runs.workflow_runs.find((run) =>
+    titleTargetsPullRequest(run.display_title ?? run.name ?? "", pullRequest),
+  );
+
+  if (
+    latestMatchingRun === undefined ||
+    latestMatchingRun.conclusion !== "failure"
+  ) {
+    return false;
+  }
+
+  const jobs = jobsSchema.parse(
+    await callGitHub(
+      environment,
+      `/repos/${environment.GITHUB_REPOSITORY}/actions/runs/${latestMatchingRun.id}/jobs`,
+    ),
+  );
+  const job = jobs.jobs[0];
+
+  if (job === undefined) {
+    return false;
+  }
+
+  const log = await fetchJobLogText(environment, job.id);
+
+  return log.includes(ACTOR_REFUSAL_LOG_MARKER);
+}
+
+/**
+ * One job's raw log text. Unlike every other request this script makes, the response is plain
+ * text, not JSON, so it bypasses `callGitHub` entirely.
+ *
+ * A non-OK response — the log has expired, or the job was never found — is read as "not a bot
+ * refusal" rather than failing the pass: the safe default when this is unknown is the one the
+ * rule already applies to a failure for any other reason, which is to leave the pull request
+ * alone rather than retry it.
+ */
+async function fetchJobLogText(
+  environment: Environment,
+  jobId: number,
+): Promise<string> {
+  const response = await fetch(
+    `${environment.GITHUB_API_URL}/repos/${environment.GITHUB_REPOSITORY}/actions/jobs/${jobId}/logs`,
+    {
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: `Bearer ${environment.GITHUB_TOKEN}`,
+        "x-github-api-version": "2022-11-28",
+      },
+    },
+  );
+
+  if (!response.ok) {
+    return "";
+  }
+
+  return response.text();
 }
 
 /**
@@ -298,6 +447,17 @@ export async function catchUp(
 
   for (const pullRequest of candidates) {
     const sha = pullRequest.head.sha;
+    const checkRuns = await fetchCheckRuns(environment, sha);
+    const reviewCheckRuns = reviewCheckRunsOldestFirst(checkRuns);
+
+    // The job-log lookup behind this is the one costly call in this script, so it is made only
+    // when it could possibly matter: a head whose review check(s) have not all failed or
+    // cancelled is never a bot-refusal retry candidate regardless of what this returns.
+    const latestReviewCheckFailedForActorRefusal = allReviewChecksFailed(
+      reviewCheckRuns,
+    )
+      ? await wasLatestReviewRunRefusedForActor(environment, pullRequest.number)
+      : false;
 
     pullRequests.push({
       number: pullRequest.number,
@@ -305,7 +465,9 @@ export async function catchUp(
       baseRef: pullRequest.base.ref,
       headSha: sha,
       headCommittedAt: await fetchHeadCommittedAt(environment, sha),
-      checkRunNames: await fetchCheckRunNames(environment, sha),
+      checkRunNames: checkRuns.map((run) => run.name),
+      reviewCheckRuns,
+      latestReviewCheckFailedForActorRefusal,
     });
   }
 

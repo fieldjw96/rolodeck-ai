@@ -7,6 +7,7 @@ import {
   describeDecision,
   HEAD_SETTLE_MS,
   isCatchUpCandidate,
+  MAX_BOT_REFUSAL_RETRIES,
   MAX_DISPATCHES_PER_RUN,
   REVIEW_CHECK_NAME,
   titleTargetsPullRequest,
@@ -33,7 +34,20 @@ function eligible(
     headSha: "49614bf",
     headCommittedAt: new Date(NOW.getTime() - 30 * 60 * 1000),
     checkRunNames: ["ci", "build-with-documented-env", "perf"],
+    reviewCheckRuns: [],
+    latestReviewCheckFailedForActorRefusal: false,
     ...overrides,
+  };
+}
+
+/** A pull request whose head carries `n` failed `review` checks, the last a bot refusal. */
+function botRefused(n: number): Partial<CatchUpPullRequest> {
+  return {
+    checkRunNames: ["ci", REVIEW_CHECK_NAME],
+    reviewCheckRuns: Array.from({ length: n }, () => ({
+      conclusion: "failure" as const,
+    })),
+    latestReviewCheckFailedForActorRefusal: true,
   };
 }
 
@@ -115,6 +129,86 @@ describe("chooseCatchUpDispatches", () => {
 
     it("dispatches when the head carries no checks at all", () => {
       expect(plan([eligible({ checkRunNames: [] })]).dispatch).toEqual([512]);
+    });
+  });
+
+  describe("Ticket #523: a head whose only review check(s) were bot-dispatch refusals", () => {
+    it("retries a single failed bot-refusal check", () => {
+      const result = plan([eligible(botRefused(1))]);
+
+      expect(result.dispatch).toEqual([512]);
+      expect(result.decisions).toEqual([
+        { pullRequest: 512, dispatch: true, reason: "retrying-bot-refusal" },
+      ]);
+    });
+
+    it("does not retry a failed review check that failed for another reason", () => {
+      const result = plan([
+        eligible({
+          checkRunNames: ["ci", REVIEW_CHECK_NAME],
+          reviewCheckRuns: [{ conclusion: "failure" }],
+          latestReviewCheckFailedForActorRefusal: false,
+        }),
+      ]);
+
+      expect(result.dispatch).toEqual([]);
+      expect(result.decisions[0]!.reason).toBe("review-check-present");
+    });
+
+    it("does not retry a successful review check", () => {
+      const result = plan([
+        eligible({
+          checkRunNames: ["ci", REVIEW_CHECK_NAME],
+          reviewCheckRuns: [{ conclusion: "success" }],
+          latestReviewCheckFailedForActorRefusal: false,
+        }),
+      ]);
+
+      expect(result.dispatch).toEqual([]);
+      expect(result.decisions[0]!.reason).toBe("review-check-present");
+    });
+
+    it("does not retry a review check that is still queued or in progress", () => {
+      const result = plan([
+        eligible({
+          checkRunNames: ["ci", REVIEW_CHECK_NAME],
+          reviewCheckRuns: [{ conclusion: null }],
+          latestReviewCheckFailedForActorRefusal: false,
+        }),
+      ]);
+
+      expect(result.dispatch).toEqual([]);
+      expect(result.decisions[0]!.reason).toBe("review-check-present");
+    });
+
+    it("does not retry once a mix of reasons means not every check failed the same way", () => {
+      const result = plan([
+        eligible({
+          checkRunNames: ["ci", REVIEW_CHECK_NAME],
+          reviewCheckRuns: [
+            { conclusion: "failure" },
+            { conclusion: "success" },
+          ],
+          latestReviewCheckFailedForActorRefusal: false,
+        }),
+      ]);
+
+      expect(result.dispatch).toEqual([]);
+      expect(result.decisions[0]!.reason).toBe("review-check-present");
+    });
+
+    it(`retries up to ${MAX_BOT_REFUSAL_RETRIES} times, oldest head first`, () => {
+      const result = plan([eligible(botRefused(MAX_BOT_REFUSAL_RETRIES))]);
+
+      expect(result.dispatch).toEqual([512]);
+      expect(result.decisions[0]!.reason).toBe("retrying-bot-refusal");
+    });
+
+    it("stops retrying once the bound is reached, even though the latest is still a bot refusal", () => {
+      const result = plan([eligible(botRefused(MAX_BOT_REFUSAL_RETRIES + 1))]);
+
+      expect(result.dispatch).toEqual([]);
+      expect(result.decisions[0]!.reason).toBe("bot-refusal-retries-exhausted");
     });
   });
 
@@ -246,5 +340,21 @@ describe("describeDecision", () => {
         reason: "head-too-new",
       }),
     ).toContain("10 minutes old");
+
+    expect(
+      describeDecision({
+        pullRequest: 1,
+        dispatch: true,
+        reason: "retrying-bot-refusal",
+      }),
+    ).toContain("bot-dispatch refusal");
+
+    expect(
+      describeDecision({
+        pullRequest: 1,
+        dispatch: false,
+        reason: "bot-refusal-retries-exhausted",
+      }),
+    ).toContain("retried");
   });
 });

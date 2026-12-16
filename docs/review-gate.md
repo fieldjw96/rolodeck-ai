@@ -35,6 +35,13 @@ Three triggers, and only one of them is any use from inside GitHub Actions.
   A dispatched run checks out `refs/pull/<n>/head` and leaves a `review` check on that head
   commit, exactly as a `/review` run does.
 
+  Every dispatch `review-catch-up.yml` makes carries `github-actions[bot]` as its actor, and
+  `claude-code-action` refuses to run for any actor that is not a human unless told otherwise:
+  "Workflow initiated by non-human actor: github-actions (type: Bot)." Ticket #523 is
+  `allowed_bots: github-actions` on that step, so a dispatch from the catch-up runs the reviewer
+  instead of failing before it starts. A `/review` comment or a `pull_request` event is unaffected
+  — both already carry a human actor.
+
 Every run's name ends in `#<pull request number>`, whichever trigger started it, so a review
 that is queued or still running for a given pull request can be found before it has posted
 anything.
@@ -47,8 +54,21 @@ runs every 15 minutes, and for each open, non-draft pull request into `main` it 
 
 - the head commit's committer date is more than 10 minutes old, so a review already on its way
   from the `pull_request` event is not duplicated;
-- no check run named `review` exists on that head SHA, of any status or conclusion; and
+- no check run named `review` exists on that head SHA, of any status or conclusion — or every
+  `review` check run on it is a failure or a cancellation and the most recent one failed because
+  `claude-code-action` refused its actor (Ticket #523), which counts as having none; and
 - no queued or in-progress `Claude Review` run is named for that pull request.
+
+A head stuck on that bot-dispatch refusal is retried at most twice: the third time its only
+`review` check runs are still all failed-for-that-reason, the catch-up leaves it alone rather than
+dispatching every 15 minutes forever. The count is read straight from GitHub — how many `review`
+check runs already sit on the head — so the catch-up holds no state of its own. Telling the
+refusal apart from any other failure needs the actual run behind the check, since
+`claude-review.yml`'s own check-posting step (deliberately unchanged, see Ticket #523) posts the
+same generic summary either way: `scripts/review-catch-up.ts` finds the most recent completed
+`claude-review.yml` run for that pull request, and reads its one job's log for the refusal's exact
+text. `actions: write`, which the catch-up already holds to dispatch, is also what reads a run's
+jobs and a job's log, so no new permission is needed.
 
 It starts at most three reviews per pass, oldest head commit first. The rule is a pure function
 in `lib/review-catch-up/rule.ts`, the GitHub calls are in `scripts/review-catch-up.ts`, and
