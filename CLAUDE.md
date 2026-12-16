@@ -98,6 +98,12 @@ check is green, the second-agent review Gate has approved it, and the branch is 
 with `main`. Those rules are enforced by a GitHub branch ruleset rather than by the
 supervisor, so they cannot be got wrong by a bug in ours.
 
+**A `/review` comment only starts a review when a person posts it.** Posted by a workflow with
+`GITHUB_TOKEN` it starts nothing, because GitHub raises no workflow run from an event created
+with the job token. What does start one is `gh workflow run claude-review.yml -f pull_request=<n>`,
+and `.github/workflows/review-catch-up.yml` does exactly that every 15 minutes for an open pull
+request whose head commit has no `review` check. See `docs/review-gate.md`.
+
 Three paths are singled out in `.github/CODEOWNERS`: `.github/workflows/`, because it is the
 Gate itself; `db/migrations/`, because reverting a commit does not unmake a schema change; and
 CODEOWNERS, because a rule should not be editable by what it constrains.

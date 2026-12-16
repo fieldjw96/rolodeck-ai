@@ -62,6 +62,7 @@ Neither test command needs a database or a Supabase project. CI runs all of the 
 - [`docs/ingest.md`](docs/ingest.md): data sources, scheduled runs, and the ingest database role
 - [`docs/api.md`](docs/api.md): the Profiles and News API, and security headers
 - [`docs/coverage.md`](docs/coverage.md): the read-only Deck coverage report and what it measures
+- [`docs/review-gate.md`](docs/review-gate.md): the review Gate, how a review is started, and the catch-up
 - [`docs/adr/`](docs/adr/): architecture decision records
 - [`CONTEXT.md`](CONTEXT.md): domain vocabulary
 - [`CLAUDE.md`](CLAUDE.md): rules for agents working in this repo
