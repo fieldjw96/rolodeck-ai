@@ -109,15 +109,33 @@ export async function selectTeamPageCandidates(
   );
 }
 
-export type TeamPageResult = {
-  readonly profileId: string;
-  /** What the page stated, or null when it was read, or refused, and named nobody. */
-  readonly founders: readonly Founder[] | null;
-};
+/**
+ * How many consecutive runs a read candidate may go unanswered by the model before the run
+ * itself gives up on it and records the attempt. Without a cap, a company whose site keeps
+ * costing the model's turns before it can write an answer would be re-read and resent to the
+ * model every day for nothing. See Ticket #493.
+ */
+export const TEAM_PAGE_UNANSWERED_RUN_LIMIT = 3;
+
+export type TeamPageResult =
+  | {
+      readonly profileId: string;
+      readonly outcome: "answered";
+      /** What the page stated, or null when it was read, or refused, and named nobody. */
+      readonly founders: readonly Founder[] | null;
+    }
+  | {
+      readonly profileId: string;
+      /** The model wrote no answer for this company's file at all. */
+      readonly outcome: "unanswered";
+    };
 
 /**
- * Records one run's attempts: every Profile in `results` is marked as read at `at`, and those
- * with founders get them, attributed `enriched`. Returns how many Profiles gained founders.
+ * Records one run's attempts: every answered Profile in `results` is marked as read at `at`,
+ * and those with founders get them, attributed `enriched`. An unanswered one instead has its
+ * `founders_unanswered_runs` counter bumped, and is only marked read at `at` once that counter
+ * reaches `TEAM_PAGE_UNANSWERED_RUN_LIMIT` — which also resets the counter, so the next cycle
+ * starts clean. Returns how many Profiles gained founders.
  *
  * Every write is conditional on `founders` still being null, in the statement itself, so a
  * Profile a Source stated a team for between the read and this write is never touched,
@@ -137,10 +155,28 @@ export async function recordTeamPageResults(
         isNull(profiles.founders),
       );
 
+      if (result.outcome === "unanswered") {
+        const [row] = await tx
+          .update(profiles)
+          .set({
+            foundersUnansweredRuns: sql`${profiles.foundersUnansweredRuns} + 1`,
+          })
+          .where(stillAGap)
+          .returning({ runs: profiles.foundersUnansweredRuns });
+
+        if (row !== undefined && row.runs >= TEAM_PAGE_UNANSWERED_RUN_LIMIT) {
+          await tx
+            .update(profiles)
+            .set({ foundersSoughtAt: at, foundersUnansweredRuns: 0 })
+            .where(stillAGap);
+        }
+        continue;
+      }
+
       if (result.founders === null || result.founders.length === 0) {
         await tx
           .update(profiles)
-          .set({ foundersSoughtAt: at })
+          .set({ foundersSoughtAt: at, foundersUnansweredRuns: 0 })
           .where(stillAGap);
         continue;
       }
@@ -151,6 +187,7 @@ export async function recordTeamPageResults(
           founders: [...result.founders],
           provenance: sql`jsonb_set(${profiles.provenance}, '{founders}', '"enriched"')`,
           foundersSoughtAt: at,
+          foundersUnansweredRuns: 0,
         })
         .where(stillAGap)
         .returning({ id: profiles.id });

@@ -100,6 +100,20 @@ jobs:
             --allowedTools "Read,Glob,Write"
             --disallowedTools "Bash,Edit,MultiEdit,NotebookEdit,WebFetch,WebSearch"
 
+      # Ticket #493: the job log shows only init and a result object, with nothing to say why
+      # the model stopped when it did. This reads that same result out of the action's own
+      # execution output file and prints counts only — never the prompt, a page, a company name
+      # or a profile id, per CLAUDE.md. `continue-on-error` so a change to the file's shape
+      # cannot fail a run that otherwise succeeded; `if: always()` so it still logs an
+      # `error_max_turns` or crashed run's own `execution_file`, when the action wrote one.
+      - name: Log why the model stopped
+        if: always()
+        continue-on-error: true
+        env:
+          MODEL_EXECUTION_FILE: ${{ steps.model.outputs.execution_file }}
+        run: |
+          npm run ingest:team-pages:log-model-result
+
       - name: Check the answers and record the run
         env:
           ROLODECK_INGEST_DATABASE_URL: ${{ secrets.ROLODECK_INGEST_DATABASE_URL }}
