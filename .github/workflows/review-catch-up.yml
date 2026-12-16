@@ -1,0 +1,70 @@
+# Ticket #516: starts the review Gate for an open pull request whose head commit has no
+# `review` check.
+#
+# The Gate is the last thing between a Run's pull request and it merging itself, and the branch
+# ruleset ADR 0012 describes will not merge without its check on the head commit. Two gaps leave
+# a head commit without one. `claude-review.yml` has no `synchronize` trigger on purpose — it
+# cost 19 reviews in a day — so a pull request pushed to after its review keeps the verdict on
+# an older commit. And the `/review` comment that is supposed to re-run the Gate starts nothing
+# when a workflow posts it with `GITHUB_TOKEN`: GitHub raises no new workflow run from an event
+# created with the job token, `workflow_dispatch` and `repository_dispatch` excepted. Pull
+# requests #512, #509, #506 and #507 all sat green, approved and unmergeable because of it.
+#
+# So this dispatches rather than comments, which is the one trigger `GITHUB_TOKEN` may start. It
+# is deliberately thin: it checks out, installs, and runs one npm script. Which pull requests
+# qualify is decided in `lib/review-catch-up/rule.ts` and fetched in
+# `scripts/review-catch-up.ts`, both covered by `npm run test`, and this file's own guarantees
+# are asserted in `scripts/review-catch-up-workflow.test.ts`. Untested logic in a `run:` block
+# is what left the failure-reporting step in the shared ingest runner silently wrong for as
+# long as it was.
+#
+# It holds no secret of any kind: the job token is all it needs, and it needs `actions: write`
+# only to dispatch `claude-review.yml`. No database credential (ADR 0013), no environment, and
+# nothing that reads production data.
+
+name: Review catch-up
+
+on:
+  # Every 15 minutes, off the hour: on-the-hour is where GitHub's own scheduler queue is
+  # deepest, and a review that is 15 minutes late costs nothing next to a pull request that
+  # cannot merge at all. The rule gives a head commit 10 minutes to settle (`HEAD_SETTLE_MS`),
+  # so a genuinely missing review is started within two passes.
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  # Its own group, not the Gate's: two catch-up passes overlapping could dispatch the same
+  # review twice, and cancelling a pass halfway would leave the rest of the queue unlooked-at.
+  group: review-catch-up
+  cancel-in-progress: false
+
+# Exactly what the pass needs. `contents: read` to check out and run the script,
+# `pull-requests: read` to list the open ones, `checks: read` to see whether a head commit
+# already carries a `review` check, and `actions: write` — the only write here — to dispatch
+# `claude-review.yml` and to read its own queued runs.
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  actions: write
+
+jobs:
+  catch-up:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Nothing after checkout needs git credentials, and leaving the job token persisted
+          # makes it readable to `npm ci`'s install scripts. The same reasoning every scheduled
+          # workflow here checks out under.
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Dispatch a review for any pull request whose head has none
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run review:catch-up
