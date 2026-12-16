@@ -298,22 +298,25 @@ export async function wasLatestReviewRunRefusedForActor(
     ),
   );
 
-  // GitHub lists runs newest first, so the first failure matching this pull request's run-name
-  // is the one behind its most recent failed review check.
-  const latestFailedRun = runs.workflow_runs.find(
-    (run) =>
-      run.conclusion === "failure" &&
-      titleTargetsPullRequest(run.display_title ?? run.name ?? "", pullRequest),
+  // GitHub lists runs newest first, so the first one matching this pull request's run-name is
+  // the one behind its most recent review check, whatever that run's own conclusion was. Only
+  // if that specific run failed (a cancellation is never a bot-dispatch refusal — the refusal
+  // is a thrown error, which always concludes a run `failure`) is it worth reading its log.
+  const latestMatchingRun = runs.workflow_runs.find((run) =>
+    titleTargetsPullRequest(run.display_title ?? run.name ?? "", pullRequest),
   );
 
-  if (latestFailedRun === undefined) {
+  if (
+    latestMatchingRun === undefined ||
+    latestMatchingRun.conclusion !== "failure"
+  ) {
     return false;
   }
 
   const jobs = jobsSchema.parse(
     await callGitHub(
       environment,
-      `/repos/${environment.GITHUB_REPOSITORY}/actions/runs/${latestFailedRun.id}/jobs`,
+      `/repos/${environment.GITHUB_REPOSITORY}/actions/runs/${latestMatchingRun.id}/jobs`,
     ),
   );
   const job = jobs.jobs[0];

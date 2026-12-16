@@ -559,6 +559,38 @@ describe("the fetching helpers", () => {
       ).resolves.toBe(true);
     });
 
+    it("is false when the newest matching run was cancelled, even if an older one was a refusal", async () => {
+      // A cancellation is never the actor refusal -- that is always a thrown error, which
+      // always concludes a run `failure`. The newest matching run must be judged on its own
+      // conclusion rather than falling through to an older, unrelated failure.
+      mockFetch({
+        [`${api}/actions/workflows/claude-review.yml/runs?status=completed`]: {
+          body: {
+            workflow_runs: [
+              {
+                id: 9002,
+                conclusion: "cancelled",
+                display_title: "Claude Review #512",
+              },
+              {
+                id: 9001,
+                conclusion: "failure",
+                display_title: "Claude Review #512",
+              },
+            ],
+          },
+        },
+        [`${api}/actions/runs/9001/jobs`]: { body: { jobs: [{ id: 42 }] } },
+        [`${api}/actions/jobs/42/logs`]: {
+          text: "Workflow initiated by non-human actor: github-actions (type: Bot).",
+        },
+      });
+
+      await expect(
+        wasLatestReviewRunRefusedForActor(ENVIRONMENT, 512),
+      ).resolves.toBe(false);
+    });
+
     it("is false when no completed run matches this pull request at all", async () => {
       mockFetch({
         [`${api}/actions/workflows/claude-review.yml/runs?status=completed`]: {
