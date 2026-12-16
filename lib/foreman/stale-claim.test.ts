@@ -34,9 +34,7 @@ describe("staleClaimVerdict", () => {
   });
 
   it("is stale: a laptop claim with an old push, older than the claim itself", () => {
-    const verdict = staleClaimVerdict(
-      input({ branchTipAt: minutesAgo(90) }),
-    );
+    const verdict = staleClaimVerdict(input({ branchTipAt: minutesAgo(90) }));
     expect(verdict.stale).toBe(true);
   });
 
@@ -59,7 +57,9 @@ describe("staleClaimVerdict", () => {
 
   it("is stale at exactly the 60-minute boundary", () => {
     const verdict = staleClaimVerdict(
-      input({ claim: { actor: "fieldjw96", at: minutesAgo(STALE_CLAIM_MINUTES) } }),
+      input({
+        claim: { actor: "fieldjw96", at: minutesAgo(STALE_CLAIM_MINUTES) },
+      }),
     );
     expect(verdict.stale).toBe(true);
   });

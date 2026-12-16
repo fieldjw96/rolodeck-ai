@@ -41,11 +41,11 @@ export type StaleClaimHost = {
   comment(issue: number, body: string): Promise<void>;
 };
 
+export type RecoveryDecision = "returned" | "would-return" | "left-alone";
+
 export type RecoveryOutcome = {
   number: number;
-  /** Whether this pass actually changed the Ticket's labels. Always `false` in `dryRun`. */
-  acted: boolean;
-  dryRun: boolean;
+  decision: RecoveryDecision;
   reason: string;
 };
 
@@ -87,8 +87,7 @@ export async function recoverStaleClaims(
       host.log(`  #${ticket.number}: left alone (${verdict.reason})`);
       outcomes.push({
         number: ticket.number,
-        acted: false,
-        dryRun: options.dryRun,
+        decision: "left-alone",
         reason: verdict.reason,
       });
       continue;
@@ -100,8 +99,7 @@ export async function recoverStaleClaims(
       );
       outcomes.push({
         number: ticket.number,
-        acted: false,
-        dryRun: true,
+        decision: "would-return",
         reason: verdict.reason,
       });
       continue;
@@ -111,7 +109,7 @@ export async function recoverStaleClaims(
     if (!freshLabels.includes(STATUS.running)) {
       const reason = `labels changed since the decision (now ${freshLabels.join(", ") || "none"})`;
       host.log(`  #${ticket.number}: ${reason}; writing nothing`);
-      outcomes.push({ number: ticket.number, acted: false, dryRun: false, reason });
+      outcomes.push({ number: ticket.number, decision: "left-alone", reason });
       continue;
     }
 
@@ -125,8 +123,7 @@ export async function recoverStaleClaims(
     await host.setStatus(ticket.number, STATUS.ready, ALL_STATUSES);
     outcomes.push({
       number: ticket.number,
-      acted: true,
-      dryRun: false,
+      decision: "returned",
       reason: verdict.reason,
     });
   }

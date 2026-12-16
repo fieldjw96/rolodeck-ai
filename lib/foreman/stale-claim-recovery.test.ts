@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import { STATUS, type Status } from "./labels";
-import { recoverStaleClaims, type StaleClaimHost } from "./stale-claim-recovery";
-import { STALE_CLAIM_MARKER, type ClaimEvent, type CloudBuildActivity } from "./stale-claim";
+import {
+  recoverStaleClaims,
+  type StaleClaimHost,
+} from "./stale-claim-recovery";
+import {
+  STALE_CLAIM_MARKER,
+  type ClaimEvent,
+  type CloudBuildActivity,
+} from "./stale-claim";
 
 const NOW = new Date("2026-12-16T21:00:00.000Z");
 const minutesAgo = (minutes: number): Date =>
@@ -62,12 +69,16 @@ describe("recoverStaleClaims", () => {
     const outcomes = await recoverStaleClaims(host, { dryRun: false });
 
     expect(outcomes).toEqual([
-      expect.objectContaining({ number: 527, acted: true, dryRun: false }),
+      expect.objectContaining({ number: 527, decision: "returned" }),
     ]);
     expect(calls.comments).toHaveLength(1);
     expect(calls.comments[0]!.body).toContain(STALE_CLAIM_MARKER);
     expect(calls.status).toEqual([
-      { issue: 527, add: STATUS.ready, remove: expect.arrayContaining([STATUS.running]) },
+      {
+        issue: 527,
+        add: STATUS.ready,
+        remove: expect.arrayContaining([STATUS.running]),
+      },
     ]);
     // Comment before the label change.
     expect(calls.log.join("\n")).toContain("returning to status:ready");
@@ -82,7 +93,7 @@ describe("recoverStaleClaims", () => {
     const outcomes = await recoverStaleClaims(host, { dryRun: true });
 
     expect(outcomes).toEqual([
-      expect.objectContaining({ number: 527, acted: false, dryRun: true }),
+      expect.objectContaining({ number: 527, decision: "would-return" }),
     ]);
     expect(calls.comments).toHaveLength(0);
     expect(calls.status).toHaveLength(0);
@@ -98,7 +109,7 @@ describe("recoverStaleClaims", () => {
     const outcomes = await recoverStaleClaims(host, { dryRun: false });
 
     expect(outcomes).toEqual([
-      expect.objectContaining({ number: 527, acted: false, dryRun: false }),
+      expect.objectContaining({ number: 527, decision: "left-alone" }),
     ]);
     expect(outcomes[0]!.reason).toContain("labels changed since the decision");
     expect(calls.comments).toHaveLength(0);
@@ -120,8 +131,8 @@ describe("recoverStaleClaims", () => {
     const outcomes = await recoverStaleClaims(host, { dryRun: false });
 
     expect(outcomes).toHaveLength(2);
-    expect(outcomes.find((o) => o.number === 527)?.acted).toBe(true);
-    expect(outcomes.find((o) => o.number === 528)?.acted).toBe(false);
+    expect(outcomes.find((o) => o.number === 527)?.decision).toBe("returned");
+    expect(outcomes.find((o) => o.number === 528)?.decision).toBe("left-alone");
     expect(calls.status).toHaveLength(1);
     expect(calls.status[0]!.issue).toBe(527);
   });
@@ -132,7 +143,7 @@ describe("recoverStaleClaims", () => {
       claims: { 527: { actor: "fieldjw96", at: minutesAgo(90) } },
     });
     const firstPass = await recoverStaleClaims(firstHost, { dryRun: false });
-    expect(firstPass[0]!.acted).toBe(true);
+    expect(firstPass[0]!.decision).toBe("returned");
 
     // A later pass, after the laptop claimed and abandoned it again.
     const { host: secondHost, calls: secondCalls } = fakeHost({
@@ -141,7 +152,7 @@ describe("recoverStaleClaims", () => {
     });
     const secondPass = await recoverStaleClaims(secondHost, { dryRun: false });
 
-    expect(secondPass[0]!.acted).toBe(true);
+    expect(secondPass[0]!.decision).toBe("returned");
     expect(secondCalls.comments).toHaveLength(1);
   });
 });
