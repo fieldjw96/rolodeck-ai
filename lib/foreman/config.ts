@@ -65,3 +65,60 @@ export const ALLOWED_TOOLS = [
   "Task",
   "Bash",
 ].join(",");
+
+/**
+ * `GATE_CHECK` in foreman's `src/pulls.ts`: the check the review Gate posts for itself, and the
+ * job id of `.github/workflows/claude-review.yml`'s one job, which is what makes it the name on
+ * the check run.
+ *
+ * It is the one red check that says nothing about the code under it. The Gate goes red when the
+ * reviewer failed to finish — exhausting its turn budget on a large diff is how that actually
+ * happens — and the remedy is another review rather than a Run sent at code nobody has faulted.
+ */
+export const GATE_CHECK = "review";
+
+/**
+ * `FIX_MARKER` in foreman's `src/tick.ts`. Both hosts count these comments, which is the only
+ * reason one attempt cap can cover two hosts that share no state: a comment the laptop wrote is
+ * a comment the cloud can see, and the reverse.
+ */
+export const FIX_MARKER = "<!-- foreman:fix-run -->";
+
+/**
+ * `maxFixAttempts` in `fieldjw96/foreman/foreman.config.json`, which omits the key and so takes
+ * the 3 that `src/config.ts` defaults it to. Counted from {@link FIX_MARKER} comments, so the
+ * fourth attempt on a pull request asks for a human whichever host made the first three.
+ */
+export const MAX_FIX_ATTEMPTS = 3;
+
+/**
+ * The logins a review by the Gate can carry. `gateReviewer` in foreman's `src/config.ts` is
+ * `"github-actions"`, and that is the bug the Gate caught on PR #507 and this Ticket folds in:
+ * `claude-review.yml` posts its reviews with `GITHUB_TOKEN`, and GitHub attributes those to
+ * `github-actions[bot]`. Matching only the bare name found no verdict at all, so a rejected
+ * pull request looked to the cloud like one nobody had reviewed, and was never fixed.
+ *
+ * Both spellings are accepted rather than only the real one: the laptop's own copy still reads
+ * the bare name, and a reviewer identity the two hosts disagree about is worse than one that is
+ * generous at the edges.
+ */
+export const GATE_REVIEWERS: readonly string[] = [
+  "github-actions[bot]",
+  "github-actions",
+];
+
+/** Whether a review's author is the Gate. See {@link GATE_REVIEWERS}. */
+export function isGateReviewer(login: string | null | undefined): boolean {
+  return login != null && GATE_REVIEWERS.includes(login);
+}
+
+/**
+ * The backup rule for the fix path, the twin of {@link READY_FOR_MINUTES}.
+ *
+ * An awake laptop ticks every minute and claims a broken pull request almost at once. Twenty
+ * minutes of a red check, a rejection or a conflict with nothing claiming the Ticket means
+ * nothing is going to, and the cloud takes it. Measured from the newest of the three things
+ * that can say a pull request is broken, so a fresh complaint restarts the wait rather than
+ * inheriting an older one's clock.
+ */
+export const NEEDS_FIX_FOR_MINUTES = 20;
