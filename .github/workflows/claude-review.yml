@@ -235,6 +235,15 @@ jobs:
         continue-on-error: true
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Ticket #523: a `workflow_dispatch` run started by `review-catch-up.yml` carries
+          # `github.actor == 'github-actions[bot]'`, and claude-code-action refuses to run any
+          # workflow whose actor is not a human unless the actor is named here -- "Workflow
+          # initiated by non-human actor: github-actions (type: Bot)." Every dispatch this
+          # repo's own catch-up makes is one of these, so without this every catch-up dispatch
+          # failed before the reviewer ever started. `github-actions` is the only bot that
+          # dispatches this workflow; a human's own `/review` comment or the `pull_request`
+          # event never hits this check at all, since both carry a human actor.
+          allowed_bots: github-actions
           prompt: |
             You are reviewing pull request #${{ env.PR }} in ${{ env.REPO }}. You did not
             write this code and you have no memory of writing it. Review it cold.

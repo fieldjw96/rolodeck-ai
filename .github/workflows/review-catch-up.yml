@@ -21,6 +21,12 @@
 # It holds no secret of any kind: the job token is all it needs, and it needs `actions: write`
 # only to dispatch `claude-review.yml`. No database credential (ADR 0013), no environment, and
 # nothing that reads production data.
+#
+# Ticket #523: a head whose only `review` check runs are failed bot-dispatch refusals — every
+# dispatch this workflow itself makes carries a non-human actor, which `claude-review.yml` now
+# allows, but a head stuck from before that fix still needs retrying — is told apart from any
+# other failure by reading the actual run's job log, not by any new permission: `actions: write`
+# already includes the read access that takes (listing runs, a run's jobs, and a job's log).
 
 name: Review catch-up
 
@@ -42,7 +48,8 @@ concurrency:
 # Exactly what the pass needs. `contents: read` to check out and run the script,
 # `pull-requests: read` to list the open ones, `checks: read` to see whether a head commit
 # already carries a `review` check, and `actions: write` — the only write here — to dispatch
-# `claude-review.yml` and to read its own queued runs.
+# `claude-review.yml`, to read its own queued runs, and (Ticket #523) to read a completed run's
+# jobs and a job's log when telling a bot-dispatch refusal apart from any other failure.
 permissions:
   contents: read
   pull-requests: read
