@@ -265,6 +265,7 @@ describe("settling a Run", () => {
       status: STATUS.review,
       pullRequest: 501,
       priorFailures: 0,
+      diagnosis: [],
     });
     expect(calls.status).toEqual([
       { issue: 10, add: STATUS.review, remove: ALL_STATUSES },
@@ -289,7 +290,7 @@ describe("settling a Run", () => {
     const { host, calls } = fakeHost({ failedAttempts: { 10: 0 } });
     const settlement = await settle(host, run);
 
-    expect(settlement).toEqual({
+    expect(settlement).toMatchObject({
       outcome: "retry",
       status: STATUS.ready,
       pullRequest: null,
@@ -309,7 +310,7 @@ describe("settling a Run", () => {
     const { host, calls } = fakeHost({ failedAttempts: { 10: 1 } });
     const settlement = await settle(host, run);
 
-    expect(settlement).toEqual({
+    expect(settlement).toMatchObject({
       outcome: "needs-human",
       status: STATUS.needsHuman,
       pullRequest: null,
@@ -351,5 +352,93 @@ describe("settling a Run", () => {
     expect(calls.comments[0]?.body).toContain(
       "was cancelled or ran past its 50 minutes",
     );
+  });
+});
+
+/**
+ * Ticket #524. The two cloud Runs that ever claimed a Ticket both ended `success` and left no
+ * branch behind, and the run page recorded neither fact, so the next failure had to be diagnosed
+ * from the action's source rather than from the run. These are the facts a run page now carries.
+ */
+describe("diagnosing a Run that opened no pull request", () => {
+  const run = {
+    issue: 10,
+    branch: "ticket/10",
+    startedAt: minutesAgo(40),
+    jobStatus: "success",
+    runUrl: "https://github.com/fieldjw96/rolodeck-ai/actions/runs/1",
+  };
+
+  const executionOutput = JSON.stringify([
+    { type: "result", subtype: "success", num_turns: 85 },
+  ]);
+
+  it("separates a push that never happened from a pull request that never happened", async () => {
+    const pushed = await settle(fakeHost({ branchTips: {} }).host, run);
+    expect(pushed.diagnosis[0]).toBe(
+      "`ticket/10` does not exist on the remote, so the Run pushed nothing.",
+    );
+
+    const during = await settle(
+      fakeHost({ branchTips: { "ticket/10": minutesAgo(5) } }).host,
+      run,
+    );
+    expect(during.diagnosis[0]).toContain("during this Run");
+    expect(during.diagnosis[0]).toContain("the push worked");
+  });
+
+  it("does not credit the Run with a branch that was already there", async () => {
+    const settlement = await settle(
+      fakeHost({ branchTips: { "ticket/10": minutesAgo(600) } }).host,
+      run,
+    );
+
+    expect(settlement.diagnosis[0]).toContain("before this Run started");
+  });
+
+  it("reports how the session ended, after whether it pushed", async () => {
+    const settlement = await settle(fakeHost().host, {
+      ...run,
+      executionOutput,
+    });
+
+    expect(settlement.diagnosis).toHaveLength(4);
+    expect(settlement.diagnosis[1]).toContain("`success`");
+    expect(settlement.diagnosis[1]).toContain("85 turns");
+  });
+
+  it("writes the diagnosis to the log as well as returning it", async () => {
+    const { host, calls } = fakeHost();
+    const settlement = await settle(host, { ...run, executionOutput });
+
+    for (const line of settlement.diagnosis) {
+      expect(calls.log).toContain(`  ${line}`);
+    }
+  });
+
+  it("still settles the Ticket when the branch cannot be read", async () => {
+    const { host, calls } = fakeHost();
+    const settlement = await settle(
+      {
+        ...host,
+        branchTip: async () => {
+          throw new Error("gh api exploded");
+        },
+      },
+      run,
+    );
+
+    expect(settlement.status).toBe(STATUS.ready);
+    expect(settlement.diagnosis[0]).toContain("could not be read");
+    expect(settlement.diagnosis[0]).toContain("gh api exploded");
+    expect(calls.status).toEqual([
+      { issue: 10, add: STATUS.ready, remove: ALL_STATUSES },
+    ]);
+  });
+
+  it("explains itself when the Claude step wrote no execution output", async () => {
+    const settlement = await settle(fakeHost().host, run);
+
+    expect(settlement.diagnosis[1]).toContain("no execution output to read");
   });
 });
