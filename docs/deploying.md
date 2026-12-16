@@ -5,10 +5,11 @@ build command (`npm run build`) and the output directory (`.next`); `package.jso
 `engines.node` pins the Node version, so Vercel builds with the same one CI does.
 
 **Merging to `main` is deploying.** `.github/workflows/deploy.yml` runs on every push to `main`,
-and on nothing else but a manual `workflow_dispatch` run against `main` (Ticket #489, for a
-merge that never started one — GitHub Actions occasionally drops a push trigger; the Actions
-tab's **Run workflow** button on this file, against the `main` branch, is the manual run), and
-stops at the first step that fails:
+and otherwise only on a `workflow_dispatch` run against `main` (Ticket #489) — started either by
+hand from the Actions tab's **Run workflow** button on this file, or by **Deploy catch-up**,
+which notices a tip of `main` that got no Deploy run and starts one (Ticket #515; see
+[Catching up a merge that started no deploy](#catching-up-a-merge-that-started-no-deploy)
+below). Whichever starts it, the run stops at the first step that fails:
 
 1. Installs dependencies, the Vercel CLI among them, and the smoke test's browser, with no
    secret in the environment. Then it checks the commit is still the tip of `origin/main`,
@@ -174,18 +175,65 @@ the app secretly needed but nobody documented fails there instead of in producti
 
 ## Running a deploy by hand
 
-A merge that never started a Deploy run — Ticket #489's #487, where GitHub appears to have
-dropped the push trigger — gets one from the Actions tab: open `Deploy`, **Run workflow**,
-branch `main`. The job's `if:` and the `production` environment's branch restriction both still
-apply, so running it against any other branch does nothing. Everything in the numbered list
-above runs exactly as it would for a push, tip-of-`main` checks included.
+A merge that never started a Deploy run — Ticket #489's #487 — gets one from the Actions tab:
+open `Deploy`, **Run workflow**, branch `main`. The job's `if:` and the `production`
+environment's branch restriction both still apply, so running it against any other branch does
+nothing. Everything in the numbered list above runs exactly as it would for a push,
+tip-of-`main` checks included.
+
+Ticket #489 read that merge as GitHub having dropped the push trigger. The next one, in Ticket
+#515, turned out not to be dropped but never sent: see below. Either way this button is the
+same answer, and since #515 nobody has to notice first — **Deploy catch-up** presses it.
+
+## Catching up a merge that started no deploy
+
+**A merge made by `github-actions[bot]` starts no push run, by design.** A pull request that
+auto-merges is merged with a workflow's own `GITHUB_TOKEN`, and GitHub deliberately starts no
+workflow run from an event created with that token — `workflow_dispatch` and
+`repository_dispatch` are the only two exceptions. So `deploy.yml`'s `push` trigger never fires
+for such a merge. Nothing goes red anywhere; production simply stops moving. PR #513 merged at
+2026-12-10T22:02:01Z and the newest Deploy run was still the push run from 21:40:26Z.
+
+`.github/workflows/deploy-catch-up.yml` closes that gap. Every 15 minutes, off the hour, it asks
+GitHub two questions and starts a deploy only if both answers say to:
+
+1. Is the tip commit of `main` more than **10 minutes** old by its committer date? The grace is
+   what keeps it from racing a push run that is queued but not yet listed.
+2. Does `GET /repos/.../actions/workflows/deploy.yml/runs?head_sha=<tip>` list **no run at
+   all** for that commit?
+
+If so it posts `POST /repos/.../actions/workflows/deploy.yml/dispatches` with body
+`{"ref":"main"}`, and nothing else. **A merge that started no Deploy run therefore deploys
+within about 25 minutes** — the 10-minute grace plus the 15-minute cadence. The rule is a pure
+function in `lib/deploy-catch-up/decision.ts`, the API edge is `scripts/deploy-catch-up.ts`, and
+`scripts/deploy-catch-up-workflow.test.ts` asserts the workflow's own shape.
+
+**It does not retry a failed or cancelled deploy.** A run of any event, status or conclusion
+counts as "this commit has a Deploy run" — queued, in progress, succeeded, failed and cancelled
+alike. So a deploy that went red stays red until a person looks at it, which is what the rest of
+this document already says: re-running a deploy is a decision, because the reason it failed
+usually is too. Re-run the latest Deploy run, or merge anything.
+
+**It introduces no secret.** It names only `github.token`, declares no `environment:`, and asks
+for exactly `contents: read` and `actions: write` — the narrowest permission that can dispatch a
+workflow. No personal access token, no GitHub App and no machine account; ADR 0017 rejected the
+machine-account option in September and ADR 0036 keeps it rejected. The dispatched run is no more
+privileged than a push run: `deploy.yml`'s job `if:`, the `production` environment's `main`-only
+deployment branches, and the two tip-of-`main` checks all still apply, which is why ADR 0036
+needed no edit to `deploy.yml`.
+
+It is itself a scheduled workflow, so whatever would silence every scheduled workflow at once —
+GitHub disabling them after a period of repository inactivity, say — would silence it too. That
+is accepted rather than solved, the same way `ingest-freshness.yml` accepts it. The manual
+**Run workflow** button above is the fallback.
 
 ## Break glass: deploying by hand outside GitHub Actions
 
 `C:\agent-runs\deploy-rolodeck.ps1` on the operations machine deploys the current `origin/main`
 from there, reading `C:\agent-secrets\rolodeck-ai.env`. Use it when GitHub Actions is down, or
-when the workflow itself is what broke — a manual `workflow_dispatch` run is the right tool for
-nearly everything else, including a merge that simply never got a Deploy run:
+when the workflow itself is what broke — a `workflow_dispatch` run is the right tool for nearly
+everything else, and for a merge that simply never got a Deploy run **Deploy catch-up** starts
+one without being asked:
 
 ```
 powershell -ExecutionPolicy Bypass -File C:\agent-runs\deploy-rolodeck.ps1
