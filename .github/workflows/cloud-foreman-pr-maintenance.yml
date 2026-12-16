@@ -37,8 +37,13 @@ permissions:
   # Only `pulls/{number}/update-branch` needs this: it lands a merge commit on the pull
   # request's branch.
   contents: write
-  # To read check status.
-  actions: read
+  # To read each pull request's check-run status via GraphQL's `statusCheckRollup`, which
+  # reads the Checks API rather than Actions itself: `review-catch-up.ts`'s own REST
+  # equivalent (`/commits/{sha}/check-runs`) needs the same scope. `claude-review.yml` grants
+  # `actions: read` instead because its `gh pr view --json statusCheckRollup` reaches one
+  # field further, into `checkSuite.workflowRun`; this script never queries that field, so
+  # `actions: read` would be the wrong permission here, not an extra one.
+  checks: read
 
 jobs:
   maintain:

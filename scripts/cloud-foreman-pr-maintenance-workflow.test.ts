@@ -96,7 +96,7 @@ describe("the cloud Foreman PR maintenance workflow", () => {
       "pull-requests": "write",
       issues: "write",
       contents: "write",
-      actions: "read",
+      checks: "read",
     });
   });
 
