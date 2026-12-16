@@ -21,6 +21,7 @@ import {
   type Outcome,
   type Ticket,
 } from "./decide";
+import { summariseExecution } from "./execution-report";
 import { ALL_STATUSES, STATUS, type Status } from "./labels";
 import { branchName, buildPrompt } from "./prompt";
 
@@ -164,7 +165,51 @@ export type Settlement = {
   pullRequest: number | null;
   /** Failed attempts already on the Ticket, not counting this Run's. */
   priorFailures: number;
+  /**
+   * One line per fact about why no pull request appeared, for the job summary and the job log.
+   * Empty when there is a pull request, because then there is nothing to explain.
+   */
+  diagnosis: string[];
 };
+
+/**
+ * Why a Run that opened no pull request opened none, as far as this can be told afterwards.
+ *
+ * Ticket #524. The two cloud Runs that ever claimed a Ticket both ended `success` and pushed
+ * nothing, and the run page recorded neither fact — so the next one says both: whether the branch
+ * reached the remote at all, which separates "the push failed" from "the push worked and the pull
+ * request did not", and then how the session itself ended.
+ *
+ * Never throws. A diagnosis that fails is a line in the report; settling the Ticket is the part
+ * that must happen either way.
+ */
+async function diagnose(
+  host: Host,
+  run: { branch: string; startedAt: Date; executionOutput: string | null },
+): Promise<string[]> {
+  const lines: string[] = [];
+  try {
+    const tip = await host.branchTip(run.branch);
+    if (tip === null) {
+      lines.push(
+        `\`${run.branch}\` does not exist on the remote, so the Run pushed nothing.`,
+      );
+    } else if (tip < run.startedAt) {
+      lines.push(
+        `\`${run.branch}\` was last pushed at ${tip.toISOString()}, before this Run started, so the Run pushed nothing of its own.`,
+      );
+    } else {
+      lines.push(
+        `\`${run.branch}\` was last pushed at ${tip.toISOString()}, during this Run, so the push worked and the pull request is what did not happen.`,
+      );
+    }
+  } catch (error) {
+    lines.push(
+      `Whether \`${run.branch}\` reached the remote could not be read (${error instanceof Error ? error.message : "unknown error"}).`,
+    );
+  }
+  return [...lines, ...summariseExecution(run.executionOutput)];
+}
 
 /**
  * End the Run the way the laptop ends one, so a Ticket carries the same history whichever host
@@ -182,6 +227,11 @@ export async function settle(
     startedAt: Date;
     jobStatus: string;
     runUrl: string;
+    /**
+     * The contents of the Claude step's `execution_file`, or `null` when the step wrote none.
+     * Read only on the path where no pull request appeared.
+     */
+    executionOutput?: string | null;
   },
 ): Promise<Settlement> {
   const pullRequest = pickFreshPullRequest(
@@ -193,8 +243,20 @@ export async function settle(
     const status = statusForOutcome("review");
     host.log(`  #${run.issue} opened PR #${pullRequest} -> ${status}`);
     await host.setStatus(run.issue, status, ALL_STATUSES);
-    return { outcome: "review", status, pullRequest, priorFailures: 0 };
+    return {
+      outcome: "review",
+      status,
+      pullRequest,
+      priorFailures: 0,
+      diagnosis: [],
+    };
   }
+
+  const diagnosis = await diagnose(host, {
+    branch: run.branch,
+    startedAt: run.startedAt,
+    executionOutput: run.executionOutput ?? null,
+  });
 
   const priorFailures = await host.countFailedAttempts(
     run.issue,
@@ -205,10 +267,11 @@ export async function settle(
   const why = whyFailed(run.jobStatus, JOB_TIMEOUT_MINUTES);
 
   host.log(`  #${run.issue} ${why} -> ${status}`);
+  for (const line of diagnosis) host.log(`  ${line}`);
   await host.comment(
     run.issue,
     `${FAILURE_MARKER}\nCloud Run ${why}. Log: ${run.runUrl}`,
   );
   await host.setStatus(run.issue, status, ALL_STATUSES);
-  return { outcome, status, pullRequest: null, priorFailures };
+  return { outcome, status, pullRequest: null, priorFailures, diagnosis };
 }

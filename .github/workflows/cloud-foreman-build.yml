@@ -52,11 +52,15 @@ concurrency:
 
 # `contents: read`, not write, on purpose. The Run pushes `ticket/<N>` and opens its pull request
 # as the Claude GitHub App: `claude-code-action` is given no `github_token`, so it exchanges this
-# job's OIDC token (hence `id-token: write`) for an App token and replaces the credential
-# `actions/checkout` left behind with it. That is what makes the pull request start CI, which a
-# `GITHUB_TOKEN` pull request would not. Leaving `GITHUB_TOKEN` unable to push is the point: if
-# the App token is ever unavailable, the push fails loudly instead of quietly opening a pull
-# request no check ever runs on.
+# job's OIDC token (hence `id-token: write`) for an App token and puts it in the `origin` URL.
+# That is what makes the pull request start CI, which a `GITHUB_TOKEN` pull request would not.
+# Leaving `GITHUB_TOKEN` unable to push is the point: if the App token is ever unavailable, the
+# push fails loudly instead of quietly opening a pull request no check ever runs on.
+#
+# Ticket #524: for two months it failed silently instead, because `actions/checkout` left the
+# job's `GITHUB_TOKEN` behind as a git credential the App token could not displace. The checkout
+# step below asks for no credential now, and the step after it refuses to build if one is there
+# anyway.
 #
 # `issues: write` is for the label transitions and the failure comment; `pull-requests: read` is
 # for the settle step's `gh pr list`.
@@ -83,10 +87,39 @@ jobs:
     steps:
       # Full history, and all branches' refs, because the next step branches from
       # `origin/$BASE_BRANCH` and the Run pushes from this checkout.
+      #
+      # `persist-credentials: false`, as every other workflow here sets it, and in this one it is
+      # load-bearing rather than tidy. With the default, `actions/checkout@v6` leaves this job's
+      # `GITHUB_TOKEN` behind as an `http.<server>/.extraheader` entry in a file under
+      # `RUNNER_TEMP` that `.git/config` pulls in through `includeIf.gitdir:` keys.
+      # `claude-code-action` tries to remove that credential before the session, but looks only in
+      # the local config and in files named by `include.path`, so it reported "No existing
+      # authentication headers to remove" and left it in force. git sends a configured
+      # `Authorization` header in place of the one it would build from the credentials in the
+      # `origin` URL, so every push inside the session authenticated as `GITHUB_TOKEN` — which has
+      # `contents: read` here — and was refused. See Ticket #524.
       - uses: actions/checkout@v6
         id: checkout
         with:
+          persist-credentials: false
           fetch-depth: 0
+
+      # The check that keeps the above from going quiet again. A credential this job holds but
+      # cannot push with is worse than none: the App token cannot displace it, and the Run spends
+      # forty minutes on a Ticket it can only lose. Before anything is claimed, so a credential
+      # that comes back costs a red run rather than a Ticket's attempt.
+      - name: Refuse to build if git holds a credential the Run cannot push with
+        id: credentials
+        run: |
+          headers=$(git config --includes --get-regexp '^http\..*\.extraheader$' || true)
+          if [ -n "$headers" ]; then
+            printf 'git config holds %s http extraheader entry/entries:\n' \
+              "$(printf '%s\n' "$headers" | wc -l)"
+            printf '%s\n' "$headers" | cut -d' ' -f1
+            echo "::error::A checkout credential is configured for git, which overrides the App token the Run pushes with. Check persist-credentials on the checkout step. See Ticket #524."
+            exit 1
+          fi
+          echo "git holds no checkout credential, so the Run pushes with the App token alone."
 
       - uses: actions/setup-node@v5
         id: setup_node
@@ -148,6 +181,11 @@ jobs:
           RUN_STARTED_AT: ${{ steps.pick.outputs.started_at }}
           JOB_STATUS: ${{ job.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # The action hides the session's output and writes it here instead. Read only when the
+          # Run opened no pull request, and only for the last `result` message: how the session
+          # ended, how many tool calls it was refused, and its final words. Empty when the Claude
+          # step was skipped or never got far enough to write one.
+          EXECUTION_FILE: ${{ steps.build.outputs.execution_file }}
         run: npm run foreman:cloud-build -- settle
 
       # Through `env:` rather than `${{ }}` inside the script, the way every other workflow here
@@ -165,6 +203,8 @@ jobs:
           SETTLED_AS: ${{ steps.settle.outputs.status }}
           PULL_REQUEST: ${{ steps.settle.outputs.pull_request }}
           PRIOR_FAILURES: ${{ steps.settle.outputs.prior_failures }}
+          # One line per fact about a Run that opened no pull request, from the settle step.
+          DIAGNOSIS: ${{ steps.settle.outputs.diagnosis }}
         run: |
           {
             echo "### Cloud Foreman"
@@ -177,5 +217,12 @@ jobs:
               printf -- '- Claude Code step: `%s`\n' "${BUILD_OUTCOME:-did not run}"
               printf -- '- Settled as: `%s` (pull request `%s`, earlier failures `%s`)\n' \
                 "${SETTLED_AS:-not settled}" "${PULL_REQUEST:-none}" "${PRIOR_FAILURES:-0}"
+              if [ -n "$DIAGNOSIS" ]; then
+                echo ""
+                echo "#### Why this Run opened no pull request"
+                echo ""
+                # Through the environment like everything else here, and each line a list item.
+                printf '%s\n' "$DIAGNOSIS" | sed 's/^/- /'
+              fi
             fi
           } >> "$GITHUB_STEP_SUMMARY"

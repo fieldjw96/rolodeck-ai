@@ -18,13 +18,13 @@
  * letting it loose on the real queue is one nobody can change with any confidence.
  */
 
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync, statSync } from "node:fs";
 
 import { z } from "zod";
 
 import { pickAndClaim, settle } from "../lib/foreman/cloud-build";
 import { ghHost } from "../lib/foreman/gh";
-import { formatOutputs } from "../lib/foreman/outputs";
+import { OUTPUT_DELIMITER, formatOutputs } from "../lib/foreman/outputs";
 import { parseEnv } from "../lib/env/parse-env";
 
 const nonEmpty = z.string().trim().min(1);
@@ -50,7 +50,44 @@ const settleEnvSchema = z.object({
   /** `job.status`, so a cancelled or timed-out job settles as the laptop settles a reaped Run. */
   JOB_STATUS: nonEmpty,
   RUN_URL: nonEmpty,
+  /**
+   * Where `claude-code-action` wrote the session's output, from its `execution_file` output.
+   * Optional: the Claude step writes none if it never started one, and the settle step runs on
+   * `always()`.
+   */
+  EXECUTION_FILE: z.string().trim().optional(),
 });
+
+/**
+ * A session's whole transcript, so big enough to be worth refusing rather than loading. Only the
+ * last `result` message is reported from it; see `lib/foreman/execution-report.ts`.
+ */
+const MAX_EXECUTION_FILE_BYTES = 64 * 1024 * 1024;
+
+/**
+ * The execution output as text, or `null` with a reason logged.
+ *
+ * Never throws: this is the diagnostic half of settling a Run, and a missing or unreadable file
+ * must not stop the Ticket being put back where a host will pick it up.
+ */
+function readExecutionOutput(path: string | undefined): string | null {
+  if (path === undefined || path === "") return null;
+  try {
+    const bytes = statSync(path).size;
+    if (bytes > MAX_EXECUTION_FILE_BYTES) {
+      console.log(
+        `The Claude execution output is ${bytes} bytes, past the ${MAX_EXECUTION_FILE_BYTES}-byte limit, so it was not read.`,
+      );
+      return null;
+    }
+    return readFileSync(path, "utf8");
+  } catch (error) {
+    console.log(
+      `Could not read the Claude execution output (${error instanceof Error ? error.message : "unknown error"}).`,
+    );
+    return null;
+  }
+}
 
 /** Step outputs, or stdout when this is run by hand outside Actions. */
 function emit(values: Record<string, string>): void {
@@ -108,6 +145,7 @@ async function settleRun(): Promise<void> {
     startedAt: environment.RUN_STARTED_AT,
     jobStatus: environment.JOB_STATUS,
     runUrl: environment.RUN_URL,
+    executionOutput: readExecutionOutput(environment.EXECUTION_FILE),
   });
 
   console.log(
@@ -121,6 +159,12 @@ async function settleRun(): Promise<void> {
     pull_request:
       settlement.pullRequest === null ? "" : String(settlement.pullRequest),
     prior_failures: String(settlement.priorFailures),
+    // The diagnosis quotes the session's own last words, so it is the one output whose text an
+    // agent chose. `formatOutputs` refuses a value holding the heredoc delimiter rather than
+    // escaping it, and refusing here would lose the whole report over one word in it.
+    diagnosis: settlement.diagnosis
+      .join("\n")
+      .replaceAll(OUTPUT_DELIMITER, "[delimiter]"),
   });
 }
 
