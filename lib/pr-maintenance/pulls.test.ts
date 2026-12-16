@@ -117,9 +117,9 @@ describe("classifyPullRequest", () => {
     ).toBe("ready-to-merge");
   });
 
-  // rolodeck-ai#132: approved and BLOCKED at the same time, because the Gate's own re-review
-  // exhausted its turn budget and posted a red `review` check rather than a verdict. That is
-  // not a statement about the code.
+  // A pull request can show APPROVED and BLOCKED at the same time when the Gate's own
+  // re-review exhausted its turn budget and posted a red `review` check rather than a
+  // verdict. That is not a statement about the code.
   it("does not send a Run when only the Gate's own check failed", () => {
     expect(classifyPullRequest(pr({ failedChecks: ["review"] }))).toBe(
       "waiting",

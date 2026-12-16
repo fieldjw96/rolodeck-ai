@@ -38,9 +38,9 @@ const pr = (over: Partial<OpenPullRequest> = {}): OpenPullRequest => ({
 });
 
 describe("needsReviewRequest", () => {
-  // rolodeck-ai#127: a fix Run pushed at 19:42 against a rejection from 18:22 and asked for
-  // the re-review through a Windows shell, which rewrote "/review" into a path. The pull
-  // request sat for an hour waiting on a review nobody had requested.
+  // A fix Run that pushes after a rejection needs a fresh review asked for, and a Windows
+  // shell that rewrites "/review" into a path never asks for one — the pull request would
+  // sit waiting on a review nobody had requested.
   it("asks when the code has moved past the verdict and nobody has asked", () => {
     expect(needsReviewRequest(pr(), null)).toBe(true);
   });
@@ -80,9 +80,9 @@ describe("needsReviewRequest", () => {
     expect(needsReviewRequest(pr({ lastCommitAt: VERDICT }), null)).toBe(false);
   });
 
-  // rolodeck-ai#167 and #168: both approved after their last commit, so every timestamp said
-  // the review covered the code, yet both were permanently unmergeable because the Gate check
-  // itself sat on a commit a branch update had since moved past.
+  // A pull request approved after its last commit has every timestamp saying the review
+  // covers the code, yet it can still be permanently unmergeable if the Gate check itself
+  // sits on a commit a branch update has since moved past.
   it("asks when there is no Gate check on the head, even though the verdict is newer", () => {
     const stuck = pr({
       gateVerdict: "APPROVED",
