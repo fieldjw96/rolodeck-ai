@@ -18,6 +18,7 @@
     "test:e2e:db": "playwright test --config=playwright.db.config.ts",
     "check:bundle-secrets": "tsx scripts/check-bundle-secrets.ts",
     "check:ingest-freshness": "tsx scripts/check-ingest-freshness.ts",
+    "review:catch-up": "tsx scripts/review-catch-up.ts",
     "icons:generate": "node scripts/generate-icons.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "echo Applying pending migrations with drizzle-kit migrate... && drizzle-kit migrate && echo Running the plain-visible-text backfill... && tsx scripts/backfill-plain-visible-text.ts",
