@@ -52,6 +52,14 @@ export const REVIEW_WORKFLOW_FILE = "claude-review.yml";
 /** `name:` in `claude-review.yml`, which is how its runs are found among a repository's. */
 export const REVIEW_WORKFLOW_NAME = "Claude Review";
 
+/**
+ * One `review` check run on a head SHA, as much as this rule needs of it. `null` means queued
+ * or in progress — GitHub reports no conclusion until a check run completes.
+ */
+export type ReviewCheckOutcome = {
+  conclusion: string | null;
+};
+
 /** One open pull request, with everything the rule needs to decide about it. */
 export type CatchUpPullRequest = {
   number: number;
@@ -63,7 +71,46 @@ export type CatchUpPullRequest = {
   headCommittedAt: Date;
   /** Every check run on the head SHA, by name, of any status or conclusion. */
   checkRunNames: readonly string[];
+  /**
+   * Every `review` check run on the head SHA, oldest first. Empty when `checkRunNames` carries
+   * none named `"review"`. Ticket #523: widens condition (b) so a head whose only review checks
+   * are failed or cancelled bot-dispatch refusals is retried rather than left stuck forever.
+   */
+  reviewCheckRuns: readonly ReviewCheckOutcome[];
+  /**
+   * Whether the most recent entry in `reviewCheckRuns` failed because `claude-code-action`
+   * refused a run dispatched by a non-human actor (`scripts/review-catch-up.ts` tells this apart
+   * from any other failure by reading that run's job log). Meaningless, and never consulted,
+   * unless every entry in `reviewCheckRuns` concluded `failure` or `cancelled`.
+   */
+  latestReviewCheckFailedForActorRefusal: boolean;
 };
+
+/**
+ * Whether every `review` check run on a head is a failure or a cancellation, with at least one
+ * to judge. Exported so `scripts/review-catch-up.ts` can skip the costly lookup behind
+ * `latestReviewCheckFailedForActorRefusal` — reading a run's job log — whenever this is false,
+ * without duplicating the condition itself.
+ */
+export function allReviewChecksFailed(
+  reviewCheckRuns: readonly ReviewCheckOutcome[],
+): boolean {
+  return (
+    reviewCheckRuns.length > 0 &&
+    reviewCheckRuns.every(
+      (run) => run.conclusion === "failure" || run.conclusion === "cancelled",
+    )
+  );
+}
+
+/**
+ * At most two catch-up dispatches per head commit are attributed to a retried bot-dispatch
+ * refusal, so a Gate that keeps failing for some other reason cannot be re-dispatched every 15
+ * minutes forever. Counted from `reviewCheckRuns` alone — GitHub is the only state this rule
+ * reads — as the number of review check runs already on the head beyond the first: the first is
+ * the original attempt, never itself a "retry".
+ */
+export const MAX_BOT_REFUSAL_RETRIES = 2;
 
 export type CatchUpInput = {
   pullRequests: readonly CatchUpPullRequest[];
@@ -85,7 +132,9 @@ export type CatchUpReason =
   | "head-too-new"
   | "review-check-present"
   | "review-already-running"
-  | "over-the-cap";
+  | "over-the-cap"
+  | "retrying-bot-refusal"
+  | "bot-refusal-retries-exhausted";
 
 export type CatchUpDecision = {
   pullRequest: number;
@@ -144,13 +193,13 @@ export function chooseCatchUpDispatches(input: CatchUpInput): CatchUpPlan {
   const dispatch: number[] = [];
 
   for (const pullRequest of ordered) {
-    const reason = skipReason(pullRequest, input);
+    const evaluation = evaluate(pullRequest, input);
 
-    if (reason !== null) {
+    if (!evaluation.dispatch) {
       decisions.push({
         pullRequest: pullRequest.number,
         dispatch: false,
-        reason,
+        reason: evaluation.reason,
       });
       continue;
     }
@@ -167,7 +216,7 @@ export function chooseCatchUpDispatches(input: CatchUpInput): CatchUpPlan {
     decisions.push({
       pullRequest: pullRequest.number,
       dispatch: true,
-      reason: "no-review-check",
+      reason: evaluation.reason,
     });
     dispatch.push(pullRequest.number);
   }
@@ -175,27 +224,63 @@ export function chooseCatchUpDispatches(input: CatchUpInput): CatchUpPlan {
   return { decisions, dispatch };
 }
 
-/** The first reason this pull request is not dispatched for, or `null` if there is none. */
-function skipReason(
+/**
+ * Whether this head's existing `review` check runs count as no check at all, because every one
+ * of them is a failed or cancelled bot-dispatch refusal and the retry bound (
+ * `MAX_BOT_REFUSAL_RETRIES`) has not yet been reached.
+ */
+function botRefusalRetryEligibility(
+  pullRequest: CatchUpPullRequest,
+): "eligible" | "exhausted" | "not-applicable" {
+  if (!allReviewChecksFailed(pullRequest.reviewCheckRuns)) {
+    return "not-applicable";
+  }
+
+  if (!pullRequest.latestReviewCheckFailedForActorRefusal) {
+    return "not-applicable";
+  }
+
+  const retriesAlreadyUsed = pullRequest.reviewCheckRuns.length - 1;
+
+  return retriesAlreadyUsed < MAX_BOT_REFUSAL_RETRIES
+    ? "eligible"
+    : "exhausted";
+}
+
+/** Whether to dispatch for this pull request, and why. */
+function evaluate(
   pullRequest: CatchUpPullRequest,
   input: CatchUpInput,
-): CatchUpReason | null {
+): { dispatch: boolean; reason: CatchUpReason } {
   if (pullRequest.draft) {
-    return "draft";
+    return { dispatch: false, reason: "draft" };
   }
 
   if (pullRequest.baseRef !== BASE_BRANCH) {
-    return "other-base";
+    return { dispatch: false, reason: "other-base" };
   }
 
   const headAgeMs = input.now.getTime() - pullRequest.headCommittedAt.getTime();
 
   if (headAgeMs <= HEAD_SETTLE_MS) {
-    return "head-too-new";
+    return { dispatch: false, reason: "head-too-new" };
   }
 
-  if (pullRequest.checkRunNames.includes(REVIEW_CHECK_NAME)) {
-    return "review-check-present";
+  const hasReviewCheck = pullRequest.checkRunNames.includes(REVIEW_CHECK_NAME);
+
+  if (hasReviewCheck) {
+    const eligibility = botRefusalRetryEligibility(pullRequest);
+
+    if (eligibility === "exhausted") {
+      return { dispatch: false, reason: "bot-refusal-retries-exhausted" };
+    }
+
+    if (eligibility === "not-applicable") {
+      return { dispatch: false, reason: "review-check-present" };
+    }
+
+    // "eligible": every review check run so far was a bot-dispatch refusal and the retry
+    // bound has not been reached, so this head is treated exactly as if it had no check.
   }
 
   const running = input.activeReviewRunTitles.some((title) =>
@@ -203,10 +288,13 @@ function skipReason(
   );
 
   if (running) {
-    return "review-already-running";
+    return { dispatch: false, reason: "review-already-running" };
   }
 
-  return null;
+  return {
+    dispatch: true,
+    reason: hasReviewCheck ? "retrying-bot-refusal" : "no-review-check",
+  };
 }
 
 /** One line per decision, for the run log. */
@@ -220,6 +308,9 @@ export function describeDecision(decision: CatchUpDecision): string {
     "review-check-present": `its head commit already carries a "${REVIEW_CHECK_NAME}" check`,
     "review-already-running": `a ${REVIEW_WORKFLOW_NAME} run for it is queued or in progress`,
     "over-the-cap": `this run has already dispatched ${MAX_DISPATCHES_PER_RUN} review(s)`,
+    "retrying-bot-refusal":
+      "its only review check(s) were bot-dispatch refusals; dispatching another",
+    "bot-refusal-retries-exhausted": `it has already been retried ${MAX_BOT_REFUSAL_RETRIES} time(s) after a bot-dispatch refusal`,
   };
 
   return `#${decision.pullRequest}: ${explanation[decision.reason]}`;

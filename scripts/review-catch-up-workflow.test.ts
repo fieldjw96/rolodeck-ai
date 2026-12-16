@@ -236,6 +236,20 @@ describe("the review Gate's triggers", () => {
   });
 });
 
+describe("the review Gate accepts its own catch-up's dispatches", () => {
+  it("allows the claude-code-action step to run when github-actions dispatched it", () => {
+    // Ticket #523: `review-catch-up.yml` dispatches as `github-actions[bot]`, and
+    // claude-code-action refuses any non-human actor it is not told to allow.
+    const agentStep = reviewJob.steps.find((step) =>
+      step.uses?.startsWith("anthropics/claude-code-action"),
+    )!;
+
+    expect(String(agentStep.with?.["allowed_bots"])).toContain(
+      "github-actions",
+    );
+  });
+});
+
 describe("the review Gate's dispatch trigger", () => {
   it("takes one required string input, the pull request number", () => {
     expect(Object.keys(review.on.workflow_dispatch.inputs)).toEqual([

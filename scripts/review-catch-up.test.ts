@@ -8,6 +8,7 @@ import {
   fetchCheckRunNames,
   fetchHeadCommittedAt,
   fetchOpenPullRequests,
+  wasLatestReviewRunRefusedForActor,
 } from "./review-catch-up";
 
 /**
@@ -29,7 +30,7 @@ const ENVIRONMENT = {
 const NOW = new Date("2026-12-11T12:00:00Z");
 const SETTLED = new Date(NOW.getTime() - 60 * 60 * 1000).toISOString();
 
-type Reply = { status?: number; body?: unknown };
+type Reply = { status?: number; body?: unknown; text?: string };
 
 /**
  * A `fetch` that answers whichever registered route prefix the request starts with, longest
@@ -58,6 +59,10 @@ function mockFetch(routes: Record<string, Reply>) {
 
     if (status === 204) {
       return new Response(null, { status });
+    }
+
+    if (reply.text !== undefined) {
+      return new Response(reply.text, { status });
     }
 
     return new Response(JSON.stringify(reply.body ?? null), {
@@ -284,6 +289,125 @@ describe("catchUp", () => {
 
     await expect(catchUp(ENVIRONMENT, NOW)).rejects.toThrow(/date/);
   });
+
+  /**
+   * Ticket #523. `scripts/review-catch-up.ts` cannot tell a bot-dispatch refusal apart from any
+   * other failure by the check run alone, since `claude-review.yml`'s own "Post a check" step
+   * posts the same generic summary either way (deliberately left unchanged — see that Ticket's
+   * Acceptance Criteria). So it goes to the actual run behind the check: the workflow runs
+   * listing, that run's one job, and that job's raw log, where the refused actor's error
+   * actually appears.
+   */
+  describe("Ticket #523: retrying a failed bot-dispatch refusal", () => {
+    const refusedRoutes = (overrides: Record<string, Reply> = {}) =>
+      stuckPullRequestRoutes({
+        [`${api}/commits/49614bf/check-runs`]: {
+          body: {
+            total_count: 1,
+            check_runs: [
+              { name: "review", conclusion: "failure", started_at: SETTLED },
+            ],
+          },
+        },
+        [`${api}/actions/workflows/claude-review.yml/runs?status=completed`]: {
+          body: {
+            workflow_runs: [
+              {
+                id: 9001,
+                conclusion: "failure",
+                display_title: "Claude Review #512",
+              },
+            ],
+          },
+        },
+        [`${api}/actions/runs/9001/jobs`]: {
+          body: { jobs: [{ id: 42 }] },
+        },
+        ...overrides,
+      });
+
+    it("dispatches again when the job log names the non-human-actor refusal", async () => {
+      const fetchMock = mockFetch(
+        refusedRoutes({
+          [`${api}/actions/jobs/42/logs`]: {
+            text:
+              "Actor type: Bot\n" +
+              "##[error]Action failed with error: Workflow initiated by non-human " +
+              "actor: github-actions (type: Bot). Add bot to allowed_bots list or " +
+              "use '*' to allow all bots.\n",
+          },
+        }),
+      );
+
+      await expect(catchUp(ENVIRONMENT, NOW)).resolves.toEqual([512]);
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).endsWith("/dispatches"),
+        ),
+      ).toBe(true);
+    });
+
+    it("does not dispatch again when the job log names a different failure", async () => {
+      const fetchMock = mockFetch(
+        refusedRoutes({
+          [`${api}/actions/jobs/42/logs`]: {
+            text: "##[error]Action failed with error: some other crash entirely\n",
+          },
+        }),
+      );
+
+      await expect(catchUp(ENVIRONMENT, NOW)).resolves.toEqual([]);
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).endsWith("/dispatches"),
+        ),
+      ).toBe(false);
+    });
+
+    it("does not dispatch again once it has already retried twice", async () => {
+      mockFetch(
+        refusedRoutes({
+          [`${api}/commits/49614bf/check-runs`]: {
+            body: {
+              total_count: 3,
+              check_runs: [
+                { name: "review", conclusion: "failure", started_at: SETTLED },
+                {
+                  name: "review",
+                  conclusion: "failure",
+                  started_at: new Date(
+                    new Date(SETTLED).getTime() + 1000,
+                  ).toISOString(),
+                },
+                {
+                  name: "review",
+                  conclusion: "failure",
+                  started_at: new Date(
+                    new Date(SETTLED).getTime() + 2000,
+                  ).toISOString(),
+                },
+              ],
+            },
+          },
+          [`${api}/actions/jobs/42/logs`]: {
+            text: "##[error]Action failed with error: Workflow initiated by non-human actor: github-actions (type: Bot).\n",
+          },
+        }),
+      );
+
+      await expect(catchUp(ENVIRONMENT, NOW)).resolves.toEqual([]);
+    });
+
+    it("does not read any job log when the review check has not failed", async () => {
+      const fetchMock = mockFetch(stuckPullRequestRoutes());
+
+      await catchUp(ENVIRONMENT, NOW);
+
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).includes("/logs")),
+      ).toBe(false);
+    });
+  });
 });
 
 describe("the fetching helpers", () => {
@@ -354,5 +478,119 @@ describe("the fetching helpers", () => {
     expect(statuses.some((url) => url.includes("status=in_progress"))).toBe(
       true,
     );
+  });
+
+  describe("wasLatestReviewRunRefusedForActor", () => {
+    it("is true when the most recent failed run for this pull request logged the refusal", async () => {
+      mockFetch({
+        [`${api}/actions/workflows/claude-review.yml/runs?status=completed`]: {
+          body: {
+            workflow_runs: [
+              {
+                id: 9001,
+                conclusion: "failure",
+                display_title: "Claude Review #512",
+              },
+            ],
+          },
+        },
+        [`${api}/actions/runs/9001/jobs`]: { body: { jobs: [{ id: 42 }] } },
+        [`${api}/actions/jobs/42/logs`]: {
+          text: "Workflow initiated by non-human actor: github-actions (type: Bot).",
+        },
+      });
+
+      await expect(
+        wasLatestReviewRunRefusedForActor(ENVIRONMENT, 512),
+      ).resolves.toBe(true);
+    });
+
+    it("is false when that run's job log names a different failure", async () => {
+      mockFetch({
+        [`${api}/actions/workflows/claude-review.yml/runs?status=completed`]: {
+          body: {
+            workflow_runs: [
+              {
+                id: 9001,
+                conclusion: "failure",
+                display_title: "Claude Review #512",
+              },
+            ],
+          },
+        },
+        [`${api}/actions/runs/9001/jobs`]: { body: { jobs: [{ id: 42 }] } },
+        [`${api}/actions/jobs/42/logs`]: {
+          text: "##[error]Action failed with error: some other crash entirely",
+        },
+      });
+
+      await expect(
+        wasLatestReviewRunRefusedForActor(ENVIRONMENT, 512),
+      ).resolves.toBe(false);
+    });
+
+    it("ignores a failed run for a different pull request, and one that is not the newest", async () => {
+      mockFetch({
+        [`${api}/actions/workflows/claude-review.yml/runs?status=completed`]: {
+          body: {
+            workflow_runs: [
+              // Newest first, as GitHub lists them: #509 here is not this pull request's run.
+              {
+                id: 9002,
+                conclusion: "failure",
+                display_title: "Claude Review #509",
+              },
+              {
+                id: 9001,
+                conclusion: "failure",
+                display_title: "Claude Review #512",
+              },
+            ],
+          },
+        },
+        [`${api}/actions/runs/9001/jobs`]: { body: { jobs: [{ id: 42 }] } },
+        [`${api}/actions/jobs/42/logs`]: {
+          text: "Workflow initiated by non-human actor: github-actions (type: Bot).",
+        },
+      });
+
+      await expect(
+        wasLatestReviewRunRefusedForActor(ENVIRONMENT, 512),
+      ).resolves.toBe(true);
+    });
+
+    it("is false when no completed run matches this pull request at all", async () => {
+      mockFetch({
+        [`${api}/actions/workflows/claude-review.yml/runs?status=completed`]: {
+          body: { workflow_runs: [] },
+        },
+      });
+
+      await expect(
+        wasLatestReviewRunRefusedForActor(ENVIRONMENT, 512),
+      ).resolves.toBe(false);
+    });
+
+    it("is false, not thrown, when the job log has expired", async () => {
+      mockFetch({
+        [`${api}/actions/workflows/claude-review.yml/runs?status=completed`]: {
+          body: {
+            workflow_runs: [
+              {
+                id: 9001,
+                conclusion: "failure",
+                display_title: "Claude Review #512",
+              },
+            ],
+          },
+        },
+        [`${api}/actions/runs/9001/jobs`]: { body: { jobs: [{ id: 42 }] } },
+        [`${api}/actions/jobs/42/logs`]: { status: 410 },
+      });
+
+      await expect(
+        wasLatestReviewRunRefusedForActor(ENVIRONMENT, 512),
+      ).resolves.toBe(false);
+    });
   });
 });
