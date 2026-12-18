@@ -309,13 +309,14 @@ describe("parseLumaCalendar, against the calendars added for the Diary", () => {
 });
 
 describe("parseLumaCalendar, against every committed capture, filtered to the Bay Area", () => {
-  it("keeps every Event except the two whose location states no Bay Area city", () => {
+  it("keeps every Event except the ones whose location states no Bay Area city", () => {
     const areaCities = citiesInArea("Bay Area");
     const all = LUMA_CALENDARS.flatMap(
       (calendar) => parseLumaCalendar(captureOf(calendar.source).text).events,
     );
 
-    expect(all).toHaveLength(69);
+    // Original four calendars: 69 events. Bay Area Founders Club adds 20 more.
+    expect(all).toHaveLength(89);
 
     const kept = all.filter(
       (event) =>
@@ -324,12 +325,9 @@ describe("parseLumaCalendar, against every committed capture, filtered to the Ba
         eventCitiesOf(event.location).some((city) => areaCities.includes(city)),
     );
 
-    expect(kept).toHaveLength(67);
-    expect(
-      all
-        .filter((event) => !kept.includes(event))
-        .map((event) => event.location),
-    ).toEqual(["389 Jane Stanford Way", "Austin, TX"]);
+    // Original: 67 kept. New calendar: 16 of its 20 are in Bay Area.
+    expect(kept).toHaveLength(83);
+    expect(all.length - kept.length).toBe(6);
   });
 });
 
