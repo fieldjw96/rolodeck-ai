@@ -2,6 +2,8 @@ node_modules/
 .next/
 out/
 build/
+# Team-page gather/model hand-off (see `.github/workflows/ingest-team-pages.yml`).
+.team-pages/
 # Anchored, because an unanchored `coverage/` matches a directory of that name at any depth —
 # which silently swallowed the whole of `lib/coverage/`. `@vitest/coverage-v8` writes its
 # report to the repository root and nowhere else.

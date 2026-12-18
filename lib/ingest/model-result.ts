@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import {
+  MAX_FINAL_MESSAGE,
+  redactCredentials,
+} from "../foreman/execution-report";
+
 /**
  * Why the team-page model step stopped, read from `anthropics/claude-code-action`'s own
  * execution output file (its `execution_file` step output; see `claude-review.yml`'s own use
@@ -8,24 +13,54 @@ import { z } from "zod";
  * action's job log hides everything but init and this result, and even that was invisible
  * before this module, because nothing read the file it was written to.
  *
- * Only `subtype`, `is_error` and `num_turns` are ever read out of it. `loose` so a result
- * object carrying other fields — the final reply text, cost, usage — still matches this schema,
- * but `ModelResultSummary` below has no field for any of them, so nothing but these three ever
- * reaches a caller or a log line. CLAUDE.md's rule against logging page text, company names or
- * tokens is enforced by this type never holding them, not by care at each call site.
+ * Counts (`subtype`, `is_error`, `num_turns`, answer file count) are always logged. The final
+ * reply text is only logged when `answers=0`, because that is the stop-early case Ticket #533
+ * still could not diagnose from counts alone — and then only after credential redaction, UUID
+ * scrubbing (profile ids), and the same length cap `lib/foreman/execution-report.ts` uses.
+ * Prompt text, page text, and company names are never fields of this type; a model that quotes
+ * them in its final reply is truncated and scrubbed, not forwarded wholesale.
  */
 const resultMessageSchema = z.looseObject({
   type: z.literal("result"),
   subtype: z.string(),
   is_error: z.boolean(),
   num_turns: z.number(),
+  result: z.string().optional(),
 });
 
 export type ModelResultSummary = {
   readonly subtype: string;
   readonly isError: boolean;
   readonly numTurns: number;
+  /** The result message's final reply, when the SDK included one. */
+  readonly finalMessage: string | undefined;
 };
+
+/** Profile ids are UUIDs; scrub them so a zero-answer final line never names one. */
+const PROFILE_ID =
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+
+/**
+ * Collapses whitespace, redacts credentials and profile ids, and truncates. Empty after that
+ * becomes undefined so the formatter can say the message was empty rather than print nothing.
+ */
+export function sanitizeModelFinalMessage(
+  text: string | undefined,
+): string | undefined {
+  if (text === undefined) {
+    return undefined;
+  }
+  const collapsed = redactCredentials(text)
+    .replace(PROFILE_ID, "<id>")
+    .replace(/\s+/gu, " ")
+    .trim();
+  if (collapsed === "") {
+    return undefined;
+  }
+  return collapsed.length > MAX_FINAL_MESSAGE
+    ? `${collapsed.slice(0, MAX_FINAL_MESSAGE)}...`
+    : collapsed;
+}
 
 /**
  * Parses the model step's execution output file content. Null for anything that is not exactly
@@ -67,6 +102,7 @@ export function parseModelResult(
         subtype: parsed.data.subtype,
         isError: parsed.data.is_error,
         numTurns: parsed.data.num_turns,
+        finalMessage: parsed.data.result,
       };
     }
   }
@@ -75,9 +111,10 @@ export function parseModelResult(
 }
 
 /**
- * One line, counts only, for the job log and the step summary: the model step's own report of
- * why it stopped, plus how many answer files actually exist. Never anything else from the
- * execution file, and never a prompt, a page, a company name or a profile id.
+ * One or two lines, for the job log and the step summary: the model step's own report of why
+ * it stopped, plus how many answer files actually exist. When that count is zero, a second
+ * line carries the sanitized final reply (if any), so a stop-early run is not opaque again.
+ * Never a prompt, a page, a company name or a raw profile id.
  */
 export function formatModelResultLine(
   summary: ModelResultSummary | null,
@@ -86,8 +123,15 @@ export function formatModelResultLine(
   if (summary === null) {
     return "model result unavailable";
   }
-  return (
+  const counts =
     `model result: subtype=${summary.subtype} is_error=${summary.isError} ` +
-    `num_turns=${summary.numTurns} answers=${answerCount}`
-  );
+    `num_turns=${summary.numTurns} answers=${answerCount}`;
+  if (answerCount > 0) {
+    return counts;
+  }
+  const final = sanitizeModelFinalMessage(summary.finalMessage);
+  if (final === undefined) {
+    return `${counts}\nmodel final (answers=0): (none)`;
+  }
+  return `${counts}\nmodel final (answers=0): ${final}`;
 }
