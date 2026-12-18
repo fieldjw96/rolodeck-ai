@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   FIX_MARKER,
   GATE_CHECK,
+  GATE_FINDING_AUTHORS,
   GATE_REVIEWERS,
   MAX_FIX_ATTEMPTS,
   NEEDS_FIX_FOR_MINUTES,
+  isGateFindingAuthor,
   isGateReviewer,
 } from "./config";
 import {
@@ -85,6 +87,17 @@ describe("the fix constants mirrored from the laptop Foreman", () => {
     expect(isGateReviewer("fieldjw96")).toBe(false);
     expect(isGateReviewer(null)).toBe(false);
     expect(isGateReviewer(undefined)).toBe(false);
+  });
+
+  it("recognises Gate inline findings by the Claude App login that posts them", () => {
+    // Verdicts are github-actions[bot]; line notes are claude[bot] via the inline-comment tool.
+    expect(GATE_FINDING_AUTHORS).toContain("claude[bot]");
+    expect(GATE_FINDING_AUTHORS).toContain("github-actions[bot]");
+    expect(isGateFindingAuthor("claude[bot]")).toBe(true);
+    expect(isGateFindingAuthor("claude")).toBe(true);
+    expect(isGateFindingAuthor("github-actions[bot]")).toBe(true);
+    expect(isGateFindingAuthor("cursor[bot]")).toBe(false);
+    expect(isGateFindingAuthor(null)).toBe(false);
   });
 });
 

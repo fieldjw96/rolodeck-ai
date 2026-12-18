@@ -113,6 +113,30 @@ export function isGateReviewer(login: string | null | undefined): boolean {
 }
 
 /**
+ * Authors of the Gate's *inline* findings on a pull request.
+ *
+ * Distinct from {@link GATE_REVIEWERS}: the verdict review is posted with `GITHUB_TOKEN` as
+ * `github-actions[bot]`, but the line comments are posted by the Claude GitHub App
+ * (`claude[bot]`) through `claude-review.yml`'s inline-comment tool, and only then is the
+ * verdict submitted. Matching only {@link GATE_REVIEWERS} would leave a fix Run with the
+ * headline and none of the notes attached to particular lines.
+ *
+ * Both `claude` and `claude[bot]` are accepted the same way {@link GATE_REVIEWERS} accepts
+ * both spellings of the Actions bot: GraphQL shortens the login, the REST review-comments
+ * endpoint does not.
+ */
+export const GATE_FINDING_AUTHORS: readonly string[] = [
+  "claude[bot]",
+  "claude",
+  ...GATE_REVIEWERS,
+];
+
+/** Whether a review comment's author is a Gate finding. See {@link GATE_FINDING_AUTHORS}. */
+export function isGateFindingAuthor(login: string | null | undefined): boolean {
+  return login != null && GATE_FINDING_AUTHORS.includes(login);
+}
+
+/**
  * The backup rule for the fix path, the twin of {@link READY_FOR_MINUTES}.
  *
  * An awake laptop ticks every minute and claims a broken pull request almost at once. Twenty

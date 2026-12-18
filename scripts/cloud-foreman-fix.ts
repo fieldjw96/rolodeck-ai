@@ -29,6 +29,7 @@ import { modelFor } from "../lib/foreman/decide";
 import {
   FIX_MARKER,
   NEEDS_FIX_FOR_MINUTES,
+  isGateFindingAuthor,
   isGateReviewer,
 } from "../lib/foreman/config";
 import {
@@ -105,7 +106,7 @@ const ticketSchema = z.looseObject({
   comments: z.array(z.looseObject({ body: z.string() })),
 });
 
-const findingsSchema = z.looseObject({
+const findingsReviewsSchema = z.looseObject({
   reviews: z.array(
     z.looseObject({
       author: z.looseObject({ login: z.string() }).nullish(),
@@ -113,12 +114,12 @@ const findingsSchema = z.looseObject({
       body: z.string().nullish(),
     }),
   ),
-  comments: z.array(
-    z.looseObject({
-      author: z.looseObject({ login: z.string() }).nullish(),
-      body: z.string(),
-    }),
-  ),
+});
+
+/** One row from `GET /repos/{owner}/{repo}/pulls/{pull_number}/comments`. */
+const reviewCommentSchema = z.looseObject({
+  user: z.looseObject({ login: z.string() }).nullish(),
+  body: z.string(),
 });
 
 const headAndCommentsSchema = z.looseObject({
@@ -242,14 +243,20 @@ function baseCommitReader(
 
 /**
  * What the Gate objected to, as the text a Run needs to act on it. `reviewFindings` in foreman's
- * `src/pulls.ts`: the verdict body carries the headline finding and the inline comments carry the
- * ones attached to particular lines.
+ * `src/pulls.ts` aims at the same split: the verdict body carries the headline finding and the
+ * inline comments carry the ones attached to particular lines.
+ *
+ * The verdict comes from `gh pr view --json reviews`. The line notes do **not** come from that
+ * command's `comments` field: that field is the pull request conversation (issue comments), and
+ * the Gate's findings are review comments on the diff. Those are listed by
+ * `GET /repos/{owner}/{repo}/pulls/{pull_number}/comments`, authored as `claude[bot]` — see
+ * {@link isGateFindingAuthor}.
  */
 async function reviewFindings(
   repo: string,
   pullRequest: number,
 ): Promise<string> {
-  const data = findingsSchema.parse(
+  const { reviews } = findingsReviewsSchema.parse(
     JSON.parse(
       await gh([
         "pr",
@@ -258,20 +265,32 @@ async function reviewFindings(
         "--repo",
         repo,
         "--json",
-        "reviews,comments",
+        "reviews",
       ]),
     ),
   );
 
-  const rejections = data.reviews.filter(
+  const inlineComments = z
+    .array(reviewCommentSchema)
+    .parse(
+      JSON.parse(
+        await gh([
+          "api",
+          "--paginate",
+          `repos/${repo}/pulls/${pullRequest}/comments`,
+        ]),
+      ),
+    );
+
+  const rejections = reviews.filter(
     (review) =>
       isGateReviewer(review.author?.login) &&
       review.state === "CHANGES_REQUESTED",
   );
   const verdict = rejections[rejections.length - 1];
 
-  const inline = data.comments
-    .filter((comment) => isGateReviewer(comment.author?.login))
+  const inline = inlineComments
+    .filter((comment) => isGateFindingAuthor(comment.user?.login))
     .map((comment) => comment.body)
     .join("\n\n");
 
