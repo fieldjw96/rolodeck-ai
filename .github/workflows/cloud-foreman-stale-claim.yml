@@ -1,0 +1,81 @@
+# Ticket #530: returns a Ticket the laptop Foreman claimed and then went offline on back to
+# `status:ready`, so the cloud build backup can claim it.
+#
+# The laptop's claim is `status:running` arriving on the issue and nothing else — no heartbeat, no
+# lock file anywhere on GitHub. If the laptop goes offline before its Run pushes a branch, that
+# label is the only trace left, and neither host ever picks the Ticket back up again: the laptop's
+# own live-Run list is an in-memory thing that forgets the Ticket the moment the process exits, and
+# `cloud-foreman-build.yml`'s `pick` only claims a Ticket that is `status:ready`. On 16 Dec 2026
+# this happened to #527 and #528 and both had to be returned to `status:ready` by hand.
+#
+# A companion workflow rather than a step added to `cloud-foreman-build.yml`: that build already
+# has its own `workflow_dispatch`, and folding a second, unrelated `dry_run` into it would make one
+# dispatch mean two different things. This one holds no secret beyond `github.token` and needs no
+# `contents: write` of its own, which is also why it is its own workflow rather than a step
+# somewhere that does.
+#
+# Deliberately thin, the same shape `review-catch-up.yml` and `deploy-catch-up.yml` use for the
+# same reason: whether a Ticket's claim is stale is `staleClaimVerdict` in
+# `lib/foreman/stale-claim.ts`, a pure function tested offline, orchestrated by
+# `recoverStaleClaims` in `lib/foreman/stale-claim-recovery.ts` against a fake `Host` so the order
+# calls happen in — labels re-read immediately before writing, a comment posted before the label
+# changes — is covered without touching the real queue. `scripts/cloud-foreman-stale-claim.ts` is
+# the only part that reaches GitHub, with a plain `fetch` and nothing more privileged.
+# `scripts/cloud-foreman-stale-claim-workflow.test.ts` asserts this file's own guarantees.
+
+name: Cloud Foreman - stale claim
+
+on:
+  # Every 15 minutes, off the hour and offset from `review-catch-up.yml` and `deploy-catch-up.yml`
+  # so the three scheduled passes do not all queue for the scheduler at once.
+  schedule:
+    - cron: "5,20,35,50 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Decide and report, without changing any label or posting any comment.
+        required: false
+        type: boolean
+        default: false
+
+# Its own group: a pass that overlapped itself could re-read labels mid-write and a pass that is
+# merely slow (GitHub's API, not this repository, is the usual reason) must run to completion
+# rather than being cancelled and leaving a Ticket re-read halfway.
+concurrency:
+  group: cloud-foreman-stale-claim
+  cancel-in-progress: false
+
+# `issues: write` for the label change and the marker comment. `pull-requests: read` for the
+# "never touch a Ticket with an open pull request" check. `actions: read` to see whether
+# `Cloud Foreman - build` is currently queued or running, and to read its log. No `contents: write`
+# anywhere, and no secret but the job token.
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    # Nothing here should take more than a few API calls per status:running Ticket; a wedged pass
+    # every 15 minutes piling up runs is the failure worth bounding against, not a slow one.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Nothing after checkout needs git credentials, and leaving the job token persisted
+          # makes it readable to `npm ci`'s install scripts. The same reasoning every scheduled
+          # workflow here checks out under.
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Return any stale laptop claim to status:ready
+        id: recover
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: npm run foreman:stale-claim
