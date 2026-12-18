@@ -214,12 +214,12 @@ to write unless the answer is `rolodeck_ingest`.
 
 Events come from named Sources, each tested offline against a capture in `db/fixtures/`.
 `techmeme-events` reads Techmeme's own iCalendar feed, which lists conferences and so states no
-attendance. Four are Luma calendars, where most of the Diary's Attendance comes from: one parser,
+attendance. Five are Luma calendars, where most of the Diary's Attendance comes from: one parser,
 `parseLumaCalendar` in `lib/ingest/luma-calendar.ts`, reads the schema.org JSON-LD every Luma
 calendar publishes, and the calendars read are the entries in `LUMA_CALENDARS`: `luma-bond-ai-sf`,
-`luma-ai-events-sf`, `luma-silicon-valley-ai-hub` and `luma-frontier-tower-sf`. Each is its own
-Source slug, so one calendar going stale cannot hide behind another. **The rule for adding a
-fifth is `docs/adr/0030`**, which is its home: a named Bay Area calendar whose Events state an
+`luma-ai-events-sf`, `luma-silicon-valley-ai-hub`, `luma-frontier-tower-sf` and `luma-bay-area-founders-club`.
+Each is its own Source slug, so one calendar going stale cannot hide behind another. **The rule for adding a
+sixth is `docs/adr/0030`**, which is its home: a named Bay Area calendar whose Events state an
 `organizer` that is a company. An Event's hosting organisations are its stated Attendance, and
 nothing else is: a company named only in an Event's prose is not an attendee.
 

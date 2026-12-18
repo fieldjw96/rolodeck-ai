@@ -30,6 +30,7 @@ export const SOURCE_LABELS: Readonly<Record<string, string>> = {
   "luma-ai-events-sf": "AI Events SF",
   "luma-silicon-valley-ai-hub": "Silicon Valley AI Hub",
   "luma-frontier-tower-sf": "Frontier Tower SF",
+  "luma-bay-area-founders-club": "Bay Area Founders Club",
 };
 
 /**
