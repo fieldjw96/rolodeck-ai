@@ -18,8 +18,8 @@ about five minutes of it being created. The cloud build waits for 20 minutes; if
 not claimed a Ticket by then, the cloud build claims it and runs the job. The 20-minute wait
 ensures the cloud build takes over only when the laptop is definitely offline.
 
-**Labels it reads and writes**: reads `status:ready` to find Tickets eligible to build, and writes
-`status:running` on the issue to claim it.
+**Labels it reads and writes**: reads `lane:claude` and `status:ready` to find Tickets eligible to
+build, and writes `status:running` on the issue to claim it.
 
 **Secret it uses**: `CLAUDE_CODE_OAUTH_TOKEN` — the same OAuth token the review and ingest workflows
 use, never its value. Set as a repository secret in GitHub.
@@ -47,29 +47,29 @@ Pitches and applies them, expiring older undecided Pitches and filing new ones.
 
 ## Related workflows
 
-Both cloud builds coordinate with two other catch-up workflows that handle the same problem for
-different hosts:
+Two other catch-up workflows handle the same class of problem for other hosts:
 
-- **[`review-catch-up.yml`](../workflows/review-catch-up.yml)**: starts a review for a pull
-  request whose head commit has no `review` check. See [`docs/review-gate.md`](review-gate.md).
-- **[`deploy-catch-up.yml`](../workflows/deploy-catch-up.yml)**: starts a deploy for a tip of
-  `main` that never got one because it was merged by `github-actions[bot]`. See
+- **[`review-catch-up.yml`](../.github/workflows/review-catch-up.yml)**: starts a review for a
+  pull request whose head commit has no `review` check. See
+  [`docs/review-gate.md`](review-gate.md).
+- **[`deploy-catch-up.yml`](../.github/workflows/deploy-catch-up.yml)**: starts a deploy for a tip
+  of `main` that never got one because it was merged by `github-actions[bot]`. See
   [`docs/deploying.md`](deploying.md).
 
 ## Checking a run
 
 **In the Actions tab**, open **Cloud Foreman - build** or **Cloud Foreman Scout** to see recent
-runs. Each run is named with the issue number it built or the date it ran. Runs are listed with
-status: queued, in progress, or completed (with conclusion: success, failure, skipped, or
-cancelled).
+runs. Neither workflow sets a custom `run-name`, so GitHub's default title is what appears in the
+list. Runs show as queued, in progress, or completed (with conclusion: success, failure, skipped,
+or cancelled).
 
 **The run summary** appears in the job's last step ("Record what this run did" for the build).
 Click the job name to see its full output, then scroll to the bottom to find the step summary and
 the GitHub step summary link. The summary says:
 
-- **Built Ticket #N** (build only): a Ticket was claimed and built. The summary names which
-  branch it was built on, which model it used, the outcome of the Claude Code step, how it was
-  settled, and whether earlier failures are recorded.
+- **Ticket #N on `branch`, built with `model`** (build only): a Ticket was claimed and built. The
+  summary also names the outcome of the Claude Code step, how it was settled, and whether earlier
+  failures are recorded.
 - **Built nothing**: the picker found no eligible Ticket to claim. This is normal when the laptop
   Foreman is running. The summary explains why the picker gave up — most commonly, `the picker did
 not finish` if the job timed out or was cancelled, or the reason from the picker script.
