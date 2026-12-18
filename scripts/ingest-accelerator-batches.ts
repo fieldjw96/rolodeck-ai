@@ -14,6 +14,7 @@ import {
 } from "../lib/ingest/angelpad";
 import { describeFailure } from "../lib/ingest/driver-error";
 import {
+  combineSourceRuns,
   describeEmptySources,
   emptySources,
   type SourceRun,
@@ -24,6 +25,7 @@ import {
   type ProfileAttribution,
 } from "../lib/ingest/scraped-profile";
 import type { SectorFallthrough } from "../lib/ingest/sector";
+import { parseSkyDeckBatch, SKYDECK_SOURCE } from "../lib/ingest/skydeck";
 import {
   parseSouthParkCommonsCompanies,
   SOUTH_PARK_COMMONS_SOURCE,
@@ -126,6 +128,16 @@ const BATCHES: readonly Batch[] = [
     url: "https://www.afore.vc/portfolio",
     parse: parseAforePortfolio,
   },
+  // Batches 16 through 22 of Berkeley SkyDeck's own Demo Day pages, all seven writing the one
+  // Source `berkeley-skydeck` (Ticket #536). Batches 14 and 15 list no companies in
+  // server-rendered HTML, and `/batch23/` was a 404 when checked 12 Dec 2026, so neither is
+  // here; a later batch is a later Ticket. `combineSourceRuns` in `main` below is what lets
+  // seven entries here share one judgement rather than seven.
+  ...[16, 17, 18, 19, 20, 21, 22].map((batch): Batch => ({
+    source: SKYDECK_SOURCE,
+    url: `https://skydeck.berkeley.edu/batch${batch}/`,
+    parse: parseSkyDeckBatch,
+  })),
 ];
 
 async function main(): Promise<void> {
@@ -170,7 +182,7 @@ async function main(): Promise<void> {
     runs.push({ source: batch.source, report });
   }
 
-  const empty = emptySources(runs);
+  const empty = emptySources(combineSourceRuns(runs));
 
   if (empty.length > 0) {
     throw new Error(describeEmptySources(empty, "Profiles"));
