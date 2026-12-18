@@ -438,4 +438,30 @@ describe("maintainPullRequest", () => {
     // pull request to need: no review to ask for and no stall to report.
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  // The Gate check can stay on a previous head after a branch update while the APPROVED
+  // verdict still looks newer than the commit. classifyPullRequest must read that as
+  // waiting (not ready-to-merge), or maintainPullRequest never reaches needsReviewRequest.
+  it("asks for a fresh review when approved but the Gate check is missing from the head", async () => {
+    const fetchMock = queueFetch([
+      { body: [] }, // comments: nobody has asked yet
+      { body: { id: 1 } }, // the posted /review
+    ]);
+
+    await maintainPullRequest(
+      environment,
+      basePr({
+        gateVerdict: "APPROVED",
+        gateVerdictAt: "2026-09-13T19:42:37Z",
+        lastCommitAt: "2026-09-13T19:42:37Z",
+        gateCheckOnHead: false,
+      }),
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect((JSON.parse(init.body as string) as { body: string }).body).toBe(
+      "/review",
+    );
+  });
 });

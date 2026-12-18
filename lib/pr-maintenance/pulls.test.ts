@@ -84,6 +84,20 @@ describe("classifyPullRequest", () => {
     ).toBe("waiting");
   });
 
+  // An approval whose timestamps cover the code still cannot merge if the Gate check itself
+  // sits on a previous head (branch update). That is waiting on a fresh review, not ready.
+  it("waits when an approval covers the code but the Gate check is not on the head", () => {
+    expect(
+      classifyPullRequest(
+        pr({
+          gateVerdict: "APPROVED",
+          gateVerdictAt: AFTER,
+          gateCheckOnHead: false,
+        }),
+      ),
+    ).toBe("waiting");
+  });
+
   it("waits when there is no verdict at all", () => {
     expect(classifyPullRequest(pr())).toBe("waiting");
     expect(

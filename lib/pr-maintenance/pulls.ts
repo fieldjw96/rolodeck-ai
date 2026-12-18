@@ -6,9 +6,10 @@
  * edge already fetched.
  *
  * `chooseFixes` and the Run-launching half of `fix.ts` are deliberately not ported: fixing PRs
- * is its own backup Ticket, out of scope here. `classifyPullRequest` is ported because this
- * workflow still needs to tell a `waiting` pull request from the other two states, to decide
- * whether to ask for a review or report one as stuck.
+ * is its own backup Ticket, out of scope here. `classifyPullRequest` is ported (with the
+ * `gateCheckOnHead` waiting case called out on that function) because this workflow still
+ * needs to tell a `waiting` pull request from the other two states, to decide whether to ask
+ * for a review or report one as stuck.
  */
 
 /** The check the review Gate posts for itself: the `review` job in `claude-review.yml`. */
@@ -83,9 +84,13 @@ export type PullRequestState = "needs-fix" | "waiting" | "ready-to-merge";
 
 /**
  * Whether a pull request needs a Run sent back to it, is merely waiting on something, or is
- * ready to merge. Ported verbatim from foreman's `classifyPullRequest` in `src/fix.ts`; this
- * workflow only acts on `waiting` (asking for a review, or reporting a stall), but still needs
- * to tell it apart from the other two states the same way foreman's own tick does.
+ * ready to merge. Ported from foreman's `classifyPullRequest` in `src/fix.ts`, with one
+ * deliberate addition: an APPROVED verdict that covers the current commit is still `waiting`
+ * when `gateCheckOnHead` is false. Foreman's own tick gates review/stuck follow-up on
+ * `classifyPullRequest(...) === "waiting"` and never reads `gateCheckOnHead` here, which made
+ * the exact case `needsReviewRequest` was written for unreachable; this cloud backup must not
+ * repeat that. This workflow only acts on `waiting` (asking for a review, or reporting a
+ * stall), but still needs to tell it apart from the other two states.
  */
 export function classifyPullRequest(
   pr: OpenPullRequest,
@@ -112,7 +117,14 @@ export function classifyPullRequest(
   if (pr.gateVerdict === "APPROVED") {
     const verdictAt =
       pr.gateVerdictAt === null ? 0 : new Date(pr.gateVerdictAt).getTime();
-    return verdictAt >= committedAt ? "ready-to-merge" : "waiting";
+    // An approval of current code is not enough to merge if the Gate check itself
+    // is not on this head: the ruleset requires that check, and a branch update can
+    // leave the verdict looking current while the check stayed on the previous
+    // commit. That case is waiting on a fresh review (`needsReviewRequest`), not
+    // ready to merge — without this, `maintainPullRequest`'s
+    // `classifyPullRequest(...) !== "waiting"` gate would skip it entirely.
+    if (verdictAt >= committedAt && pr.gateCheckOnHead) return "ready-to-merge";
+    return "waiting";
   }
 
   // No verdict yet. Silence is never read as either approval or rejection: the review may
