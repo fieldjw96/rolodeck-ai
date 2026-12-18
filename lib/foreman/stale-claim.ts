@@ -73,8 +73,9 @@ function ageMinutes(then: Date, now: Date): number {
 
 /**
  * Decides one Ticket. The checks are ordered cheapest and most definitive first: a Ticket that
- * fails any of them is left alone without the later facts mattering at all, which is also the
- * order `recoverStaleClaims` in `./stale-claim-recovery` can use to skip fetching them.
+ * fails any of them is left alone without the later facts mattering at all. `recoverStaleClaims`
+ * still gathers every input before calling this — the ordering here is for clarity of the rule,
+ * not an orchestration shortcut.
  */
 export function staleClaimVerdict(input: StaleClaimInput): StaleClaimVerdict {
   const { ticket, claim, now } = input;

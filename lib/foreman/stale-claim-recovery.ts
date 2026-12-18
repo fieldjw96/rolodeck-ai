@@ -106,7 +106,11 @@ export async function recoverStaleClaims(
     }
 
     const freshLabels = await host.labelsOf(ticket.number);
-    if (!freshLabels.includes(STATUS.running)) {
+    // Compare the whole set, not only whether `status:running` is still present: a blocking
+    // label (`needs-human` / `review` / `draft`) added in the window between the decision and
+    // this re-read — without `status:running` itself being removed — must also leave the Ticket
+    // alone, matching "if they changed since the decision, write nothing".
+    if (!sameLabels(ticket.labels, freshLabels)) {
       const reason = `labels changed since the decision (now ${freshLabels.join(", ") || "none"})`;
       host.log(`  #${ticket.number}: ${reason}; writing nothing`);
       outcomes.push({ number: ticket.number, decision: "left-alone", reason });
@@ -129,4 +133,14 @@ export async function recoverStaleClaims(
   }
 
   return outcomes;
+}
+
+/** Order-insensitive equality of two label lists. */
+function sameLabels(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  const sortedA = [...a].sort();
+  const sortedB = [...b].sort();
+  return sortedA.every((label, index) => label === sortedB[index]);
 }

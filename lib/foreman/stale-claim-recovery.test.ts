@@ -116,6 +116,26 @@ describe("recoverStaleClaims", () => {
     expect(calls.status).toHaveLength(0);
   });
 
+  it("writes nothing when a blocking label appears without removing status:running", async () => {
+    const { host, calls } = fakeHost({
+      tickets: [{ number: 527, labels: ["lane:claude", STATUS.running] }],
+      claims: { 527: { actor: "fieldjw96", at: minutesAgo(90) } },
+      // Still `status:running`, but `status:needs-human` landed in the re-read window.
+      labelsAtWrite: {
+        527: ["lane:claude", STATUS.running, STATUS.needsHuman],
+      },
+    });
+
+    const outcomes = await recoverStaleClaims(host, { dryRun: false });
+
+    expect(outcomes).toEqual([
+      expect.objectContaining({ number: 527, decision: "left-alone" }),
+    ]);
+    expect(outcomes[0]!.reason).toContain("labels changed since the decision");
+    expect(calls.comments).toHaveLength(0);
+    expect(calls.status).toHaveLength(0);
+  });
+
   it("leaves a Ticket under the threshold alone, and reports every Ticket it looked at", async () => {
     const { host, calls } = fakeHost({
       tickets: [
