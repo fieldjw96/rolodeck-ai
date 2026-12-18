@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended-by: 0037
 ---
 
 # Open roles are read from the board a company's own site links to
@@ -129,6 +130,16 @@ company's Open roles were last looked at.
 It is not a Profile field and carries no Provenance, like `created_at` and
 `founders_sought_at`: it says what ingest did, not what the company is. The Deck neither reads
 nor shows it.
+
+## Amended: the monthly Hacker News thread is also an Open role
+
+docs/adr/0037 amends this one on a single point. The first sentence of this ADR — that an Open
+role is read from the board a company's own site links to — is no longer the whole of it: **a
+posting in the monthly Hacker News "Ask HN: Who is hiring?" thread is an Open role too**,
+attached only to a Company Profile it matches under docs/adr/0028, never used to create one, and
+written with no `job_boards` row at all. Everything else here is untouched: the tables, the
+grants, the closed-not-deleted rule and the `(provider, external_id)` key all hold exactly as
+written. See docs/adr/0037 for the reasoning and for what that Source does not decide.
 
 ## What this does not decide
 

@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   parseJobPostingInput,
   type EmploymentType,
-  type JobBoardProvider,
+  type LinkedBoardProvider,
   type JobPostingInput,
 } from "../../db/opening-input";
 import type { IngestRejection } from "../../db/profile-input";
@@ -35,7 +35,7 @@ export type JobBoardParseResult =
 
 /** What a provider's parser produces per posting, before the shared boundary sees it. */
 type StatedPosting = {
-  readonly provider: JobBoardProvider;
+  readonly provider: LinkedBoardProvider;
   readonly externalId: unknown;
   readonly title: unknown;
   readonly location: string | null;
@@ -178,7 +178,7 @@ function leverEmploymentType(
  * and nothing in it should be stored.
  */
 export function parseJobBoard(
-  provider: JobBoardProvider,
+  provider: LinkedBoardProvider,
   body: unknown,
 ): JobBoardParseResult {
   let stated: readonly StatedPosting[];

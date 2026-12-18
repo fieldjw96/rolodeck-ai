@@ -1,4 +1,4 @@
-import type { JobBoardProvider } from "../../db/opening-input";
+import type { LinkedBoardProvider } from "../../db/opening-input";
 import { ACCELERATOR_USER_AGENT } from "./accelerator-fetch";
 import { createThrottle, type Throttle } from "./throttle";
 
@@ -40,7 +40,10 @@ const MAX_BODY_LENGTH = 20_000_000;
  * encoded rather than interpolated raw: it comes from a link on somebody else's page, so it is
  * hostile input even after `jobBoardFromHtml` has held it to a slug.
  */
-export function boardApiUrl(provider: JobBoardProvider, board: string): string {
+export function boardApiUrl(
+  provider: LinkedBoardProvider,
+  board: string,
+): string {
   const name = encodeURIComponent(board);
 
   switch (provider) {
@@ -66,7 +69,7 @@ export type JobBoardClient = {
    * is not JSON or an unreachable host is an answer, so one company cannot end a run.
    */
   readonly get: (
-    provider: JobBoardProvider,
+    provider: LinkedBoardProvider,
     board: string,
   ) => Promise<BoardResponse>;
 };

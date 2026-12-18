@@ -13,7 +13,7 @@ import { plainVisibleText } from "../lib/ingest/plain-visible-text";
 import { notArchived } from "./archived";
 import type { Database } from "./connection";
 import type {
-  JobBoardProvider,
+  LinkedBoardProvider,
   JobBoardStatus,
   JobPostingInput,
 } from "./opening-input";
@@ -41,7 +41,7 @@ export type OpeningsCandidate = {
    * stopped hiring. See `readOpenRoles` in `lib/ingest/openings-run.ts`.
    */
   readonly board: {
-    readonly provider: JobBoardProvider;
+    readonly provider: LinkedBoardProvider;
     readonly board: string;
     /** The page the board was found on, carried through so a reused board keeps its link. */
     readonly boardUrl: string;
@@ -137,7 +137,7 @@ export async function recordBoardsSought(
 
 export type BoardCheck = {
   readonly profileId: string;
-  readonly provider: JobBoardProvider;
+  readonly provider: LinkedBoardProvider;
   readonly board: string;
   readonly boardUrl: string;
   /** `gone` for a board that answered 404, in which case `postings` is empty. */
