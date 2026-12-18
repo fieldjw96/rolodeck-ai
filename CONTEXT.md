@@ -196,12 +196,15 @@ only those at or above the display threshold are shown. See `docs/adr/0010` and 
 _Avoid_: relevance, score, match quality
 
 **Open role**:
-A posting a company's own job board lists as open. Stated by the board, never inferred. An
+A posting a company's own job board lists as open, or a posting in the monthly Hacker News
+"Who is hiring?" thread. Stated by the board or by the company itself, never inferred. An
 internship is an Open role the board or its title calls one. Part of the Catalogue: the same
-rows for every User, and read from the board a company's own site links — never from a board
-name guessed at its own. A posting the board stops listing is closed rather than deleted. See
-`docs/adr/0029`. Shown on a card's Roles tab, as a "Hiring" badge on the Deck and the Watchlist,
-and behind the Watchlist's "Hiring now" and "Internships" filters.
+rows for every User. A board is read only where a company's own site links it — never from a
+board name guessed at its own — and a thread posting is attached only to a Company Profile the
+Catalogue already holds, never used to create one. A posting the board, or the latest thread,
+stops listing is closed rather than deleted. See `docs/adr/0029` and `docs/adr/0037`. Shown on a
+card's Roles tab, as a "Hiring" badge on the Deck and the Watchlist, and behind the Watchlist's
+"Hiring now" and "Internships" filters.
 _Avoid_: job, vacancy, opening, listing
 
 **Job board**:

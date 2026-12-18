@@ -42,11 +42,20 @@ export async function readHiringMatchProfiles(
     .from(profiles)
     .where(and(fromLiveSource, notArchived));
 
-  return rows.map((row) => ({
-    profileId: row.profileId,
-    nameKey: row.nameKey ?? "",
-    websiteHost: row.websiteHost,
-  }));
+  // `name_key` is generated from `name`, which is `NOT NULL`, so it is never null in practice;
+  // a row Postgres somehow left without one is left out rather than given an empty key that
+  // could match a posting whose own name key is empty.
+  return rows.flatMap((row) =>
+    row.nameKey === null
+      ? []
+      : [
+          {
+            profileId: row.profileId,
+            nameKey: row.nameKey,
+            websiteHost: row.websiteHost,
+          },
+        ],
+  );
 }
 
 /** One matched posting, as the write path takes it. */

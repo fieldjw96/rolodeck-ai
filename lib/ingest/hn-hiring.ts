@@ -496,17 +496,17 @@ function readFirstLine(
 
   const rest = fields.slice(1).filter((field) => field.length > 0);
 
-  const notTheJobsTerms = (field: string): boolean =>
+  const notTermsOfWork = (field: string): boolean =>
     !isModeOrType(field) &&
     !LINK_FIELD.test(field) &&
     !COMPENSATION_FIELD.test(field);
 
   const roleIndex = rest.findIndex(
-    (field) => notTheJobsTerms(field) && ROLE_WORDS.test(field),
+    (field) => notTermsOfWork(field) && ROLE_WORDS.test(field),
   );
 
   const location = rest
-    .filter((field, index) => index !== roleIndex && notTheJobsTerms(field))
+    .filter((field, index) => index !== roleIndex && notTermsOfWork(field))
     .join(" | ");
 
   return {
