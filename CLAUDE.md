@@ -5,7 +5,7 @@ profiles. It began as a stress test of an unattended dispatcher and is now the p
 deployed at https://rolodeck-ai.vercel.app and built entirely through Runs.
 
 The supervisor is `foreman`, which replaced `agent-harness` on 2026-09-10; that repo is
-archived and nothing here should be read as depending on it. See `foreman/README.md` for how
+archived and nothing here should be read as depending on it. See the [foreman repository](https://github.com/fieldjw96/foreman) for how
 Runs work, and [[CONTEXT]] plus `docs/adr/` for this repo's own vocabulary and decisions.
 
 ## Scope, and what this is not
