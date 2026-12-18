@@ -294,9 +294,12 @@ and `ingest-news.yml` run daily, since the Diary and News go stale by definition
 `ingest-ycombinator.yml` runs daily too, though YC changes no faster than the other company
 Sources: each run fetches one bounded window of its sitemap, and the window only advances a day
 at a time. `ingest-openings.yml` runs daily at 09:50 UTC, last of the Sources, because a posting
-is open until it is not and a student's question is about today; see "Open roles" below. Not
-later than that: the freshness check below runs at 16:10 UTC and has to be at least six hours
-after the day's last Source. Every one
+is open until it is not and a student's question is about today; see "Open roles" below.
+`ingest-hn-hiring.yml` runs monthly, at 09:20 UTC on the 2nd, because Hacker News posts one
+"Who is hiring?" thread a month and a run on the 1st would read the month before's — December
+2026's went up at 16:01 UTC on 1 December. Not
+later in the day than either: the freshness check below runs at 16:10 UTC and has to be at least
+six hours after the day's last Source. Every one
 of them is a
 GitHub-hosted runner calling one shared workflow, `ingest-run.yml`, which runs the same `npm
 run <script>` documented above and authenticates with the `ROLODECK_INGEST_DATABASE_URL` Actions
@@ -455,10 +458,18 @@ part of `npm test` or CI.
 
 ## Open roles
 
-An **Open role** is a posting a company's own job board lists as open. `ingest-openings.yml`
-runs daily at 09:50 UTC, after every Source that could add a company to read a board for, and fills
-`job_boards` and `job_postings`. Nothing renders one yet: the UI is a separate Ticket. See
-`docs/adr/0029`.
+An **Open role** is a posting a company's own job board lists as open, or a posting in the
+monthly Hacker News "Who is hiring?" thread. Two Sources fill it:
+
+| Source      | Workflow               | Cadence                 | What it reads                                                   |
+| ----------- | ---------------------- | ----------------------- | --------------------------------------------------------------- |
+| `openings`  | `ingest-openings.yml`  | daily, 09:50 UTC        | the Ashby, Greenhouse or Lever board a company's own site links |
+| `hn-hiring` | `ingest-hn-hiring.yml` | monthly, 09:20 UTC, 2nd | the latest "Ask HN: Who is hiring?" thread, through Algolia     |
+
+`ingest-openings.yml` runs daily at 09:50 UTC, after every Source that could add a company to
+read a board for, and fills `job_boards` and `job_postings`. The Roles tab and the Hiring badge
+show both Sources' postings without knowing the difference, because both are `job_postings` rows.
+See `docs/adr/0029`, and `docs/adr/0037` for the second Source.
 
 ```
 ROLODECK_INGEST_DATABASE_URL=... npm run ingest:openings
@@ -529,6 +540,75 @@ The job summary gives the counts by name: `no_link`, `robots_refused`, `board_go
 naming the field that stopped it. A run that stores nothing is a success: most companies link no
 board, and a five-person company with nothing open is a legitimate answer. The run exits
 non-zero only when it asked for boards and every one of those requests failed.
+
+### The monthly Hacker News thread
+
+Most companies link no board at all — 7 of 80 measured — so `docs/adr/0037` adds a second Source
+for the same question. Once a month Hacker News runs "Ask HN: Who is hiring?", where a company
+writes in its own words that it is hiring.
+
+```
+ROLODECK_INGEST_DATABASE_URL=... npm run ingest:hn-hiring
+```
+
+**Two requests a run**, both to `hn.algolia.com`, through `lib/ingest/hn-hiring-fetch.ts` at one
+request a second with the same `User-Agent` the other Sources send. The API is public and takes
+no key, and `hn.algolia.com/robots.txt` returns 404, which RFC 9309 2.3.1.3 reads as allowing
+everything — read by hand on 2026-12-18, and already relied on by News's history search
+(`docs/adr/0018`) and Launch HN (`docs/adr/0023`).
+
+1. `search_by_date?tags=story,author_whoishiring&hitsPerPage=8` lists the monthly threads. The
+   latest "Who is hiring?" is the newest hit whose title matches `/^Ask HN: Who is hiring\? \(/`
+   and whose author is `whoishiring`. **"Who wants to be hired?" is never picked**: it is posted
+   the same minute from the same account, and the title is the only thing that separates them.
+   A response with no such hit fails the run, naming the query.
+2. `items/<thread id>` returns the whole thread. Only top-level comments — a child whose
+   `parent_id` is the thread's own id — are postings, and each one's visible text has its first
+   line split on `|`.
+
+Each posting yields the company name (the first field, a trailing `(Series B)` dropped), the role
+(the field that names a job, or the whole first line after the company where none does), the
+location text (the fields that are none of the company, the role, a work mode, an employment
+type, a bare link or a pay band, verbatim), the posting's own
+`news.ycombinator.com/item?id=<comment id>` permalink, and the comment's `created_at`. A first
+field that is an edit notice, a sentence, or has no letters in it is a rejection naming the
+comment id; 19 of December 2026's 234 top-level comments were, and 215 read as a posting.
+
+**A posting is attached to a Company Profile the Catalogue already holds, or it is counted and
+dropped — it never creates one.** The rule is `docs/adr/0028`'s: a host the posting links equals
+the Profile's `website_host`, or the company name key equals its `name_key` with nothing
+contradicting it. A posting that links one host while a name-matched Profile states another is
+counted as a website mismatch and stored nowhere, which is the "Camber" case that ADR exists for.
+An applicant tracking system, a form or Hacker News itself is not a host that identifies anybody,
+so those are dropped before any of this (`APPLICATION_HOSTS`), on top of the platform hosts
+`identifyingHost` already drops.
+
+What is written is a `job_postings` row keyed on `(hacker-news, <comment id>)` and **no
+`job_boards` row at all**: the thread is nobody's board. A posting an earlier month's thread
+carried and the latest does not is closed by setting `closed_at`, never deleted, so
+`rolodeck_ingest` gains no privilege — migration `0029_hacker_news_hiring` widens two check
+constraints and nothing else.
+
+Fixtures are the two responses, captured with `curl` from the URL in each one's `.meta.json` and
+committed byte-for-byte:
+
+```
+curl "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=8" -o db/fixtures/hn-who-is-hiring-search.json
+curl https://hn.algolia.com/api/v1/items/50716606 -o db/fixtures/hn-who-is-hiring-december-2026.json
+```
+
+The job summary gives the counts by name: `postings_read`, `postings_attached`,
+`attached_by_website`, `website_mismatches`, `postings_matching_nothing`, `postings_open`,
+`postings_closed` and `internships_open`, plus every rejection naming its comment id. A run that
+attaches nothing is a success — most of the thread is companies the Catalogue does not hold. The
+run exits non-zero when the search lists no thread, when the thread's response has changed shape,
+or when the thread yields no postings at all.
+
+`is_bay_area` is derived by `isBayArea` on the location text, the same function every other
+surface uses, and that undercounts here: of December's 215 postings, 32 name a Bay Area place and
+16 are tagged, because free text has no field that is reliably "City, ST". `docs/adr/0037`
+records that as the deliberate limit — one definition of the Bay Area, improved for everybody or
+not at all — rather than fitting a second one to this Source's prose.
 
 ## Company identity
 
