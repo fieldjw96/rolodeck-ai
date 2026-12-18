@@ -379,14 +379,19 @@ founders, never-read first and then oldest attempt. For each one it reads `robot
 anything else on that host, and obeys it. It then reads the homepage and at most two same-site
 pages that look like a team page, never a link off the site, at one request a second per host.
 The model step is `anthropics/claude-code-action` with the existing `CLAUDE_CODE_OAUTH_TOKEN`.
-It holds no database credential and can neither run a shell nor fetch anything. Right after it,
-a logging step reads the model step's own execution output file
-(`steps.model.outputs.execution_file`) and prints one line giving the model's reported
-`subtype`, `is_error` and `num_turns`, plus the number of answer files it actually wrote —
-counts only, never a prompt, a page, a company name or a profile id — or "model result
-unavailable" when that file is missing or an unexpected shape. See
-`lib/ingest/model-result.ts` and Ticket #493: the job log otherwise shows only the model step's
-init message, with nothing to say why it stopped when it did.
+It holds no database credential and can neither run a shell nor fetch anything. Page text and
+answers live under `$GITHUB_WORKSPACE/.team-pages` (not `/tmp`): Claude Code scopes Read/Glob/
+Write to the working directory, and a path outside it produced stop-early runs with zero
+answers (Ticket #533). If the first model pass still writes no answer files, the workflow
+retries the model once. Right after the model step(s), a logging step reads the latest
+execution output file (`steps.model.outputs.execution_file`, or the retry's) and prints the
+model's reported `subtype`, `is_error` and `num_turns`, plus the number of answer files it
+actually wrote — and, when that count is zero, a second line with only whether a final reply
+was present, its character count, and fixed stop-reason signal names (for example `no_files`,
+`path_denied`) matched by keyword — never the reply text, a prompt, a page, a company name or
+a profile id — or "model result unavailable" when that file is missing or an unexpected shape.
+See `lib/ingest/model-result.ts` and Tickets #493 / #533: the job log otherwise shows only the
+model step's init message, with nothing to say why it stopped when it did.
 
 The apply step passes every answer through a strict schema and drops any person whose full
 name the page text does not state verbatim. It writes what survives attributed `enriched`, and
