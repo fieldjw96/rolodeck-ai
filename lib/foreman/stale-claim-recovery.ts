@@ -6,6 +6,22 @@
  * `./cloud-build.ts` use for the build backup, and for the same reason — the order calls happen
  * in, and that a Ticket can be left exactly as found, is the part worth testing against a fake
  * `Host` rather than the real queue.
+ *
+ * ## Laptop comes back
+ *
+ * On its next tick after coming back online, the laptop settles its own dead local Run
+ * (`settle` in `fieldjw96/foreman/src/tick.ts`): if a pull request on `ticket/<n>` updated since
+ * that Run started exists, it sets `status:review`; otherwise it posts a `foreman:run-failed`
+ * comment and sets `status:ready` or `status:needs-human`.
+ *
+ * - Cloud has opened a PR: laptop settle finds it fresh and sets `status:review`. No conflict.
+ * - Cloud has claimed and is building, but has not opened a PR yet: laptop settle can overwrite
+ *   the cloud's active `status:running` with `ready` / `needs-human`. That race already existed;
+ *   the missing guard is a re-read of the Ticket's claim inside laptop `settle`, which belongs in
+ *   `fieldjw96/foreman` and is out of scope here. This pass's own guard is
+ *   `cloudBuildActivity === "unknown"` / `"building-this-ticket"` (leave the Ticket alone) plus
+ *   never touching `status:needs-human` again — worst case is a Ticket parked for a human, not a
+ *   loop.
  */
 
 import { ALL_STATUSES, STATUS, type Status } from "./labels";

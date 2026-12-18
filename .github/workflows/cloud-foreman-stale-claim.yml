@@ -22,6 +22,31 @@
 # changes — is covered without touching the real queue. `scripts/cloud-foreman-stale-claim.ts` is
 # the only part that reaches GitHub, with a plain `fetch` and nothing more privileged.
 # `scripts/cloud-foreman-stale-claim-workflow.test.ts` asserts this file's own guarantees.
+#
+# ## Laptop comes back (Ticket #530 acceptance criterion)
+#
+# On its next tick after coming back online, the laptop settles its own dead local Run
+# (`settle` in `fieldjw96/foreman/src/tick.ts`): if a pull request on `ticket/<n>` updated since
+# that Run started exists, it sets `status:review`; otherwise it posts a `foreman:run-failed`
+# comment and sets `status:ready` or `status:needs-human`.
+#
+# - If the cloud has by then opened a pull request for the Ticket, the laptop's settle finds that
+#   pull request fresh (its `updatedAt` is after the dead Run's `startedAt`, since the dead Run
+#   itself pushed nothing) and sets `status:review`. No conflict — the label matches reality.
+# - If the cloud has claimed the Ticket and is building it, but has not yet opened a pull request,
+#   the laptop's settle finds no fresh pull request, reads its own dead Run as a failure, and
+#   writes `foreman:run-failed` plus `status:ready` or `status:needs-human` — overwriting the
+#   cloud's active `status:running` claim while it is still mid-build.
+#
+# That race already existed whenever the laptop restarted after a crash and found a stale local
+# Run record for a Ticket something else had since claimed. There is no guard today in `tick.ts`'s
+# `settle` that re-reads the Ticket's current claim before writing. That guard belongs in
+# `fieldjw96/foreman`, which is out of scope for this repository's Ticket — this workflow does not
+# change it. What this step itself does when it hits the race: the `cloudBuildActivity` check
+# leaves every candidate Ticket alone that pass when an active `Cloud Foreman - build` run's Ticket
+# cannot be confirmed from its log, and a `status:needs-human` Ticket is never touched again, so
+# the race's worst case is a Ticket parked at `status:needs-human` for a human to sort out, not
+# data loss or a loop.
 
 name: Cloud Foreman - stale claim
 
