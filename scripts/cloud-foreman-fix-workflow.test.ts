@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -21,31 +21,14 @@ import {
  * one slot, a bounded job, a single secret, the Claude GitHub App's identity rather than
  * `GITHUB_TOKEN`, a settle job that runs even when the fix was cancelled, and above all that it
  * is started by nothing in the `pull_request` family.
- *
- * It reads whichever of two paths the file is at. `.github/workflows/` is where it belongs and
- * is the only place GitHub runs it from; `.github/workflows-pending/` is where a cloud Run has
- * to leave it, because GitHub refuses a workflow file pushed by a GitHub App installation token
- * that lacks the `workflows` permission, and a cloud Run pushes as that App so its commits start
- * CI. See `.github/workflows-pending/README.md`. When both exist the two must agree, so moving
- * the file into place is a `git mv` and nothing else, and this test becomes a gate on the real
- * workflow the moment it moves.
  */
 
-const INSTALLED = fileURLToPath(
-  new URL("../.github/workflows/cloud-foreman-fix.yml", import.meta.url),
-);
-const PENDING = fileURLToPath(
-  new URL(
-    "../.github/workflows-pending/cloud-foreman-fix.yml",
-    import.meta.url,
-  ),
-);
 const WORKFLOW_DIRECTORY = fileURLToPath(
   new URL("../.github/workflows/", import.meta.url),
 );
 
-const installed = existsSync(INSTALLED);
-const text = readFileSync(installed ? INSTALLED : PENDING, "utf8");
+const FILE = "cloud-foreman-fix.yml";
+const text = readFileSync(`${WORKFLOW_DIRECTORY}${FILE}`, "utf8");
 
 const stringMap = z.record(z.string(), z.string());
 
@@ -112,14 +95,12 @@ function secretNames(source: string): string[] {
   return [...source.matchAll(/secrets\.(\w+)/g)].map((match) => match[1]!);
 }
 
-describe("where the cloud backup fix workflow lives", () => {
-  it("is the same file whichever of the two paths it is at", () => {
-    if (!installed || !existsSync(PENDING)) return;
-    expect(readFileSync(INSTALLED, "utf8")).toBe(readFileSync(PENDING, "utf8"));
-  });
-});
-
 describe("the cloud backup fix workflow", () => {
+  it("lives under .github/workflows/, where GitHub will run it", () => {
+    expect(FILE).toBe("cloud-foreman-fix.yml");
+    expect(text.length).toBeGreaterThan(0);
+  });
+
   it("has exactly the three jobs the fix path needs", () => {
     expect(Object.keys(workflow.jobs)).toEqual(["select", "fix", "settle"]);
   });
@@ -351,8 +332,6 @@ describe("the fix script", () => {
         "foreman:cloud-fix",
       ),
     );
-    expect(holders).toEqual(
-      installed ? ["cloud-foreman-fix.yml"] : ([] as string[]),
-    );
+    expect(holders).toEqual(["cloud-foreman-fix.yml"]);
   });
 });
