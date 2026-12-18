@@ -204,6 +204,13 @@
       "when": 1796931785697,
       "tag": "0028_founders_unanswered_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797585943730,
+      "tag": "0029_news_match_rescore_once",
+      "breakpoints": true
     }
   ]
 }

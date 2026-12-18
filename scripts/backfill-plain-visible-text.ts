@@ -17,6 +17,11 @@ import {
   EVENT_TITLE_VENUE_PLACEHOLDER_BACKFILL_V1,
   summariseEventTitleVenuePlaceholderBackfill,
 } from "../db/event-title-venue-placeholder-backfill";
+import {
+  NEWS_MATCH_RESCORE_V1,
+  rescoreNewsItemsOnce,
+  summariseNewsMatchRescore,
+} from "../db/news-match-rescore";
 import * as schema from "../db/schema";
 
 /**
@@ -26,7 +31,9 @@ import * as schema from "../db/schema";
  * #453 (or Ticket #469, which hardened the sanitiser and re-ran this under
  * `PLAIN_VISIBLE_TEXT_BACKFILL_V2`, or Ticket #481, which sanitised `profiles.name`,
  * `profiles.founders`, `job_postings.title` and `job_postings.location` for the first time and
- * re-ran this under `PLAIN_VISIBLE_TEXT_BACKFILL_V3`) merges, so it calls
+ * re-ran this under `PLAIN_VISIBLE_TEXT_BACKFILL_V3`, or Ticket #534, which re-scores every
+ * stored `news_items` row against `lib/news/match.ts`'s fixed matcher — see
+ * `db/news-match-rescore.ts`) merges, so it calls
  * `backfillPlainVisibleTextOnce` rather than `backfillPlainVisibleText` itself — see
  * `db/plain-visible-text-backfill.ts` for the
  * marker table that makes a deploy after the first one under a given marker a single cheap
@@ -94,6 +101,18 @@ async function main(): Promise<void> {
       console.log(
         `${EVENT_TITLE_VENUE_PLACEHOLDER_BACKFILL_V1} backfill already ran; skipping.`,
       );
+    }
+    // Ticket #534: re-score every stored `news_items` row against the matcher's fix for a
+    // sentence- or list-initial capital, so a row already stored under the old rule — the
+    // AgentJam Launch HN post attributed to Simplify among them — stops showing without
+    // waiting for News to read that article again.
+    const rescoreReport = await rescoreNewsItemsOnce(
+      db,
+      NEWS_MATCH_RESCORE_V1,
+      (report) => console.log(summariseNewsMatchRescore(report)),
+    );
+    if (rescoreReport === null) {
+      console.log(`${NEWS_MATCH_RESCORE_V1} backfill already ran; skipping.`);
     }
   } finally {
     await client.end();
