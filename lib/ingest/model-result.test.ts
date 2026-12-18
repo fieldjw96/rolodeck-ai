@@ -1,11 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { MAX_FINAL_MESSAGE } from "../foreman/execution-report";
 import {
   formatModelResultLine,
   parseModelResult,
-  sanitizeModelFinalMessage,
+  summarizeModelFinalMessage,
 } from "./model-result";
 
 /**
@@ -67,24 +66,32 @@ describe("parseModelResult", () => {
   });
 });
 
-describe("sanitizeModelFinalMessage", () => {
-  it("redacts credentials and profile ids, and truncates a long message", () => {
-    const id = "123e4567-e89b-12d3-a456-426614174000";
-    expect(
-      sanitizeModelFinalMessage(
-        `Read ${id}.txt with key sk-ant-api03-abcdefghijklmnopqrstuvwxyz`,
-      ),
-    ).toBe("Read <id>.txt with key [redacted]");
+describe("summarizeModelFinalMessage", () => {
+  it("never returns the reply text, only presence, length and fixed signals", () => {
+    const summary = summarizeModelFinalMessage(
+      "Acme Corp's page names no founders; Glob found no files under pages/",
+    );
 
-    const long = "x".repeat(MAX_FINAL_MESSAGE + 50);
-    const sanitized = sanitizeModelFinalMessage(long);
-    expect(sanitized).toHaveLength(MAX_FINAL_MESSAGE + 3);
-    expect(sanitized?.endsWith("...")).toBe(true);
+    expect(summary).toBe("present chars=68 signals=no_files");
+    expect(summary).not.toContain("Acme");
+    expect(summary).not.toContain("founders");
+    expect(summary).not.toContain("pages/");
   });
 
-  it("is undefined for missing or blank text", () => {
-    expect(sanitizeModelFinalMessage(undefined)).toBeUndefined();
-    expect(sanitizeModelFinalMessage("   \n  ")).toBeUndefined();
+  it("names path_denied and error when those shapes appear", () => {
+    expect(
+      summarizeModelFinalMessage(
+        "Write failed: path is outside the working directory",
+      ),
+    ).toBe("present chars=51 signals=path_denied,error");
+  });
+
+  it("reports none or empty without inventing signals", () => {
+    expect(summarizeModelFinalMessage(undefined)).toBe("(none)");
+    expect(summarizeModelFinalMessage("   \n  ")).toBe("empty");
+    expect(summarizeModelFinalMessage("Processed what I could.")).toBe(
+      "present chars=23 signals=none",
+    );
   });
 });
 
@@ -99,22 +106,24 @@ describe("formatModelResultLine", () => {
     expect(line).not.toContain("company");
   });
 
-  it("adds a sanitized final-message line when answers are zero", () => {
-    const id = "123e4567-e89b-12d3-a456-426614174000";
+  it("adds a signals line when answers are zero, without the reply text", () => {
     const raw = JSON.stringify([
       {
         type: "result",
         subtype: "success",
         is_error: false,
         num_turns: 6,
-        result: `No files under pages/; looked at ${id}.txt`,
+        result: "a company's page text and its name; found no files",
       },
     ]);
+    const line = formatModelResultLine(parseModelResult(raw), 0);
 
-    expect(formatModelResultLine(parseModelResult(raw), 0)).toBe(
+    expect(line).toBe(
       "model result: subtype=success is_error=false num_turns=6 answers=0\n" +
-        "model final (answers=0): No files under pages/; looked at <id>.txt",
+        "model final (answers=0): present chars=50 signals=no_files",
     );
+    expect(line).not.toContain("company");
+    expect(line).not.toContain("page text");
   });
 
   it("says so when answers are zero and the result carried no final message", () => {

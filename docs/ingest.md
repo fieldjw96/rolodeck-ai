@@ -383,9 +383,10 @@ answers (Ticket #533). If the first model pass still writes no answer files, the
 retries the model once. Right after the model step(s), a logging step reads the latest
 execution output file (`steps.model.outputs.execution_file`, or the retry's) and prints the
 model's reported `subtype`, `is_error` and `num_turns`, plus the number of answer files it
-actually wrote — and, when that count is zero, a sanitized final reply (credentials and
-profile ids scrubbed, length-capped) — never a prompt, a page, a company name or a raw
-profile id — or "model result unavailable" when that file is missing or an unexpected shape.
+actually wrote — and, when that count is zero, a second line with only whether a final reply
+was present, its character count, and fixed stop-reason signal names (for example `no_files`,
+`path_denied`) matched by keyword — never the reply text, a prompt, a page, a company name or
+a profile id — or "model result unavailable" when that file is missing or an unexpected shape.
 See `lib/ingest/model-result.ts` and Tickets #493 / #533: the job log otherwise shows only the
 model step's init message, with nothing to say why it stopped when it did.
 

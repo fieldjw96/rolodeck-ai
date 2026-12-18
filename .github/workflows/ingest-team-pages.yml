@@ -166,11 +166,11 @@ jobs:
 
       # Ticket #493 / #533: the job log shows only init and a result object, with nothing to say
       # why the model stopped when it did. This reads that same result out of the action's own
-      # execution output file and prints counts — and, when answers are still zero, the sanitized
-      # final reply — never the prompt, a page, a company name or a raw profile id, per CLAUDE.md.
-      # `continue-on-error` so a change to the file's shape cannot fail a run that otherwise
-      # succeeded; `if: always()` so it still logs an `error_max_turns` or crashed run's own
-      # `execution_file`, when the action wrote one.
+      # execution output file and prints counts — and, when answers are still zero, presence /
+      # length / fixed stop-reason signals from the final reply, never the reply text, a prompt,
+      # a page, a company name or a profile id, per CLAUDE.md. `continue-on-error` so a change to
+      # the file's shape cannot fail a run that otherwise succeeded; `if: always()` so it still
+      # logs an `error_max_turns` or crashed run's own `execution_file`, when the action wrote one.
       - name: Log why the model stopped
         if: always()
         continue-on-error: true

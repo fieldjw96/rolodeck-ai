@@ -13,10 +13,11 @@ import { teamPagesDirectory } from "./team-pages-directory";
  *
  *     MODEL_EXECUTION_FILE=... npm run ingest:team-pages:log-model-result
  *
- * Prints counts always; when the answer count is zero, also prints a sanitized final reply
- * from the result message so a stop-early run is diagnosable. Never throws and never sets a
- * non-zero exit code: the workflow step this runs in is `continue-on-error: true` already, but
- * a logging step must not be able to fail the run on its own account either way.
+ * Prints counts always; when the answer count is zero, also prints presence/length/signals
+ * derived from the final reply (never the reply text) so a stop-early run is diagnosable.
+ * Never throws and never sets a non-zero exit code: the workflow step this runs in is
+ * `continue-on-error: true` already, but a logging step must not be able to fail the run on
+ * its own account either way.
  */
 async function main(): Promise<void> {
   const file = process.env.MODEL_EXECUTION_FILE;

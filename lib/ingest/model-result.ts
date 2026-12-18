@@ -1,10 +1,5 @@
 import { z } from "zod";
 
-import {
-  MAX_FINAL_MESSAGE,
-  redactCredentials,
-} from "../foreman/execution-report";
-
 /**
  * Why the team-page model step stopped, read from `anthropics/claude-code-action`'s own
  * execution output file (its `execution_file` step output; see `claude-review.yml`'s own use
@@ -13,12 +8,12 @@ import {
  * action's job log hides everything but init and this result, and even that was invisible
  * before this module, because nothing read the file it was written to.
  *
- * Counts (`subtype`, `is_error`, `num_turns`, answer file count) are always logged. The final
- * reply text is only logged when `answers=0`, because that is the stop-early case Ticket #533
- * still could not diagnose from counts alone — and then only after credential redaction, UUID
- * scrubbing (profile ids), and the same length cap `lib/foreman/execution-report.ts` uses.
- * Prompt text, page text, and company names are never fields of this type; a model that quotes
- * them in its final reply is truncated and scrubbed, not forwarded wholesale.
+ * Counts (`subtype`, `is_error`, `num_turns`, answer file count) are always logged. When
+ * `answers=0`, a second line summarises the final reply as presence, character count, and a
+ * fixed vocabulary of stop-reason *signals* derived from keyword matches — never the reply
+ * text itself. That keeps page text, company names, profile ids and tokens out of the job log
+ * and step summary by construction (Ticket #533), while still distinguishing "found no files"
+ * from "said nothing" from "mentioned a path denial".
  */
 const resultMessageSchema = z.looseObject({
   type: z.literal("result"),
@@ -32,34 +27,59 @@ export type ModelResultSummary = {
   readonly subtype: string;
   readonly isError: boolean;
   readonly numTurns: number;
-  /** The result message's final reply, when the SDK included one. */
+  /** The result message's final reply, when the SDK included one. Never logged as text. */
   readonly finalMessage: string | undefined;
 };
 
-/** Profile ids are UUIDs; scrub them so a zero-answer final line never names one. */
-const PROFILE_ID =
-  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+/**
+ * Fixed stop-reason signals matched against the final reply. Each pattern is a shape of
+ * explanation, not a value from a page: a hit becomes a token on the log line; the matched
+ * text never does.
+ */
+const FINAL_MESSAGE_SIGNALS: ReadonlyArray<{
+  readonly name: string;
+  readonly pattern: RegExp;
+}> = [
+  {
+    name: "no_files",
+    pattern:
+      /\b(?:no\s+(?:\w+\s+){0,3}files?\b|found\s+0\b|zero\s+files?\b|empty\s+(?:directory|folder|glob)\b|no\s+matches?\b)/i,
+  },
+  {
+    name: "path_denied",
+    pattern:
+      /\b(?:outside|permission(?:s)?\s+denied|not\s+allowed|cannot\s+(?:read|write|access)|could\s+not\s+(?:read|write|access)|refused)\b/i,
+  },
+  {
+    name: "gave_up",
+    pattern:
+      /\b(?:nothing\s+(?:to|left\s+to)\s+(?:do|process)|no\s+work\s+(?:to\s+do|left)|already\s+done)\b/i,
+  },
+  {
+    name: "error",
+    pattern: /\b(?:error|failed|failure|unable)\b/i,
+  },
+];
 
 /**
- * Collapses whitespace, redacts credentials and profile ids, and truncates. Empty after that
- * becomes undefined so the formatter can say the message was empty rather than print nothing.
+ * Turns the model's final reply into a counts-and-signals line. The reply text never appears
+ * in the return value — only whether it was present, how long it was, and which fixed signal
+ * names matched — so a company name or page quote cannot reach the log.
  */
-export function sanitizeModelFinalMessage(
-  text: string | undefined,
-): string | undefined {
+export function summarizeModelFinalMessage(text: string | undefined): string {
   if (text === undefined) {
-    return undefined;
+    return "(none)";
   }
-  const collapsed = redactCredentials(text)
-    .replace(PROFILE_ID, "<id>")
-    .replace(/\s+/gu, " ")
-    .trim();
+  const collapsed = text.replace(/\s+/gu, " ").trim();
   if (collapsed === "") {
-    return undefined;
+    return "empty";
   }
-  return collapsed.length > MAX_FINAL_MESSAGE
-    ? `${collapsed.slice(0, MAX_FINAL_MESSAGE)}...`
-    : collapsed;
+  const signals = FINAL_MESSAGE_SIGNALS.filter(({ pattern }) =>
+    pattern.test(collapsed),
+  ).map(({ name }) => name);
+  const signalPart =
+    signals.length === 0 ? "signals=none" : `signals=${signals.join(",")}`;
+  return `present chars=${collapsed.length} ${signalPart}`;
 }
 
 /**
@@ -113,8 +133,8 @@ export function parseModelResult(
 /**
  * One or two lines, for the job log and the step summary: the model step's own report of why
  * it stopped, plus how many answer files actually exist. When that count is zero, a second
- * line carries the sanitized final reply (if any), so a stop-early run is not opaque again.
- * Never a prompt, a page, a company name or a raw profile id.
+ * line carries presence/length/signals from the final reply — never the reply text, a prompt,
+ * a page, a company name or a profile id.
  */
 export function formatModelResultLine(
   summary: ModelResultSummary | null,
@@ -129,9 +149,8 @@ export function formatModelResultLine(
   if (answerCount > 0) {
     return counts;
   }
-  const final = sanitizeModelFinalMessage(summary.finalMessage);
-  if (final === undefined) {
-    return `${counts}\nmodel final (answers=0): (none)`;
-  }
-  return `${counts}\nmodel final (answers=0): ${final}`;
+  return (
+    `${counts}\n` +
+    `model final (answers=0): ${summarizeModelFinalMessage(summary.finalMessage)}`
+  );
 }
