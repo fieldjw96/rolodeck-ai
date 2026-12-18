@@ -12,6 +12,7 @@ db/fixtures/*.html
 db/fixtures/show-hn-*.json
 db/fixtures/news-search-*.json
 db/fixtures/job-board-*.json
+db/fixtures/hn-who-is-hiring-*.json
 !db/fixtures/*.meta.json
 db/fixtures/*.xml
 db/fixtures/*.ics
