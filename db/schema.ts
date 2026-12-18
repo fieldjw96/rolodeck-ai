@@ -27,6 +27,7 @@ import {
   JOB_BOARD_STATUSES,
   type EmploymentType,
   type JobBoardProvider,
+  type LinkedBoardProvider,
   type JobBoardStatus,
 } from "./opening-input";
 import {
@@ -948,7 +949,7 @@ export const jobBoards = pgTable(
     profileId: uuid("profile_id")
       .primaryKey()
       .references(() => profiles.id, { onDelete: "cascade" }),
-    provider: text("provider").$type<JobBoardProvider>().notNull(),
+    provider: text("provider").$type<LinkedBoardProvider>().notNull(),
     /** The board's own name on that provider — the `<board>` in `jobs.lever.co/<board>`. */
     board: text("board").notNull(),
     /** The link as the company's own page stated it, so a stored board can be traced back. */

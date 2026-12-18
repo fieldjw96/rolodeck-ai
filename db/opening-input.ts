@@ -20,10 +20,35 @@ import type { IngestRejection } from "./profile-input";
  * The three applicant tracking systems whose job boards publish a documented, unauthenticated
  * JSON list of a company's open postings. Not a guess at which ATS a company uses: a board is
  * read only where the company's own site links one. See docs/adr/0029.
+ *
+ * Separate from `JOB_BOARD_PROVIDERS` below because these three, and only these three, are
+ * boards: each has a `job_boards` row, an endpoint in `boardApiUrl` and a parser in
+ * `parseJobBoard`. A function that asks "which board do I fetch" takes this type, so adding a
+ * provider that is not a board cannot leave one of them with a case it has no answer for.
  */
-export const JOB_BOARD_PROVIDERS = ["ashby", "greenhouse", "lever"] as const;
+export const LINKED_BOARD_PROVIDERS = ["ashby", "greenhouse", "lever"] as const;
+
+export type LinkedBoardProvider = (typeof LINKED_BOARD_PROVIDERS)[number];
+
+/**
+ * Every Source an Open role may come from: the three linked boards above, and the monthly
+ * Hacker News "Who is hiring?" thread, where a company states in free text that it is hiring.
+ * See docs/adr/0037, which amends docs/adr/0029.
+ *
+ * `hacker-news` writes `job_postings` rows and no `job_boards` row at all: the thread is not one
+ * company's board, it is one post per company on somebody else's story, so there is no board to
+ * re-check and nothing for `job_boards.board` to hold. A posting of its is attached only to a
+ * Company Profile it already matches under docs/adr/0028, and never creates one.
+ */
+export const JOB_BOARD_PROVIDERS = [
+  ...LINKED_BOARD_PROVIDERS,
+  "hacker-news",
+] as const;
 
 export type JobBoardProvider = (typeof JOB_BOARD_PROVIDERS)[number];
+
+/** The one provider that is the HN thread, named rather than written as a literal twice. */
+export const HACKER_NEWS_PROVIDER = "hacker-news" satisfies JobBoardProvider;
 
 /**
  * What the last check of a board found: `ok` for a board that answered, `gone` for one that

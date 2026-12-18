@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { JobBoardProvider, JobPostingInput } from "../../db/opening-input";
+import type {
+  JobPostingInput,
+  LinkedBoardProvider,
+} from "../../db/opening-input";
 import { readJobBoardFixture } from "../testing/fixtures";
 import { parseJobBoard } from "./job-postings";
 
@@ -22,7 +25,7 @@ type Board = { readonly postings: readonly JobPostingInput[] };
 
 const boards = new Map<string, Board>();
 
-const posting = (provider: JobBoardProvider, externalId: string) => {
+const posting = (provider: LinkedBoardProvider, externalId: string) => {
   const found = boards
     .get(provider)
     ?.postings.find((candidate) => candidate.externalId === externalId);

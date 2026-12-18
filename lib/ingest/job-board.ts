@@ -1,4 +1,4 @@
-import type { JobBoardProvider } from "../../db/opening-input";
+import type { LinkedBoardProvider } from "../../db/opening-input";
 import { decodeEntities } from "./entities";
 import { sameSite } from "./team-page";
 
@@ -15,7 +15,7 @@ import { sameSite } from "./team-page";
  */
 
 export type JobBoardLink = {
-  readonly provider: JobBoardProvider;
+  readonly provider: LinkedBoardProvider;
   readonly board: string;
 };
 
@@ -36,7 +36,7 @@ const BOARD_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
  * as a board called `embed`.
  */
 const PATTERNS: readonly {
-  readonly provider: JobBoardProvider;
+  readonly provider: LinkedBoardProvider;
   readonly boardIn: (url: URL) => string | null;
 }[] = [
   {
