@@ -15,7 +15,12 @@
 /** The check the review Gate posts for itself: the `review` job in `claude-review.yml`. */
 export const GATE_CHECK = "review";
 
-/** The login `claude-review.yml` posts its verdicts as, confirmed on this repo's own PRs. */
+/**
+ * The login `claude-review.yml` posts its verdicts as. GraphQL's `author { login }` and
+ * `gh pr view --json reviews` both return `github-actions` for that bot; the REST Reviews
+ * API's `user.login` appends `[bot]`. This workflow (and foreman's `gateReviewer` default)
+ * read reviews through GraphQL / `gh`, so the value without `[bot]` is the one that matches.
+ */
 export const GATE_LOGIN = "github-actions";
 
 export type GateVerdict = "APPROVED" | "CHANGES_REQUESTED";

@@ -182,6 +182,8 @@ describe("latestGateVerdict", () => {
     submittedAt: at,
   });
 
+  // GraphQL author.login for the Gate is "github-actions", not the REST form
+  // "github-actions[bot]". Matching the REST login would miss every real verdict.
   it("takes the Gate's latest verdict", () => {
     const v = latestGateVerdict(
       [
@@ -191,6 +193,15 @@ describe("latestGateVerdict", () => {
       "github-actions",
     );
     expect(v).toEqual({ state: "APPROVED", at: AFTER });
+  });
+
+  it("does not match the REST [bot] login form against a GraphQL author", () => {
+    expect(
+      latestGateVerdict(
+        [review("github-actions", "APPROVED", AFTER)],
+        "github-actions[bot]",
+      ),
+    ).toBeNull();
   });
 
   it("ignores COMMENTED", () => {
