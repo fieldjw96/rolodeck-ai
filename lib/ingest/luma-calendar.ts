@@ -84,9 +84,14 @@ export type LumaCalendar = {
  * Considered and rejected on the rule above: `luma.com/genai-collective`, The AI Collective, and
  * `luma.com/aihouse`, AI House — both large and both company-hosted, but neither is Bay Area:
  * the first lists Manassas, Nairobi, Harare and Kuala Lumpur, the second is Seattle's Pier 70.
- * `luma.com/agihouse`, `luma.com/aitinkerers`, `luma.com/latentspace` and `luma.com/foundersinc`
- * publish no `ItemList` at all. `luma.com/ycombinator`, `/spc`, `/speedrun`, `/pear`,
- * `/heavybit` and `/devtools` are single Events squatting those slugs rather than calendars.
+ * `luma.com/agihouse` publishes no `ItemList`. `luma.com/agi-house` ("Ascension - by AGI House
+ * SF", a named San Francisco calendar) lists 1 upcoming Event whose organizers include the
+ * calendar itself, failing the company organizer clause. `luma.com/heavybit` ("Heavybit Events",
+ * San Francisco) is a named calendar that lists 0 upcoming Events, so it cannot be added.
+ * `luma.com/cerebral-valley` is an archived calendar that publishes no `ItemList`. Also rejected:
+ * `luma.com/aitinkerers`, `luma.com/latentspace` and `luma.com/foundersinc` publish no `ItemList`,
+ * and `luma.com/ycombinator`, `/spc`, `/speedrun`, `/pear` and `/devtools` are single Events
+ * squatting those slugs rather than calendars.
  */
 export const LUMA_CALENDARS: readonly LumaCalendar[] = [
   {
@@ -120,6 +125,15 @@ export const LUMA_CALENDARS: readonly LumaCalendar[] = [
     // inferred from it.
     source: "luma-frontier-tower-sf",
     url: "https://luma.com/frontiertower",
+  },
+  {
+    // A named Bay Area calendar that curates startup community Events in the region, with
+    // company organizers including Finch.AI, AWS Builder Loft, Fetch.ai Innovation Lab, Alumni
+    // Ventures and Catalyst Bay. Satisfies all three clauses of ADR 0030: named, Bay Area, and
+    // company organizers. As captured on 2026-12-18 it lists 20 upcoming Events, 18 of which
+    // state an Organization organizer.
+    source: "luma-bay-area-founders-club",
+    url: "https://luma.com/bayareafoundersclub",
   },
 ];
 
