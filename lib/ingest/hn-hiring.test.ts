@@ -282,9 +282,35 @@ describe("reading the captured thread", () => {
   });
 
   it("keeps the location verbatim", () => {
-    expect(posting(50716829).input.location).toBe("Dayton, OH");
+    expect(posting(50716829).input.location).toBe(
+      "Dayton, OH | Full-time | $80K–$120K + equity",
+    );
     expect(posting(50717006).input.location).toContain(
       "New York, NY; open to NYC metro",
+    );
+  });
+
+  it("keeps every first-line field that is not the company, the role or a work-mode token", () => {
+    const result = parseWhoIsHiringThread({
+      id: 1,
+      children: [
+        {
+          id: 7,
+          parent_id: 1,
+          created_at: "2026-12-01T16:02:00.000Z",
+          text: "Acme | DevOps Engineer | REMOTE | $150k-$200k | Full-time | https://acme.example/jobs",
+        },
+      ],
+    });
+
+    expect(result.success && result.postings[0]?.input.title).toBe(
+      "DevOps Engineer",
+    );
+    expect(result.success && result.postings[0]?.input.location).toBe(
+      "$150k-$200k | Full-time | https://acme.example/jobs",
+    );
+    expect(result.success && result.postings[0]?.input.employmentType).toBe(
+      "full-time",
     );
   });
 

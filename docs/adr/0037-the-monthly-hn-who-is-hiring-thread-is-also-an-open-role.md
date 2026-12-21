@@ -98,7 +98,7 @@ saying two things, and reading one must not close the other's rows.
 
 One line of it, and only the first. `title` is the role field, or the whole of the first line
 after the company where no field names a role; `location` is the fields that are none of the
-company, the role, a work mode, an employment type, a bare link or a pay band, kept verbatim;
+company, the role or a work-mode token (`REMOTE`, `ONSITE`, `ON-SITE`, `HYBRID`), kept verbatim;
 `employment_type` is `unknown` unless the line states one of `EMPLOYMENT_TYPES`; `is_internship`
 and `is_bay_area` are derived inside `jobPostingInputSchema` by the same two rules every board
 posting is derived by, so there is one answer in this codebase to each.
@@ -106,13 +106,12 @@ posting is derived by, so there is one answer in this codebase to each.
 **`is_bay_area` is the known weak point, and is left weak on purpose.** `isBayArea` reads the
 city as everything before the first comma, which is right for a board that states
 "San Francisco, California" and gets only so far with "San Francisco (Onsite) | Visa
-sponsorship". Of December's 215 postings, 32 name a Bay Area place and 16 are tagged. Dropping
-the pay band, the link and the employment type from the location text is what lifts it to 16
-rather than 2; a second definition of "is this the Bay Area", fitted to this Source's prose,
-would be worse than an undercount, because the Deck, the Watchlist badge and the Company Profile
-would then disagree about the product's central claim. The undercount is visible in the run's own
-output and can be improved by widening `isBayArea` for everybody, which is the only place it
-should be improved.
+sponsorship", or with a location that still carries an employment type, a bare link or a pay
+band because Ticket #537 keeps those fields in the location text. A second definition of "is
+this the Bay Area", fitted to this Source's prose, would be worse than an undercount, because
+the Deck, the Watchlist badge and the Company Profile would then disagree about the product's
+central claim. The undercount is visible in the run's own output and can be improved by
+widening `isBayArea` for everybody, which is the only place it should be improved.
 
 A comment whose first field is not a company name — an edit notice, a sentence, a field with no
 letters in it — is a rejection naming the comment id, and 19 of December's 234 were. A thread

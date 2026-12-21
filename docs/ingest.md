@@ -574,8 +574,8 @@ everything — read by hand on 2026-12-18, and already relied on by News's histo
 
 Each posting yields the company name (the first field, a trailing `(Series B)` dropped), the role
 (the field that names a job, or the whole first line after the company where none does), the
-location text (the fields that are none of the company, the role, a work mode, an employment
-type, a bare link or a pay band, verbatim), the posting's own
+location text (the fields that are none of the company, the role or a work-mode token —
+`REMOTE`, `ONSITE`, `ON-SITE`, `HYBRID` — verbatim), the posting's own
 `news.ycombinator.com/item?id=<comment id>` permalink, and the comment's `created_at`. A first
 field that is an edit notice, a sentence, or has no letters in it is a rejection naming the
 comment id; 19 of December 2026's 234 top-level comments were, and 215 read as a posting.
@@ -611,10 +611,11 @@ run exits non-zero when the search lists no thread, when the thread's response h
 or when the thread yields no postings at all.
 
 `is_bay_area` is derived by `isBayArea` on the location text, the same function every other
-surface uses, and that undercounts here: of December's 215 postings, 32 name a Bay Area place and
-16 are tagged, because free text has no field that is reliably "City, ST". `docs/adr/0037`
-records that as the deliberate limit — one definition of the Bay Area, improved for everybody or
-not at all — rather than fitting a second one to this Source's prose.
+surface uses, and that undercounts here, because free text has no field that is reliably
+"City, ST" and the location text keeps every field that is not the company, the role or a
+work-mode token. `docs/adr/0037` records that as the deliberate limit — one definition of the
+Bay Area, improved for everybody or not at all — rather than fitting a second one to this
+Source's prose.
 
 ## Company identity
 

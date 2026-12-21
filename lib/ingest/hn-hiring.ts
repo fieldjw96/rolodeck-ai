@@ -319,28 +319,52 @@ export function visibleLines(text: string): string[] {
 }
 
 /**
- * A field that says only how or on what terms the work happens, and nothing about where it is or
- * what the job is: the four work-mode tokens the Ticket names, and the words the six
- * `EMPLOYMENT_TYPES` are stated as.
- *
- * Judged over the whole field rather than searched for in it, so a field is one of these only
- * when *every* part of it is, once its parentheticals are dropped and it is split on the
- * separators a poster puts between two of them. "REMOTE (US; East Coast preferred)",
- * "Remote(Canada)", "Hybrid/Remote", "Full-time" and "Full-time W-2" all are; "NYC/SF ONSITE" and
- * "3 days hybrid in San Carlos, CA" are not, because each of those also says where.
+ * The parts of a field, once its parentheticals are dropped and it is split on the separators a
+ * poster puts between two of them. Used to decide whether a whole field is only a work mode, or
+ * only an employment type, rather than searching inside a field that also says where.
  */
-const MODE_OR_TYPE_PART =
-  /^(remote|onsite|on-site|hybrid|full[\s_-]?time|part[\s_-]?time|interns?|internships?|contract|contractor|freelance|temporary|temp)(\s+w-?2)?$/i;
-
-function isModeOrType(field: string): boolean {
-  const parts = field
+function fieldParts(field: string): string[] {
+  return field
     .replace(/\([^()]*\)/g, " ")
     .split(/[/,+&]|\bor\b|\band\b/i)
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
+}
+
+/**
+ * A field that is only a work-mode token the Ticket names (`REMOTE`, `ONSITE`, `ON-SITE`,
+ * `HYBRID`), and nothing about where the work is.
+ *
+ * Judged over the whole field rather than searched for in it, so a field is one of these only
+ * when *every* part of it is. "REMOTE (US; East Coast preferred)", "Remote(Canada)" and
+ * "Hybrid/Remote" all are; "NYC/SF ONSITE" and "3 days hybrid in San Carlos, CA" are not,
+ * because each of those also says where.
+ */
+const WORK_MODE_PART = /^(remote|onsite|on-site|hybrid)$/i;
+
+function isWorkMode(field: string): boolean {
+  const parts = fieldParts(field);
+
+  return parts.length > 0 && parts.every((part) => WORK_MODE_PART.test(part));
+}
+
+/**
+ * A field that states only an employment type, and nothing about where the work is or what the
+ * job is. Read so a role can still be found past "Full-time" or "Intern", and so
+ * `employmentTypeIn` has a field to match; the Ticket's location rule does not drop these from
+ * the location text.
+ *
+ * "Full-time", "Full-time W-2" and "Contract" are; "Contract Engineer" is not, because that
+ * also names a job.
+ */
+const EMPLOYMENT_TYPE_PART =
+  /^(full[\s_-]?time|part[\s_-]?time|interns?|internships?|contract|contractor|freelance|temporary|temp)(\s+w-?2)?$/i;
+
+function isEmploymentTypeField(field: string): boolean {
+  const parts = fieldParts(field);
 
   return (
-    parts.length > 0 && parts.every((part) => MODE_OR_TYPE_PART.test(part))
+    parts.length > 0 && parts.every((part) => EMPLOYMENT_TYPE_PART.test(part))
   );
 }
 
@@ -408,7 +432,7 @@ const COMPENSATION_FIELD = /[$£€¥₹]|\b\d+\s*(?:k|lpa)\b/i;
 /**
  * One posting's fields, read off its first line. Everything the Ticket asks for comes from that
  * one line: the fields after the company are classified, the first that names a job is the role,
- * work modes are dropped, and what is left is the location text verbatim.
+ * work-mode tokens are dropped, and what is left is the location text verbatim.
  */
 type FirstLineFields = {
   readonly companyName: string;
@@ -464,19 +488,18 @@ function companyNameReason(field: string): string | null {
 /**
  * Splits one first line into the company, the role and the location text.
  *
- * The location text is the fields that are none of the company, the role, a work mode or an
- * employment type, joined back with the separator the poster used so each is kept exactly as
- * written. A bare link and a pay band go too.
+ * The location text is the fields that are none of the company, the role or a work-mode token
+ * (`REMOTE`, `ONSITE`, `ON-SITE`, `HYBRID`), joined back with the separator the poster used so
+ * each is kept exactly as written. An employment type, a bare link and a pay band stay in the
+ * location when the line states them there: the Ticket keeps every remaining field verbatim.
  *
- * Those last three — the employment type, the link, the pay band — are dropped beyond what the
- * Ticket's own wording asks for, and deliberately. `is_bay_area` is derived by `isBayArea` from
- * this text, and `isBayArea` reads the city as everything before the first comma, so a location
- * of "San Francisco | Full-time | $199K–$249K" is not a Bay Area location to it and
- * "San Francisco" is. Each of the three is already read as something else, or is plainly not a
- * place, so dropping them costs no statement and is what lets the Bay Area tag be right more
- * often than not. It is still not right always: free text has no field that is reliably
- * "City, ST", and docs/adr/0037 records that as the known limit of this Source rather than
- * papering over it with a second definition of the Bay Area.
+ * Role selection still skips an employment type, a bare link and a pay band, so "Full-time", a
+ * URL or "$150k-$200k" is not read as the job. `is_bay_area` is derived by `isBayArea` from the
+ * location text, and `isBayArea` reads the city as everything before the first comma, so a
+ * location of "San Francisco | Full-time | $199K–$249K" is not a Bay Area location to it.
+ * Free text has no field that is reliably "City, ST", and docs/adr/0037 records that as the
+ * known limit of this Source rather than papering over it with a second definition of the Bay
+ * Area.
  */
 function readFirstLine(
   firstLine: string,
@@ -496,17 +519,20 @@ function readFirstLine(
 
   const rest = fields.slice(1).filter((field) => field.length > 0);
 
-  const notTermsOfWork = (field: string): boolean =>
-    !isModeOrType(field) &&
+  // Role selection skips terms of work that are not a job title. Location keeps every field
+  // that is not the company, the role or a work-mode token, as the Ticket asks.
+  const notRoleCandidate = (field: string): boolean =>
+    !isWorkMode(field) &&
+    !isEmploymentTypeField(field) &&
     !LINK_FIELD.test(field) &&
     !COMPENSATION_FIELD.test(field);
 
   const roleIndex = rest.findIndex(
-    (field) => notTermsOfWork(field) && ROLE_WORDS.test(field),
+    (field) => notRoleCandidate(field) && ROLE_WORDS.test(field),
   );
 
   const location = rest
-    .filter((field, index) => index !== roleIndex && notTermsOfWork(field))
+    .filter((field, index) => index !== roleIndex && !isWorkMode(field))
     .join(" | ");
 
   return {
