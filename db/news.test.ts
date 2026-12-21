@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { NEWS_DISPLAY_THRESHOLD } from "../lib/news/match";
@@ -18,12 +19,14 @@ import {
   type NewsArticleInput,
   type NewsCandidate,
 } from "./news";
+import { rescoreNewsItemsOnce } from "./news-match-rescore";
 import { asUser } from "./rls";
 import {
   newsArticles,
   newsItems,
   newsProfileCoverage,
   newsProfileSiteRecovery,
+  oneTimeBackfills,
   profiles,
   swipes,
   type SwipeDecision,
@@ -109,6 +112,7 @@ beforeEach(async () => {
   await scratch.db.delete(newsProfileSiteRecovery);
   await scratch.db.delete(swipes);
   await scratch.db.delete(profiles);
+  await scratch.db.delete(oneTimeBackfills);
 });
 
 describe("persistNewsArticles", () => {
@@ -1015,6 +1019,155 @@ describe("readNewsForProfile", () => {
 
     expect(
       await readNewsForProfile(scratch.db, { userId: JACK, profileId: id! }),
+    ).toEqual([]);
+  });
+});
+
+/**
+ * Ticket #534: the AgentJam Launch HN post, stored against Simplify at or above
+ * `NEWS_DISPLAY_THRESHOLD` by a run under the old matcher, before `lib/news/match.ts` stopped a
+ * sentence- or list-initial capital from counting as a proper-noun mention on its own. Re-running
+ * News does not re-score it — `fetchNewsForTheCatalogue` only scores a stored article against a
+ * Company Profile already covered on the run that first sees *that Profile*, not on every later
+ * run — so what stops it from showing is `rescoreNewsItemsOnce` in `db/news-match-rescore.ts`,
+ * exercised here exactly as `scripts/backfill-plain-visible-text.ts` calls it.
+ */
+describe("the Ticket #534 news match rescore", () => {
+  const AGENTJAM_LAUNCH_HN_TITLE =
+    "Launch HN: AgentJam (YC W25) – Allow your agent to speak to any agent on the web";
+  const AGENTJAM_LAUNCH_HN_STANDFIRST =
+    "AgentJam allows you to build agents significantly faster by giving agents the ability " +
+    "to delegate work to purpose-built, production ready agents. Here are several ways you " +
+    "can use AgentJam: 1. Add new capabilities to your agents: delegate the work to another " +
+    "agent on its own. 2. Simplify OAuth handling for agents: Adding an integration with " +
+    "Google Workspace means going through Google's CASA assessment, which costs $500+.";
+
+  it("stops showing once it is re-scored, although News never re-scores it on its own", async () => {
+    const [simplify] = await seedProfiles(scratch.db, {
+      count: 1,
+      sector: "developer-tools",
+    });
+    await scratch.db
+      .update(profiles)
+      .set({ name: "Simplify" })
+      .where(eq(profiles.id, simplify!));
+    await swipe(simplify!);
+    // Already covered: News searched Hacker News for Simplify once before, which is why a plain
+    // re-run would not search for this post again either.
+    await recordNewsCoverage(scratch.db, [simplify!]);
+
+    // The row as the old matcher stored it: at or above the threshold, on the strength of the
+    // sentence-initial "Simplify" alone.
+    await scratch.db.insert(newsItems).values({
+      profileId: simplify!,
+      title: AGENTJAM_LAUNCH_HN_TITLE,
+      description: AGENTJAM_LAUNCH_HN_STANDFIRST,
+      url: "https://news.ycombinator.com/item?id=50891739",
+      publishedAt: new Date(FIRST_PUBLISHED),
+      sourceName: "Hacker News",
+      confidence: NEWS_DISPLAY_THRESHOLD,
+    });
+
+    expect(
+      (
+        await readNewsForProfile(scratch.db, {
+          userId: JACK,
+          profileId: simplify!,
+        })
+      ).map((item) => item.title),
+    ).toEqual([AGENTJAM_LAUNCH_HN_TITLE]);
+
+    const report = await rescoreNewsItemsOnce(scratch.db);
+
+    expect(report).not.toBeNull();
+    expect(report?.rescored).toBe(1);
+    expect(
+      await readNewsForProfile(scratch.db, {
+        userId: JACK,
+        profileId: simplify!,
+      }),
+    ).toEqual([]);
+
+    // The row itself still exists — still above zero, just below the threshold — because the
+    // rule the matcher's own fix changed is the mention's strength, not its presence.
+    const [row] = await scratch.db
+      .select({ confidence: newsItems.confidence })
+      .from(newsItems)
+      .where(eq(newsItems.profileId, simplify!));
+    expect(row?.confidence).toBeGreaterThan(0);
+    expect(row?.confidence).toBeLessThan(NEWS_DISPLAY_THRESHOLD);
+  });
+
+  it("does not show a stored pair that re-scores to exactly zero, which persistNewsItems alone could never lower a row to", async () => {
+    const [quiet] = await seedProfiles(scratch.db, { count: 1 });
+    await scratch.db
+      .update(profiles)
+      .set({ name: "Quietco" })
+      .where(eq(profiles.id, quiet!));
+    await swipe(quiet!);
+    await recordNewsCoverage(scratch.db, [quiet!]);
+
+    // Never names Quietco at all — the pair this run's stored score should never have survived,
+    // whatever wrote it.
+    await scratch.db.insert(newsItems).values({
+      profileId: quiet!,
+      title: "Five unrelated startups to watch this year",
+      description: "None of them are named here.",
+      url: "https://news.example/articles/unrelated",
+      publishedAt: new Date(FIRST_PUBLISHED),
+      sourceName: "The Example Times",
+      confidence: NEWS_DISPLAY_THRESHOLD,
+    });
+
+    const report = await rescoreNewsItemsOnce(scratch.db);
+
+    expect(report?.removed).toBe(1);
+    expect(
+      await readNewsForProfile(scratch.db, {
+        userId: JACK,
+        profileId: quiet!,
+      }),
+    ).toEqual([]);
+    // Removed outright, not merely hidden: `news_items` holds no zero-scored pairs by design.
+    expect(await scratch.db.select().from(newsItems)).toEqual([]);
+  });
+
+  it("stops showing on every Sibling of the company, not only the row's own Profile", async () => {
+    const [ycSibling, showHnSibling] = await seedSiblings(scratch.db, {
+      name: "Simplify",
+      sources: [
+        { source: "ycombinator", sector: "developer-tools" },
+        { source: "show-hn", sector: "developer-tools" },
+      ],
+    });
+    // Kept under the Sibling the post was never attributed to, which is the row
+    // `readNewsForProfile` joins to by `company_id` rather than by the article's own `profile_id`.
+    await swipe(showHnSibling!);
+    await recordNewsCoverage(scratch.db, [ycSibling!, showHnSibling!]);
+
+    await scratch.db.insert(newsItems).values({
+      profileId: ycSibling!,
+      title: AGENTJAM_LAUNCH_HN_TITLE,
+      description: AGENTJAM_LAUNCH_HN_STANDFIRST,
+      url: "https://news.ycombinator.com/item?id=50891739",
+      publishedAt: new Date(FIRST_PUBLISHED),
+      sourceName: "Hacker News",
+      confidence: NEWS_DISPLAY_THRESHOLD,
+    });
+
+    await rescoreNewsItemsOnce(scratch.db);
+
+    expect(
+      await readNewsForProfile(scratch.db, {
+        userId: JACK,
+        profileId: showHnSibling!,
+      }),
+    ).toEqual([]);
+    expect(
+      await readNewsForProfile(scratch.db, {
+        userId: JACK,
+        profileId: ycSibling!,
+      }),
     ).toEqual([]);
   });
 });
