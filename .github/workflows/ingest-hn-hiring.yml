@@ -1,0 +1,44 @@
+# Monthly: Hacker News posts one "Ask HN: Who is hiring?" thread a month, at 15:00-16:00 UTC on
+# the first working day of it, so there is exactly one new thing to read a month and reading it
+# more often would re-read the same thread. See docs/ingest.md's "Scheduled runs" and
+# docs/adr/0037.
+#
+# On the 2nd rather than the 1st: December 2026's thread was posted at 16:01 UTC on 1 December,
+# and this run is at 09:20 UTC, so a run on the 1st would read November's thread and then close
+# every posting in it again a day later. The 2nd reads the current month's.
+#
+# Not later in the day: `ingest-freshness.yml` runs at 16:10 UTC and
+# `scripts/freshness-workflow.test.ts` holds it to being at least `SCHEDULE_GRACE_MS` — six
+# hours — after the last Source of the day, so a Source past 10:10 UTC would be judged a day late
+# for no reason anybody chose.
+#
+# A run that attaches no posting to any Company Profile is not a failure: most of the thread is
+# companies the Catalogue does not hold. What fails the run is the search listing no thread, the
+# thread's response having changed shape, or the thread yielding no postings at all — see
+# `readHnHiring` in lib/ingest/hn-hiring-run.ts.
+
+name: Ingest - Hacker News Who is hiring
+
+on:
+  schedule:
+    - cron: "20 9 2 * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: ingest-hn-hiring
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  ingest:
+    uses: ./.github/workflows/ingest-run.yml
+    with:
+      source-name: hn-hiring
+      npm-script: ingest:hn-hiring
+    secrets:
+      # The only credential this needs. Open roles are Catalogue, so there is no User for it to
+      # be told about.
+      ROLODECK_INGEST_DATABASE_URL: ${{ secrets.ROLODECK_INGEST_DATABASE_URL }}

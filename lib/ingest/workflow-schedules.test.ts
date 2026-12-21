@@ -208,6 +208,23 @@ describe("this repository's own workflows", () => {
   });
 
   /**
+   * The monthly HN "Who is hiring?" thread is a Source by this module's one definition too, so
+   * the freshness check watches it with no list anywhere to add it to. This asserts the workflow
+   * Ticket #537 / docs/adr/0037 adds is actually read as one, rather than trusting that it
+   * reads like the others.
+   */
+  it("reads the HN Who is hiring workflow as a Source with a monthly cron", async () => {
+    const hnHiring = ingestSources(
+      await readFiles([".github/workflows"], [".yml", ".yaml"]),
+    ).find((source) => source.name === "hn-hiring");
+
+    expect(hnHiring).toMatchObject({
+      workflowPath: ".github/workflows/ingest-hn-hiring.yml",
+    });
+    expect(hnHiring?.crons).toEqual(["20 9 2 * *"]);
+  });
+
+  /**
    * The Retired Sources of docs/adr/0025, held here rather than against a list: a Source is a
    * caller of `ingest-run.yml` and nothing else, so the way to stop running one is to delete its
    * caller — which also takes it out of the freshness check, since a Source with no cron has no

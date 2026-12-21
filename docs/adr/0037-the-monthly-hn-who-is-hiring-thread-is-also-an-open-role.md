@@ -85,7 +85,7 @@ setting `closed_at`**, exactly as docs/adr/0029 requires, and never deleted. So 
 still say a company was hiring in November, and **`rolodeck_ingest` gains no privilege at all**:
 it already holds `SELECT`, `INSERT` and `UPDATE`-by-column on `job_postings` from migration
 `0021_open_roles`, the one delete right it holds anywhere is still `event_attendances`', and
-`db/testing/ingest-role-check.sql` is unchanged. Migration `0029_hacker_news_hiring` widens two
+`db/testing/ingest-role-check.sql` is unchanged. Migration `0030_hacker_news_hiring` widens two
 check constraints and does nothing else.
 
 The close is scoped to this provider and to nothing else. Not to a Company Profile, the way

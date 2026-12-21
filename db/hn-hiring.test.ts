@@ -15,7 +15,7 @@ import { createScratchDb, type ScratchDb } from "./testing/scratch-db";
 
 /**
  * The Hacker News "Who is hiring?" write path, run as the ingest role against real Postgres, so
- * migration 0029's widened `provider` check, the column grants migration 0021 made and the RLS
+ * migration 0030's widened `provider` check, the column grants migration 0021 made and the RLS
  * policies are all exercised rather than described. See docs/adr/0037.
  */
 
@@ -374,7 +374,7 @@ describe("storing one reading of the thread", () => {
     const profileId = await profile({ name: "Acme" });
     await scratch.reset();
 
-    // Migration 0029 widened the check to the four providers and no more.
+    // Migration 0030 widened the check to the four providers and no more.
     await scratch.client.query(
       "insert into job_postings (profile_id, provider, external_id, title, employment_type, is_internship, is_bay_area, url) values ($1, 'hacker-news', '1', 'A role', 'unknown', false, false, 'https://news.ycombinator.com/item?id=1')",
       [profileId],

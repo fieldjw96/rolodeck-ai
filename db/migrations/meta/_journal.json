@@ -206,10 +206,10 @@
       "breakpoints": true
     },
     {
-      "idx": 29,
+      "idx": 30,
       "version": "7",
       "when": 1797584566628,
-      "tag": "0029_hacker_news_hiring",
+      "tag": "0030_hacker_news_hiring",
       "breakpoints": true
     }
   ]

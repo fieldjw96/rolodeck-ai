@@ -592,7 +592,7 @@ so those are dropped before any of this (`APPLICATION_HOSTS`), on top of the pla
 What is written is a `job_postings` row keyed on `(hacker-news, <comment id>)` and **no
 `job_boards` row at all**: the thread is nobody's board. A posting an earlier month's thread
 carried and the latest does not is closed by setting `closed_at`, never deleted, so
-`rolodeck_ingest` gains no privilege — migration `0029_hacker_news_hiring` widens two check
+`rolodeck_ingest` gains no privilege — migration `0030_hacker_news_hiring` widens two check
 constraints and nothing else.
 
 Fixtures are the two responses, captured with `curl` from the URL in each one's `.meta.json` and
