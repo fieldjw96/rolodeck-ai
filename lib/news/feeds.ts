@@ -58,6 +58,15 @@ export type NewsFeed = {
  * gives `anthropic-ai`, `ClaudeBot` and `Claude-Web` `Disallow: /`, so captures are taken by
  * hand rather than by a Claude Run. Feeds are committed as `news-feed-techcrunch.xml` and
  * `news-feed-techcrunch-y-combinator.xml`, fetched with `curl` and unedited.
+ *
+ * SiliconANGLE's `robots.txt` was checked with `curl` on 2026-12-12: `User-agent: *` with an
+ * empty `Disallow:`, so `/feed/` is open to any agent. SiliconANGLE's terms of use at
+ * https://siliconangle.com/terms-of-use/ state: "You must not: … Reproduce, duplicate or copy
+ * material … Redistribute content from SiliconANGLE Media Inc. (unless content is specifically
+ * made for redistribution)." This Ticket rests on reading the published RSS feed as content made
+ * for redistribution, and on News storing only the headline, the feed's own description, the
+ * publication name and the link, linking out to the article. That judgement is recorded here
+ * so a reviewer can disagree with it.
  */
 export const NEWS_FEEDS: readonly NewsFeed[] = [
   {
@@ -69,6 +78,11 @@ export const NEWS_FEEDS: readonly NewsFeed[] = [
     name: "techcrunch-y-combinator",
     publication: "TechCrunch",
     url: "https://techcrunch.com/tag/y-combinator/feed/",
+  },
+  {
+    name: "siliconangle",
+    publication: "SiliconANGLE",
+    url: "https://siliconangle.com/feed/",
   },
 ];
 
