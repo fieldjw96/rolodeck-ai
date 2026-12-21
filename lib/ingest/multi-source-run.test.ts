@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IngestReport } from "../../db/ingest";
 import {
+  combineSourceRuns,
   describeEmptySources,
   emptySources,
   type SourceRun,
@@ -53,6 +54,56 @@ describe("emptySources", () => {
 
   it("does not name a Source whose write was a healthy re-run, all updates and no inserts", () => {
     expect(emptySources([run("angelpad", { updated: 9 })])).toEqual([]);
+  });
+});
+
+/**
+ * Berkeley SkyDeck (Ticket #536) runs seven batch pages that all write `berkeley-skydeck`, so
+ * `emptySources` must judge what all seven wrote together, not page by page.
+ */
+describe("combineSourceRuns", () => {
+  it("sums one Source's reports across several pages into one", () => {
+    expect(
+      combineSourceRuns([
+        run("berkeley-skydeck", { inserted: 24 }),
+        run("berkeley-skydeck", { inserted: 0, updated: 21 }),
+        run("berkeley-skydeck", { rejected: 1 }),
+      ]),
+    ).toEqual([
+      run("berkeley-skydeck", { inserted: 24, updated: 21, rejected: 1 }),
+    ]);
+  });
+
+  it("a page that wrote nothing does not empty the Source when another page did", () => {
+    expect(
+      emptySources(
+        combineSourceRuns([
+          run("berkeley-skydeck", { inserted: 24 }),
+          run("berkeley-skydeck"),
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("names the Source empty only when every one of its pages wrote nothing", () => {
+    expect(
+      emptySources(
+        combineSourceRuns([run("berkeley-skydeck"), run("berkeley-skydeck")]),
+      ),
+    ).toEqual(["berkeley-skydeck"]);
+  });
+
+  it("leaves a Source that appears once, and the order Sources first appear in, unchanged", () => {
+    expect(
+      combineSourceRuns([
+        run("south-park-commons", { inserted: 12 }),
+        run("berkeley-skydeck", { inserted: 1 }),
+        run("berkeley-skydeck", { inserted: 2 }),
+      ]),
+    ).toEqual([
+      run("south-park-commons", { inserted: 12 }),
+      run("berkeley-skydeck", { inserted: 3 }),
+    ]);
   });
 });
 
