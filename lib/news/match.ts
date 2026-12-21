@@ -237,10 +237,30 @@ function namePattern(name: string): RegExp {
 }
 
 /**
+ * A sentence- or list-item-ending mark, directly before only whitespace: "own. " or "own.
+ * 2. ". A mention right after one of these is capitalised because its *position* demands it,
+ * the same way the first word of any ordinary sentence is — "2. Simplify OAuth handling for
+ * agents" capitalises "Simplify" whether or not the sentence is about a company by that name.
+ */
+const SENTENCE_OR_LIST_START = /(?:[.!?]|\d+[.)])\s*$/;
+
+/**
+ * Whether the text immediately before `index` reads as a sentence or list item beginning,
+ * rather than the field's own first word. The field's start is exempted: a headline or
+ * standfirst conventionally opens by naming its subject ("Ramp raises $150 million…"), which is
+ * the ordinary case every mention-strength test below already relies on, and is not the
+ * sentence-initial ambiguity this guards against.
+ */
+function isSentenceInitial(text: string, index: number): boolean {
+  return index > 0 && SENTENCE_OR_LIST_START.test(text.slice(0, index));
+}
+
+/**
  * How strongly `text` mentions `name`: 1 for a proper-noun mention, a fraction for a lower-case
  * one, 0 for none. A mention is a proper noun when it is spelled exactly as the Company Profile
- * spells it, or starts with a capital — which is also what a sentence-initial "Ramp up" does,
- * and is why a title mention alone never reaches the threshold.
+ * spells it, or starts with a capital — unless that capital is only a sentence or list item's
+ * own first letter, which is no stronger a signal than the lower-case mention a mid-sentence
+ * ordinary word would leave, per `isSentenceInitial`.
  */
 function mentionStrength(name: string, text: string): number {
   let strength = 0;
@@ -248,11 +268,11 @@ function mentionStrength(name: string, text: string): number {
   for (const match of text.matchAll(namePattern(name))) {
     const mention = match[0];
     const first = mention.charAt(0);
-
-    if (
+    const properNoun =
       mention === name.trim() ||
-      (first !== first.toLowerCase() && first === first.toUpperCase())
-    ) {
+      (first !== first.toLowerCase() && first === first.toUpperCase());
+
+    if (properNoun && !isSentenceInitial(text, match.index ?? 0)) {
       return 1;
     }
 
