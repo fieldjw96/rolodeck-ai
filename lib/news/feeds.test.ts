@@ -305,4 +305,35 @@ describe("parseNewsFeed, TechCrunch feeds", () => {
       ).toBe(true);
     }
   });
+
+  it("parses the SiliconANGLE feed with zero rejections", async () => {
+    const { xml } = await readNewsFeedFixture("siliconangle");
+    const SILICONANGLE: NewsFeed = {
+      name: "siliconangle",
+      publication: "SiliconANGLE",
+      url: "https://siliconangle.com/feed/",
+    };
+    const result = parseNewsFeed(SILICONANGLE, xml);
+
+    expect(result.success).toBe(true);
+
+    if (result.success) {
+      expect(result.rejections).toEqual([]);
+      expect(result.articles.length).toBeGreaterThan(0);
+      expect(
+        result.articles.every(
+          (article) => article.sourceName === "SiliconANGLE",
+        ),
+      ).toBe(true);
+      expect(
+        result.articles.every(
+          (article) =>
+            article.title.length > 0 &&
+            article.url.startsWith("http") &&
+            article.publishedAt instanceof Date &&
+            !isNaN(article.publishedAt.getTime()),
+        ),
+      ).toBe(true);
+    }
+  });
 });
