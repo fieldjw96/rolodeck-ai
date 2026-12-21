@@ -1,0 +1,15 @@
+-- Ticket #534: `lib/news/match.ts`'s `mentionStrength` no longer treats a mention right after
+-- sentence- or list-ending punctuation as a proper noun merely for being capitalised there, which
+-- is what let the AgentJam Launch HN post clear `NEWS_DISPLAY_THRESHOLD` against Company Profile
+-- "Simplify" on the strength of the ordinary sentence "2. Simplify OAuth handling for agents:".
+--
+-- Carries no schema change, the same reason migrations `0026` and `0027` did not: `one_time_
+-- backfills` already exists (migration `0025_plain_visible_text_backfill_once`), and
+-- `scripts/backfill-plain-visible-text.ts` — `db:migrate`'s own next step — now also calls
+-- `rescoreNewsItemsOnce`, which writes the `news-match-rescore-v1` marker
+-- (`NEWS_MATCH_RESCORE_V1` in `db/news-match-rescore.ts`) once it has re-scored every stored
+-- `news_items` row against the fixed matcher, updating a row whose new score is still positive
+-- and deleting one whose new score is exactly zero — `news_items` holds no zero-scored pairs by
+-- design (docs/adr/0022), and nothing else would ever lower an existing row to match that rule.
+-- This file exists purely as a dated place in `db/migrations/` recording when that re-score ran,
+-- the same way migration `0025` did for the original plain-visible-text backfill.
