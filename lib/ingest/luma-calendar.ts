@@ -127,11 +127,13 @@ export const LUMA_CALENDARS: readonly LumaCalendar[] = [
     url: "https://luma.com/frontiertower",
   },
   {
-    // A named Bay Area calendar that curates startup community Events in the region, with
-    // company organizers including Finch.AI, AWS Builder Loft, Fetch.ai Innovation Lab, Alumni
-    // Ventures and Catalyst Bay. Satisfies all three clauses of ADR 0030: named, Bay Area, and
-    // company organizers. As captured on 2026-12-18 it lists 20 upcoming Events, 18 of which
-    // state an Organization organizer.
+    // A named Bay Area calendar that curates startup community Events in the region. What
+    // attendeesOf keeps are its Organization organizers — Finch.AI, Alumni Ventures Events,
+    // Pilot, Founders Common, House of 434, The Healthcare Community and the calendar's own
+    // brand — not Person-typed accounts whose display names look like companies (AWS Builder
+    // Loft, Fetch.ai Innovation Lab, Catalyst Bay). Satisfies all three clauses of ADR 0030:
+    // named, Bay Area, and company organizers. As captured on 2026-12-18 it lists 20 upcoming
+    // Events, 18 of which state an Organization organizer.
     source: "luma-bay-area-founders-club",
     url: "https://luma.com/bayareafoundersclub",
   },
