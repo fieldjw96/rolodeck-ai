@@ -111,25 +111,45 @@ with a `db/fixtures/show-hn-<slug>.meta.json` beside it recording `query` and `c
 part of `npm test` or CI for that reason: it needs `ROLODECK_INGEST_DATABASE_URL`, and it exits
 non-zero if it inserts nothing.
 
-`scripts/ingest-accelerator-batches.ts` runs four further Sources, each a single server-rendered
-page parsed and nothing else: South Park Commons (`lib/ingest/south-park-commons.ts`), AngelPad
-(`lib/ingest/angelpad.ts`), Pear VC (`lib/ingest/pear.ts`, Ticket #401) and Afore Capital
-(`lib/ingest/afore.ts`, Ticket #403). South Park Commons and AngelPad admit every company at
-the same point — a fellowship pick, a batch's demo day — so both record `stage: "pre-seed"` for
-everything and attribute it `enriched` rather than read it off the page. Pear and Afore are
-different: each page states the round a company entered at, so `parsePearPortfolio` and
-`parseAforePortfolio` read it through `stageFromRoundName` and attribute it `scraped`, falling
-back to `not-stated` (`enriched`) only for an entry that names none — which, in the 30 Nov 2026
-Afore capture, is every entry, because every one of its stage badges carries
+`scripts/ingest-accelerator-batches.ts` runs five further Sources, each a server-rendered page
+(or, for one, seven of them) parsed and nothing else: South Park Commons
+(`lib/ingest/south-park-commons.ts`), AngelPad (`lib/ingest/angelpad.ts`), Pear VC
+(`lib/ingest/pear.ts`, Ticket #401), Afore Capital (`lib/ingest/afore.ts`, Ticket #403) and
+Berkeley SkyDeck (`lib/ingest/skydeck.ts`, Ticket #536). South Park Commons and AngelPad admit
+every company at the same point — a fellowship pick, a batch's demo day — so both record
+`stage: "pre-seed"` for everything and attribute it `enriched` rather than read it off the page.
+Pear and Afore are different: each page states the round a company entered at, so
+`parsePearPortfolio` and `parseAforePortfolio` read it through `stageFromRoundName` and attribute
+it `scraped`, falling back to `not-stated` (`enriched`) only for an entry that names none — which,
+in the 30 Nov 2026 Afore capture, is every entry, because every one of its stage badges carries
 `w-condition-invisible`. An entry whose page states it has exited — AngelPad's `data-filter`
 carrying `exited`, Pear's `.stages-area` carrying `Acquired` or `IPO`, Afore's `.aquire_tag`
 carrying the acquirer's name or a visible `ipo` stage — is a rejection, not a Profile, naming
-the field that said so. `npm run ingest:accelerators` runs all four live and writes through
+the field that said so.
+
+Berkeley SkyDeck states no round at all, so every entry gets `stage: "not-stated"`, `enriched`,
+the same as South Park Commons and AngelPad — and, per ADR 0015 and the Ticket, `.connect_item`'s
+own `series-a-badge` and `series-b-badge` classes are never read as one, because neither carries
+visible text saying what it means. `parseSkyDeckBatch` reads one batch page — `.demo_day_item_heading`'s
+`h6` for the name, the `a.demo_day_button_item` whose own text is `WEBSITE` (not its sibling
+`CONTACT`) for the website, `.demo_day_show_more .content-show-more` for the description, and
+`.demo_day_item_country`'s own text, after its first dash, for a sector mapped the same way every
+other Source's raw text is. `.demo_day_item_country` states a country, or several, and never a
+city, so `location` is left absent for every SkyDeck Profile — ADR 0034 treats that as unknown
+rather than as known to be outside the Bay Area. `scripts/ingest-accelerator-batches.ts` runs
+batches 16 through 22 — the ones SkyDeck serves as server-rendered HTML as of 12 Dec 2026, batches
+14 and 15 list no companies at all, and `/batch23/` was a 404 — all seven writing the one Source
+`berkeley-skydeck`; `combineSourceRuns` in `lib/ingest/multi-source-run.ts` is what lets the
+run's empty-Source check judge those seven together rather than apart, so one listing nothing
+does not fail the run and all seven doing so does.
+
+`npm run ingest:accelerators` runs all five live and writes through
 `ROLODECK_INGEST_DATABASE_URL`; their fixtures are captured the same way as YC's own page:
 
 ```
 curl https://pear.vc/companies/ -o db/fixtures/pear-companies.html
 curl https://www.afore.vc/portfolio -o db/fixtures/afore-portfolio.html
+curl https://skydeck.berkeley.edu/batch16/ -o db/fixtures/skydeck-batch16.html
 ```
 
 with a `.meta.json` beside each recording `sourceUrl` and `capturedAt`.
