@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
+import { sectorSchema } from "../../db/profile-input";
 import {
   MATCH_WEIGHTS,
   NEWS_DISPLAY_THRESHOLD,
@@ -10,6 +11,42 @@ import {
 
 const RAMP: MatchSubject = { name: "Ramp", sector: "fintech" };
 const MERCURY: MatchSubject = { name: "Mercury", sector: "fintech" };
+
+/**
+ * Ticket #534: the Launch HN post for AgentJam (YC W25), Hacker News item 50891739, published
+ * 14 Dec 2026. Its title never says "Simplify"; its standfirst — the post body, run through the
+ * same HTML-stripping, entity-decoding and whitespace-collapsing `lib/news/launch-hn.ts`
+ * applies before anything scores it — says it exactly once, opening the second item of a
+ * numbered list: "...delegate tasks on its own. 2. Simplify OAuth handling for agents: Adding
+ * an integration...". That capital "S" is the list item's own first letter, not evidence this
+ * post is about a company named Simplify.
+ */
+const AGENTJAM_LAUNCH_HN_TITLE =
+  "Launch HN: AgentJam (YC W25) – Allow your agent to speak to any agent on the web";
+const AGENTJAM_LAUNCH_HN_STANDFIRST =
+  "I’m Archit, and I created AgentJam ( https://agentjam.com ), which is a network that " +
+  "allows any agent to discover, message, and pay other agents for work. Demo: " +
+  "https://www.youtube.com/watch?v=tOZc3SI-F5w I built AgentJam because I got tired of " +
+  "trying to make every agent an all powerful superagent with hundreds of different skills, " +
+  "tools, evals, sandbox configs, and oauth integrations. It felt like I was forced to build " +
+  "an agent that was either not capable, or spend far too much time rebuilding features " +
+  "other agents already have. AgentJam allows you to build agents significantly faster by " +
+  "giving agents the ability to delegate work to purpose-built, production ready agents. " +
+  "Here are several ways you can use AgentJam: 1. Add new capabilities to your agents: If " +
+  "you’re building a support agent, for example, and you want to give it the ability to " +
+  "inspect app logs and implement a code fix when a customer encounters a bug, the support " +
+  "agent can just delegate the work to the agentjam/factory agent, which integrates with " +
+  "Grafana, Sentry, PostHog, DataDog, and GitHub to root cause the issue and put up a PR " +
+  "with the fix. You can choose to either delegate tasks to other agents explicitly, or give " +
+  "your agent the AgentJam toolset, which enables it to discover agents and delegate tasks " +
+  "on its own. 2. Simplify OAuth handling for agents: Adding an integration with Google " +
+  "Workspace (gmail, google calendar, google drive) in your agent today means going through " +
+  "Google’s CASA assessment, which costs $500+, requires several weeks of evidence " +
+  "documentation, and has compliance requirements. Rather than doing this yourself, you can " +
+  "just delegate work to agents like agentjam/mail, which handles authentication, " +
+  "compliance, and the full gmail integration. You never need to create your own OAuth " +
+  "client or manage OAuth tokens, that’s handled entirely by the mail agent. 3. Schedule " +
+  "tasks: Tasks can be scheduled either on an interval or when a certain event occurs.";
 
 describe("scoreNewsMatch", () => {
   it("scores an obvious match — the name in the headline, the Sector's own terms, and funding news — above the threshold", () => {
@@ -194,5 +231,37 @@ describe("scoreNewsMatch", () => {
 
     expect(score).toBeGreaterThan(NEWS_DISPLAY_THRESHOLD);
     expect(score).toBeLessThanOrEqual(1);
+  });
+
+  it("never scores the AgentJam Launch HN post as being about Simplify, in any Sector", () => {
+    const article = {
+      title: AGENTJAM_LAUNCH_HN_TITLE,
+      description: AGENTJAM_LAUNCH_HN_STANDFIRST,
+    };
+
+    for (const sector of sectorSchema.options) {
+      const score = scoreNewsMatch({ name: "Simplify", sector }, article);
+      expect(score).toBeLessThan(NEWS_DISPLAY_THRESHOLD);
+    }
+  });
+
+  it("still shows genuine News about Simplify, with the Sector and company-context evidence already counted as a match", () => {
+    const simplify: MatchSubject = { name: "Simplify", sector: "fintech" };
+
+    // "Simplify" mid-sentence, not at the start of the headline, so a reader who only fixed the
+    // sentence-initial false positive could not have broken this by accident: the name here
+    // carries exactly the evidence `MATCH_WEIGHTS` already treats as a match today.
+    const score = scoreNewsMatch(simplify, {
+      title:
+        "Backed by Y Combinator, Simplify raises $10 million to automate expense cards for banks",
+      description: null,
+    });
+
+    expect(score).toBe(
+      MATCH_WEIGHTS.titleMention +
+        MATCH_WEIGHTS.strongSectorEvidence +
+        MATCH_WEIGHTS.companyContext,
+    );
+    expect(score).toBeGreaterThanOrEqual(NEWS_DISPLAY_THRESHOLD);
   });
 });
