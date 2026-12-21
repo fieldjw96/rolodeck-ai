@@ -55,7 +55,7 @@ export type LumaCalendar = {
  * calendars — those are a general crawl by another name and were rejected on that ground when
  * this Source was one calendar.
  *
- * **The rule for adding a fifth is docs/adr/0030**, which is its home: a *named* Bay Area
+ * **The rule for adding another is docs/adr/0030**, which is its home: a *named* Bay Area
  * calendar whose Events state an `organizer` that is a company. That ADR says why each clause
  * does work, and records the one amendment to it — Cerebral Valley's curated cross-host list,
  * `lib/ingest/cerebral-valley.ts`, which is not a Luma calendar and is not in the list below.
@@ -66,7 +66,7 @@ export type LumaCalendar = {
  * accounts of one thing was its own decision rather than a thing to do inside "write the row",
  * and it is now taken, on the read side, by `resolveEvents` in `lib/ingest/event-identity.ts`.
  * Each calendar keeps its own row, its own provenance and its own re-runs; what changed is what a
- * reader is shown. As captured, exactly one of the 69 Events across these four calendars is
+ * reader is shown. As captured, exactly one of the 89 Events across these five calendars is
  * cross-listed.
  *
  * A note on yield, which the rule deliberately does not make a condition: a calendar that
