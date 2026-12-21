@@ -117,14 +117,15 @@ function parseEntry(entryHtml: string, capture: Capture): SkyDeckEntryResult {
 
   // `.demo_day_item_country` states a country or countries and, after a dash, a sector — never
   // a city (see docs/adr/0034 and the module comment on `location`, which this never reads).
+  // A line with no dash at all is country-only: the sector is absent, not the country name
+  // itself fed to the table (which would map "USA" or "USA/Canada" as if they were labels).
   // Where the label itself is a slash-separated list, `sectorFromTags` takes the first part that
   // maps, the same rule #392 reads YC's own tags by; see `lib/ingest/sector.ts`.
   const countryText = plainVisibleText(
     COUNTRY_PATTERN.exec(entryHtml)?.[1] ?? "",
   );
   const dashAt = countryText.search(DASH_PATTERN);
-  const rawSector =
-    dashAt === -1 ? countryText : countryText.slice(dashAt + 1).trim();
+  const rawSector = dashAt === -1 ? "" : countryText.slice(dashAt + 1).trim();
 
   const { sector, outcome: sectorOutcome } = sectorFromTags(
     rawSector.split("/"),

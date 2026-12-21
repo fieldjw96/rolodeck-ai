@@ -318,6 +318,21 @@ describe("parseSkyDeckBatch, against pages that have changed shape", () => {
     expect(batch.profiles[0]?.attribution.sector.provenance).toBe("enriched");
   });
 
+  it("treats a dash-less country line as no sector, not as a sector label named after the country", () => {
+    // "USA" and "USA/Canada" are countries the page states without a sector. Feeding either
+    // into `sectorFromTags` would treat the country (or its slash-split parts) as industry
+    // labels; the dash is what separates the two halves of the line.
+    for (const country of ["USA", "USA/Canada", "Turkey"] as const) {
+      const batch = parseSkyDeckBatch(entry({ country }), CAPTURE);
+
+      expect(batch.rejections).toEqual([]);
+      expect(batch.profiles[0]?.input.sector).toBe("other");
+      expect(batch.profiles[0]?.attribution.sector.provenance).toBe("enriched");
+      expect(batch.fallthrough.absent).toBe(1);
+      expect(batch.fallthrough.unmapped.size).toBe(0);
+    }
+  });
+
   it("maps a slash-separated sector label, taking the first part the table covers", () => {
     const batch = parseSkyDeckBatch(
       entry({ country: "USA/UK – BioTech/MedTech" }),

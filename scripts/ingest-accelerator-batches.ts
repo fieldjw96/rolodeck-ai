@@ -58,6 +58,12 @@ import {
  *   client. This run makes exactly one request to `www.afore.vc`: `/portfolio` itself, never
  *   the `?6e013cc4_page=N` pagination Finsweet's own CMS Load widget calls client-side, which
  *   returns the same hundred server-rendered entries this Source already has (see `afore.ts`).
+ * - Berkeley SkyDeck, checked 12 Dec 2026 per Ticket #536: `skydeck.berkeley.edu/robots.txt`
+ *   disallows only `/wp-admin/` (with `/wp-admin/admin-ajax.php` allowed), so every `/batchN/`
+ *   page this Source fetches is unrestricted. `skydeck.berkeley.edu/terms-of-use` is a 404, so
+ *   no terms restrict automated access either. This run makes exactly seven requests to
+ *   `skydeck.berkeley.edu`, one per batch page — never the portfolio page, the Algolia index,
+ *   or SkyDeck's Consider-powered jobs board.
  * - HF0 and Alchemist: see below — both were dropped before their `robots.txt` mattered.
  *
  * HF0 and Alchemist are not here. HF0 publishes no company roster anywhere on its site — its
