@@ -1,0 +1,1271 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	xmlns:company="http://purl.org/rss/1.0/modules/company" >
+
+<channel>
+	<title>SiliconANGLE</title>
+	<atom:link href="https://siliconangle.com/feed/" rel="self" type="application/rss+xml" />
+	<link>https://siliconangle.com/</link>
+	<description>Extracting the signal from the noise.</description>
+	<lastBuildDate>Fri, 18 Dec 2026 03:14:36 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.1.5</generator>
+	<item>
+		<title>Perplexity moves into vibe coding with its rival to Claude Code and Cursor</title>
+		<link>https://siliconangle.com/2026/12/17/perplexity-moves-into-vibe-coding-with-its-rival-to-claude-code-and-cursor/</link>
+		
+		<dc:creator><![CDATA[Mike Wheatley]]></dc:creator>
+		<pubDate>Fri, 18 Dec 2026 02:54:27 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[Top Story 4]]></category>
+		<category><![CDATA[agentic AI]]></category>
+		<category><![CDATA[AI coding agents]]></category>
+		<category><![CDATA[Aravind Srinivas]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[benchmarks]]></category>
+		<category><![CDATA[Claude Code]]></category>
+		<category><![CDATA[Cursor]]></category>
+		<category><![CDATA[developer tools]]></category>
+		<category><![CDATA[Perplexity AI]]></category>
+		<category><![CDATA[Perplexity for Engineering]]></category>
+		<category><![CDATA[software development]]></category>
+		<category><![CDATA[vibe coding]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858335</guid>
+
+					<description><![CDATA[<p>Perplexity AI Inc. is pushing further into artificial intelligence agents and away from its conversational search roots with the launch of Perplexity for Engineering, a new coding agent capable of operating across local development environments, remote machines and the cloud. The company unveiled the new tool on X, saying it brings together frontier models and [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/perplexity-moves-into-vibe-coding-with-its-rival-to-claude-code-and-cursor/">Perplexity moves into vibe coding with its rival to Claude Code and Cursor</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-18-09-53-03.png" length="426539" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-18-09-53-03.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-18-09-53-03.png" />
+	</item>
+		<item>
+		<title>Anthropic&#8217;s Claude gets dictation support with Quick Write</title>
+		<link>https://siliconangle.com/2026/12/17/anthropics-claude-gets-dictation-support-with-quick-write/</link>
+		
+		<dc:creator><![CDATA[Mike Wheatley]]></dc:creator>
+		<pubDate>Fri, 18 Dec 2026 02:18:16 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[Anthropic]]></category>
+		<category><![CDATA[chatbot]]></category>
+		<category><![CDATA[Claude]]></category>
+		<category><![CDATA[Claude voice mode]]></category>
+		<category><![CDATA[Dictation]]></category>
+		<category><![CDATA[Quick write]]></category>
+		<category><![CDATA[real time translation]]></category>
+		<category><![CDATA[voice commands]]></category>
+		<category><![CDATA[voice mode]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858326</guid>
+
+					<description><![CDATA[<p>Anthropic PBC says it’s enhancing its chatbot Claude’s ability to understand spoken commands with the launch of a new Quick Write feature that lets users dictate the prompts they’d normally type. In an update, Anthropic said that Quick Write is not going to be switched on by default. Rather, users will need to enable the [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/anthropics-claude-gets-dictation-support-with-quick-write/">Anthropic&#8217;s Claude gets dictation support with Quick Write</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/e5cf3765a7265a7d23dfe873635afcb1fa37ce21.gif" length="3982851" type="image/gif" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/e5cf3765a7265a7d23dfe873635afcb1fa37ce21.gif" medium="image" type="image/gif">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/e5cf3765a7265a7d23dfe873635afcb1fa37ce21.gif" />
+	</item>
+		<item>
+		<title>Lawmakers press Howard Lutnick on failures to prevent Nvidia chip smuggling, calling for his resignation</title>
+		<link>https://siliconangle.com/2026/12/17/lawmakers-press-howard-lutnick-over-failures-to-prevent-nvidia-chip-smuggling-calling-for-his-resignation/</link>
+		
+		<dc:creator><![CDATA[James Farrell]]></dc:creator>
+		<pubDate>Fri, 18 Dec 2026 02:12:56 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[Top Story 3]]></category>
+		<category><![CDATA[advanced AI chips]]></category>
+		<category><![CDATA[advanced chips]]></category>
+		<category><![CDATA[Alice Huang]]></category>
+		<category><![CDATA[Andy Kim]]></category>
+		<category><![CDATA[Angela Alsobrooks]]></category>
+		<category><![CDATA[chip smuggling]]></category>
+		<category><![CDATA[chips]]></category>
+		<category><![CDATA[commerce secretary]]></category>
+		<category><![CDATA[entity list]]></category>
+		<category><![CDATA[Howard Lutnick.]]></category>
+		<category><![CDATA[Jensen Huang]]></category>
+		<category><![CDATA[Jim Banks]]></category>
+		<category><![CDATA[Katie Britt]]></category>
+		<category><![CDATA[Megaspeed]]></category>
+		<category><![CDATA[Nvidia]]></category>
+		<category><![CDATA[Nvidia chips]]></category>
+		<category><![CDATA[Nvidia scandal]]></category>
+		<category><![CDATA[Scott Bessent]]></category>
+		<category><![CDATA[senate grilling]]></category>
+		<category><![CDATA[Todd Blanche]]></category>
+		<category><![CDATA[U.S. Senate Banking Committee]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858323</guid>
+
+					<description><![CDATA[<p>U.S. Commerce Secretary Howard Lutnick today exchanged fire with lawmakers on Capitol Hill over his department’s handling of the Nvidia Corp. chip-smuggling scandal, facing accusations that officials failed to act on evidence that advanced American artificial intelligence chips were being diverted to China. Lutnick opened with some strong remarks, invoking the Sept. 11 attacks and [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/lawmakers-press-howard-lutnick-over-failures-to-prevent-nvidia-chip-smuggling-calling-for-his-resignation/">Lawmakers press Howard Lutnick on failures to prevent Nvidia chip smuggling, calling for his resignation</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-2026-12-18-090058.jpg" length="100908" type="image/jpeg" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-2026-12-18-090058.jpg" medium="image" type="image/jpeg">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-2026-12-18-090058.jpg" />
+	</item>
+		<item>
+		<title>Micron to build US high-bandwidth memory packaging facility for $25B</title>
+		<link>https://siliconangle.com/2026/12/17/micron-to-build-us-high-bandwidth-memory-packaging-facility-for-25b/</link>
+		
+		<dc:creator><![CDATA[Maria Deutscher]]></dc:creator>
+		<pubDate>Fri, 18 Dec 2026 01:35:49 +0000</pubDate>
+				<category><![CDATA[Infra]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI]]></category>
+		<category><![CDATA[chip]]></category>
+		<category><![CDATA[GPU]]></category>
+		<category><![CDATA[HBM]]></category>
+		<category><![CDATA[high bandwidth memory]]></category>
+		<category><![CDATA[investment]]></category>
+		<category><![CDATA[Micron]]></category>
+		<category><![CDATA[packaging]]></category>
+		<category><![CDATA[Wolfspeed]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858320</guid>
+
+					<description><![CDATA[<p>Micron Technology Inc. today announced plans to build a memory packaging facility in Marcy, New York. The chipmaker expects to spend $25 billion on the project. The investment comes on top of the more than $250 billion Micron committed earlier to building new manufacturing and research facilities in the U.S. The Marcy packaging site will [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/micron-to-build-us-high-bandwidth-memory-packaging-facility-for-25b/">Micron to build US high-bandwidth memory packaging facility for $25B</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<category domain="http://rss.financialcontent.com/stocksymbol">NASDAQ:MU</category>
+<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2022/06/micron.png" length="0" type="image/jpeg" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2022/06/micron.png" medium="image" type="image/jpeg">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2022/06/micron.png" />
+	</item>
+		<item>
+		<title>Three insights you might have missed from theCUBE&#8217;s coverage of the &#8216;Dell AI Data Platform Event&#8217;</title>
+		<link>https://siliconangle.com/2026/12/17/data-path-thecube-insights-dell-ai-dellaidataplatform/</link>
+		
+		<dc:creator><![CDATA[Mark Albertson]]></dc:creator>
+		<pubDate>Fri, 18 Dec 2026 01:00:35 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[Cube Event Coverage]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[#DellAIDataPlatform]]></category>
+		<category><![CDATA[#theCube]]></category>
+		<category><![CDATA[agentic AI]]></category>
+		<category><![CDATA[Ai data]]></category>
+		<category><![CDATA[AI governance]]></category>
+		<category><![CDATA[AI infrastructure]]></category>
+		<category><![CDATA[Arthur Lewis]]></category>
+		<category><![CDATA[context engineering]]></category>
+		<category><![CDATA[data management]]></category>
+		<category><![CDATA[data orchestration]]></category>
+		<category><![CDATA[data sovereignty]]></category>
+		<category><![CDATA[data storage]]></category>
+		<category><![CDATA[Dell AI Data Platform Event From Ambition to AI at Scale 2026]]></category>
+		<category><![CDATA[Dell AI Data Platform Event: From Ambition to AI at Scale 2026]]></category>
+		<category><![CDATA[dell technologies]]></category>
+		<category><![CDATA[enterprise AI]]></category>
+		<category><![CDATA[enterprise search]]></category>
+		<category><![CDATA[Gaurav Chawla]]></category>
+		<category><![CDATA[Nvidia]]></category>
+		<category><![CDATA[ObjectScale]]></category>
+		<category><![CDATA[PowerScale]]></category>
+		<category><![CDATA[unstructured data]]></category>
+		<category><![CDATA[Vrashank Jain]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=857249</guid>
+
+					<description><![CDATA[<p>One challenge confronting many organizations today is how to create a more efficient data path from raw enterprise information to AI-ready context. It is a key part of the AI puzzle because models have moved from answering questions to reasoning and taking real action. That requires a steady pipeline of trusted data, and Dell Technologies [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/data-path-thecube-insights-dell-ai-dellaidataplatform/">Three insights you might have missed from theCUBE&#8217;s coverage of the &#8216;Dell AI Data Platform Event&#8217;</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<category domain="http://rss.financialcontent.com/stocksymbol">NYSE:DELL</category>
+<category domain="http://rss.financialcontent.com/stocksymbol">NASDAQ:IREN</category>
+<category domain="http://rss.financialcontent.com/stocksymbol">NASDAQ:NVDA</category>
+<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Sri-Desikan-Elastic-Vrashank-Jain-Dell-Dell-AI-Data-Platform-Event-From-Ambition-to-AI-2026.jpg" length="1334002" type="image/jpeg" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Sri-Desikan-Elastic-Vrashank-Jain-Dell-Dell-AI-Data-Platform-Event-From-Ambition-to-AI-2026.jpg" medium="image" type="image/jpeg">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Sri-Desikan-Elastic-Vrashank-Jain-Dell-Dell-AI-Data-Platform-Event-From-Ambition-to-AI-2026.jpg" />
+	</item>
+		<item>
+		<title>Release of OpenAI&#8217;s upcoming AI smart speaker reportedly pushed back</title>
+		<link>https://siliconangle.com/2026/12/17/release-of-openais-upcoming-ai-smart-speaker-reportedly-pushed-back/</link>
+		
+		<dc:creator><![CDATA[Mike Wheatley]]></dc:creator>
+		<pubDate>Fri, 18 Dec 2026 00:09:00 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[ChatGPT speaker]]></category>
+		<category><![CDATA[delayed]]></category>
+		<category><![CDATA[hardware]]></category>
+		<category><![CDATA[Jony Ives]]></category>
+		<category><![CDATA[OpenAI]]></category>
+		<category><![CDATA[OpenAI device]]></category>
+		<category><![CDATA[OpenAI hardware]]></category>
+		<category><![CDATA[OpenAI revenue]]></category>
+		<category><![CDATA[Sam Altman]]></category>
+		<category><![CDATA[Smart Speaker]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858295</guid>
+
+					<description><![CDATA[<p>OpenAI Group PBC is reportedly delaying the release of its upcoming ring-like smart speaker device because of supply chain issues. The company has been rumored to be working on such a device for over a year, and earlier reports indicated that it’s going to be shaped like a donut and won’t have a physical screen. [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/release-of-openais-upcoming-ai-smart-speaker-reportedly-pushed-back/">Release of OpenAI&#8217;s upcoming AI smart speaker reportedly pushed back</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Image-1.png" length="578379" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Image-1.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Image-1.png" />
+	</item>
+		<item>
+		<title>Infrastructure financing startup Crux raises $100M in funding</title>
+		<link>https://siliconangle.com/2026/12/17/infrastructure-financing-startup-crux-raises-100m-in-funding/</link>
+		
+		<dc:creator><![CDATA[Maria Deutscher]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 23:48:16 +0000</pubDate>
+				<category><![CDATA[Infra]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI agent]]></category>
+		<category><![CDATA[clean energy]]></category>
+		<category><![CDATA[Crux]]></category>
+		<category><![CDATA[financing]]></category>
+		<category><![CDATA[funding round]]></category>
+		<category><![CDATA[infrastructure]]></category>
+		<category><![CDATA[investment]]></category>
+		<category><![CDATA[startup]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858280</guid>
+
+					<description><![CDATA[<p>Crux Climate Inc., a startup that helps clean energy companies and manufacturers secure financing for new projects, has raised $100 million in funding. G2 Venture Partners and the California State Teachers Retirement System led the Series C round. Crux stated today they were joined by more than a dozen other institutional backers. The investment follows [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/infrastructure-financing-startup-crux-raises-100m-in-funding/">Infrastructure financing startup Crux raises $100M in funding</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Unsplash-1.png" length="634963" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Unsplash-1.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Unsplash-1.png" />
+	</item>
+		<item>
+		<title>Beyond the GPU: CoreWeave&#8217;s vision for the next generation of AI cloud infrastructure</title>
+		<link>https://siliconangle.com/2026/12/17/the-connected-cloud-why-coreweave-is-looking-beyond-the-gpu-coreweavecloud/</link>
+		
+		<dc:creator><![CDATA[Victoria Gayton]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 23:36:01 +0000</pubDate>
+				<category><![CDATA[Cube Event Coverage]]></category>
+		<category><![CDATA[Infra]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[#CoreWeaveCloud]]></category>
+		<category><![CDATA[#theCube]]></category>
+		<category><![CDATA[Agent Lens]]></category>
+		<category><![CDATA[AI application development]]></category>
+		<category><![CDATA[AI Cloud]]></category>
+		<category><![CDATA[AI cloud architecture]]></category>
+		<category><![CDATA[AI infrastructure]]></category>
+		<category><![CDATA[AI model development]]></category>
+		<category><![CDATA[Aria]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[bare-metal architecture]]></category>
+		<category><![CDATA[Chen Goldberg]]></category>
+		<category><![CDATA[Cognition AI Inc.]]></category>
+		<category><![CDATA[Cohere Inc.]]></category>
+		<category><![CDATA[CoreWeave]]></category>
+		<category><![CDATA[CoreWeave Cloud]]></category>
+		<category><![CDATA[CoreWeave Forge]]></category>
+		<category><![CDATA[CoreWeave Mission Control]]></category>
+		<category><![CDATA[CoreWeave Zero Trust AI Framework]]></category>
+		<category><![CDATA[CoreWeaveCloud26eventpage]]></category>
+		<category><![CDATA[Corey Sanders]]></category>
+		<category><![CDATA[dell technologies]]></category>
+		<category><![CDATA[disaggregated inference]]></category>
+		<category><![CDATA[Hopper GPUs]]></category>
+		<category><![CDATA[inference workloads]]></category>
+		<category><![CDATA[LOTA]]></category>
+		<category><![CDATA[MasterClass]]></category>
+		<category><![CDATA[Nvidia]]></category>
+		<category><![CDATA[Nvidia GB200 NVL72 systems]]></category>
+		<category><![CDATA[Nvidia Vera Rubin NVL72]]></category>
+		<category><![CDATA[operational resilience]]></category>
+		<category><![CDATA[Racky]]></category>
+		<category><![CDATA[Remote Key Encryption]]></category>
+		<category><![CDATA[Run and Improve AI on CoreWeave Cloud 2026]]></category>
+		<category><![CDATA[Shadi Saba]]></category>
+		<category><![CDATA[Sridevi Ravuri]]></category>
+		<category><![CDATA[The AI Cloud Built for Human Discovery: How Pioneers Build]]></category>
+		<category><![CDATA[training workloads]]></category>
+		<category><![CDATA[Valvey]]></category>
+		<category><![CDATA[video exclusive]]></category>
+		<category><![CDATA[Weights & Biases]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=857938</guid>
+
+					<description><![CDATA[<p>AI cloud architecture is undergoing a fundamental shift as training and inference become increasingly interconnected, even as the underlying workloads demand more specialized engineering. As enterprises move toward continuous model improvement, cloud providers must connect development and production environments while optimizing performance across compute, networking and storage. CoreWeave Inc. is addressing that challenge through a [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/the-connected-cloud-why-coreweave-is-looking-beyond-the-gpu-coreweavecloud/">Beyond the GPU: CoreWeave&#8217;s vision for the next generation of AI cloud infrastructure</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<category domain="http://rss.financialcontent.com/stocksymbol">NASDAQ:CRWV</category>
+<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Sridevi-Ravuri-SVP-of-engineering-and-Shadi-Saba-VP-of-engineering-and-AIML-at-CoreWeave-The-AI-Cloud-Built-for-Human-Discovery-2026.png" length="790824" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Sridevi-Ravuri-SVP-of-engineering-and-Shadi-Saba-VP-of-engineering-and-AIML-at-CoreWeave-The-AI-Cloud-Built-for-Human-Discovery-2026.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Sridevi-Ravuri-SVP-of-engineering-and-Shadi-Saba-VP-of-engineering-and-AIML-at-CoreWeave-The-AI-Cloud-Built-for-Human-Discovery-2026.png" />
+	</item>
+		<item>
+		<title>Healthcare AI startup Ellipsis Health raises $70M for its Sage care manager</title>
+		<link>https://siliconangle.com/2026/12/17/healthcare-ai-startup-ellipsis-health-raises-70m-for-its-sage-care-manager/</link>
+		
+		<dc:creator><![CDATA[Duncan Riley]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 23:25:02 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI agents]]></category>
+		<category><![CDATA[AME Cloud Ventures]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[care management]]></category>
+		<category><![CDATA[CVS Health]]></category>
+		<category><![CDATA[CVS Health Ventures]]></category>
+		<category><![CDATA[Duke Health]]></category>
+		<category><![CDATA[E12 Venture Capital]]></category>
+		<category><![CDATA[electronic health record]]></category>
+		<category><![CDATA[Ellipsis Health]]></category>
+		<category><![CDATA[Empathy Engine]]></category>
+		<category><![CDATA[funding]]></category>
+		<category><![CDATA[Green Sands Equity]]></category>
+		<category><![CDATA[healthcare]]></category>
+		<category><![CDATA[khosla ventures]]></category>
+		<category><![CDATA[Kouper Health]]></category>
+		<category><![CDATA[Mainul Mondal]]></category>
+		<category><![CDATA[Mitsui & Co. Global Investment]]></category>
+		<category><![CDATA[Nemours Children's Hospital]]></category>
+		<category><![CDATA[Sage]]></category>
+		<category><![CDATA[salesforce]]></category>
+		<category><![CDATA[series b]]></category>
+		<category><![CDATA[startup]]></category>
+		<category><![CDATA[Vinod Khosla]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858270</guid>
+
+					<description><![CDATA[<p>Healthcare artificial intelligence startup Ellipsis Health Inc. today announced that it has raised $70 million in new funding to expand its Sage AI care manager into more areas of patient care. Based in San Francisco, Ellipsis is building what it calls an AI clinical operating system for continuous care. With patient information typically spread across [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/healthcare-ai-startup-ellipsis-health-raises-70m-for-its-sage-care-manager/">Healthcare AI startup Ellipsis Health raises $70M for its Sage care manager</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/ellipsishealth.png" length="1154462" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/ellipsishealth.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/ellipsishealth.png" />
+	</item>
+		<item>
+		<title>Blockchain company XYO unveils Chronicle black box for robots and AI agents</title>
+		<link>https://siliconangle.com/2026/12/17/blockchain-company-xyo-unveils-chronicle-black-box-for-robots-and-ai-agents/</link>
+		
+		<dc:creator><![CDATA[Duncan Riley]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 22:58:16 +0000</pubDate>
+				<category><![CDATA[Emerging Tech]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[1X Technologies]]></category>
+		<category><![CDATA[AI]]></category>
+		<category><![CDATA[AI agents]]></category>
+		<category><![CDATA[Arie Trouw]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[augmented reality]]></category>
+		<category><![CDATA[black box]]></category>
+		<category><![CDATA[Blockchain]]></category>
+		<category><![CDATA[Chronicle]]></category>
+		<category><![CDATA[decentralized physical infrastructure]]></category>
+		<category><![CDATA[flight recorder]]></category>
+		<category><![CDATA[Humanoid robots]]></category>
+		<category><![CDATA[KPMG]]></category>
+		<category><![CDATA[liability]]></category>
+		<category><![CDATA[Markus Levin]]></category>
+		<category><![CDATA[Neo]]></category>
+		<category><![CDATA[Orange Vision]]></category>
+		<category><![CDATA[post-quantum signing]]></category>
+		<category><![CDATA[robots]]></category>
+		<category><![CDATA[software agents]]></category>
+		<category><![CDATA[software development kit]]></category>
+		<category><![CDATA[Virtual Reality]]></category>
+		<category><![CDATA[XY Labs]]></category>
+		<category><![CDATA[XYO]]></category>
+		<category><![CDATA[XYO Chronicle]]></category>
+		<category><![CDATA[XYO Data Lakes]]></category>
+		<category><![CDATA[XYO Layer One]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858265</guid>
+
+					<description><![CDATA[<p>Blockchain infrastructure company XYO today unveiled XYO Chronicle, a software development kit designed to act as a black box for robots and artificial intelligence agents. Much like an aircraft&#8217;s flight recorder, Chronicle records and cryptographically signs a machine&#8217;s identity, software version, sensor readings, operating rules and decisions as they happen. Chronicle is aimed at addressing the [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/blockchain-company-xyo-unveils-chronicle-black-box-for-robots-and-ai-agents/">Blockchain company XYO unveils Chronicle black box for robots and AI agents</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/xyochronicle.png" length="3026242" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/xyochronicle.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/xyochronicle.png" />
+	</item>
+		<item>
+		<title>Anthropic launches Claude Conjectures biology catalog with up to $100M in grants</title>
+		<link>https://siliconangle.com/2026/12/17/anthropic-launches-claude-conjectures-biology-catalog-with-up-to-100m-in-grants/</link>
+		
+		<dc:creator><![CDATA[Duncan Riley]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 22:29:39 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[Top Story 5]]></category>
+		<category><![CDATA[AI agents]]></category>
+		<category><![CDATA[Anthropic]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[biology]]></category>
+		<category><![CDATA[Claude]]></category>
+		<category><![CDATA[Claude Conjectures]]></category>
+		<category><![CDATA[CRISPR]]></category>
+		<category><![CDATA[DNA]]></category>
+		<category><![CDATA[drug development]]></category>
+		<category><![CDATA[enzymes]]></category>
+		<category><![CDATA[gene editors]]></category>
+		<category><![CDATA[genetic code]]></category>
+		<category><![CDATA[genome gazing]]></category>
+		<category><![CDATA[grants]]></category>
+		<category><![CDATA[Life sciences]]></category>
+		<category><![CDATA[Michael Fischbach]]></category>
+		<category><![CDATA[molecular biology]]></category>
+		<category><![CDATA[OpenAI]]></category>
+		<category><![CDATA[OpenAI Group]]></category>
+		<category><![CDATA[Orchestra Bio]]></category>
+		<category><![CDATA[proteins]]></category>
+		<category><![CDATA[RNA]]></category>
+		<category><![CDATA[Rosalind]]></category>
+		<category><![CDATA[Stanford University]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858259</guid>
+
+					<description><![CDATA[<p>Artificial intelligence model developer Anthropic PBC today launched Claude Conjectures, an open catalog of potential biology discoveries found by Claude AI agents, alongside up to $100 million in grants for scientists to test them. The catalog comes out of two months of work in which Anthropic&#8217;s molecular biology team ran thousands of Claude agents across [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/anthropic-launches-claude-conjectures-biology-catalog-with-up-to-100m-in-grants/">Anthropic launches Claude Conjectures biology catalog with up to $100M in grants</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/claudeconjectures.png" length="6038715" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/claudeconjectures.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/claudeconjectures.png" />
+	</item>
+		<item>
+		<title>Meta launches Muse Realtime Voice speech model</title>
+		<link>https://siliconangle.com/2026/12/17/meta-launches-muse-realtime-voice-speech-model/</link>
+		
+		<dc:creator><![CDATA[Maria Deutscher]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 21:23:50 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[Meta]]></category>
+		<category><![CDATA[Meta Model API]]></category>
+		<category><![CDATA[Muse]]></category>
+		<category><![CDATA[Muse Realtime Voice]]></category>
+		<category><![CDATA[speech-to-speech model]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858250</guid>
+
+					<description><![CDATA[<p>Meta Platforms Inc. today introduced a new artificial intelligence model that takes verbal instructions as input and generates synthetic speech in response.  Muse Realtime Voice, as it’s called, starts replying to user requests in a few hundred milliseconds. That makes it suitable for applications that require the ability to quickly respond to verbal inquiries. An [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/meta-launches-muse-realtime-voice-speech-model/">Meta launches Muse Realtime Voice speech model</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<category domain="http://rss.financialcontent.com/stocksymbol">NASDAQ:META</category>
+<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Meta.png" length="847751" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Meta.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Meta.png" />
+	</item>
+		<item>
+		<title>Washington just put a clock on security modernization. Enterprises should take the hint</title>
+		<link>https://siliconangle.com/2026/12/17/washington-just-put-a-clock-on-security-modernization-enterprises-should-take-the-hint/</link>
+		
+		<dc:creator><![CDATA[Zeus Kerravala]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 20:55:10 +0000</pubDate>
+				<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[Security]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[Cyber]]></category>
+		<category><![CDATA[cybersecurity]]></category>
+		<category><![CDATA[encryption]]></category>
+		<category><![CDATA[NSPM-19]]></category>
+		<category><![CDATA[security]]></category>
+		<category><![CDATA[zscaler]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858223</guid>
+
+					<description><![CDATA[<p>As long as I’ve been an analyst, I’ve heard the same refrain from information technology and security leaders about modernizing security: &#8220;We know we need to do it, but it&#8217;s too risky to move fast.&#8221; The thinking is that ripping out firewalls, virtual private networks and decades of process creates disruption, and disruption is the [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/washington-just-put-a-clock-on-security-modernization-enterprises-should-take-the-hint/">Washington just put a clock on security modernization. Enterprises should take the hint</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/08/aicybersecuritythreat.png" length="1743390" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/08/aicybersecuritythreat.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/08/aicybersecuritythreat.png" />
+	</item>
+		<item>
+		<title>The AI factory won’t fit in a robot. What Efinix sees at the edge</title>
+		<link>https://siliconangle.com/2026/12/17/the-ai-factory-wont-fit-in-a-robot-what-efinix-sees-at-the-edge/</link>
+		
+		<dc:creator><![CDATA[John Furrier]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 20:27:37 +0000</pubDate>
+				<category><![CDATA[Infra]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[#theCube]]></category>
+		<category><![CDATA[edge AI]]></category>
+		<category><![CDATA[Efinix]]></category>
+		<category><![CDATA[FPGA]]></category>
+		<category><![CDATA[GSA Awards]]></category>
+		<category><![CDATA[machine vision]]></category>
+		<category><![CDATA[NYSE Wired]]></category>
+		<category><![CDATA[physical AI]]></category>
+		<category><![CDATA[programmable silicon]]></category>
+		<category><![CDATA[robotics]]></category>
+		<category><![CDATA[semiconductors]]></category>
+		<category><![CDATA[Titanium Ti125]]></category>
+		<category><![CDATA[Titanium Ti70]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858216</guid>
+
+					<description><![CDATA[<p>I caught up with Efinix Inc. Chief Marketing Officer Bob Beachler at the GSA Awards in Silicon Valley, and it brought me back to a question we’ve been kicking around on theCUBE and NYSE Wired all year. We spend a lot of time talking about how much compute we can pack into an artificial intelligence [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/the-ai-factory-wont-fit-in-a-robot-what-efinix-sees-at-the-edge/">The AI factory won’t fit in a robot. What Efinix sees at the edge</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Robotic-hand-over-edge-AI-board.png" length="2275088" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Robotic-hand-over-edge-AI-board.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Robotic-hand-over-edge-AI-board.png" />
+	</item>
+		<item>
+		<title>Mistral announces Nano and Flash, the first two Mistral 5 AI family models</title>
+		<link>https://siliconangle.com/2026/12/17/mistral-announces-nano-and-flash-the-first-two-mistral-5-ai-family-models/</link>
+		
+		<dc:creator><![CDATA[Kyt Dotson]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 20:25:08 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI startup]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[large language model]]></category>
+		<category><![CDATA[LLM]]></category>
+		<category><![CDATA[Mistral 5]]></category>
+		<category><![CDATA[Mistral 5 Flash]]></category>
+		<category><![CDATA[Mistral 5 Nano]]></category>
+		<category><![CDATA[Mistral AI]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858227</guid>
+
+					<description><![CDATA[<p>Paris-based foundation model developer Mistral AI SAS today announced the launch of the Mistral 5 family of models, starting with Nano and Flash, officially dubbed the “NanoChonks.” The company has also said they are, weight for weight, the best open models ever released and brought receipts, noting that they were developed in partnership with Nvidia [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/mistral-announces-nano-and-flash-the-first-two-mistral-5-ai-family-models/">Mistral announces Nano and Flash, the first two Mistral 5 AI family models</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<category domain="http://rss.financialcontent.com/stocksymbol">NASDAQ:NVDA</category>
+<category domain="http://rss.financialcontent.com/stocksymbol">NASDAQ:ANT</category>
+<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/e5031410-952e-4814-ba1b-92995908c96c.png" length="1193211" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/e5031410-952e-4814-ba1b-92995908c96c.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/e5031410-952e-4814-ba1b-92995908c96c.png" />
+	</item>
+		<item>
+		<title>Infinity announces Ignition: a universal model compiler for any AI chip</title>
+		<link>https://siliconangle.com/2026/12/17/infinity-announces-ignition-a-universal-model-compiler-for-any-ai-chip/</link>
+		
+		<dc:creator><![CDATA[Kyt Dotson]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 17:15:58 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[#Infinity]]></category>
+		<category><![CDATA[Ai optimization]]></category>
+		<category><![CDATA[AI research]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[Jeremy Nixon]]></category>
+		<category><![CDATA[model compiler]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858045</guid>
+
+					<description><![CDATA[<p>Artificial intelligence infrastructure research company Infinity Inc. today announced the launch of Ignition, the first-of-its-kind universal AI compiler that can take any model running on Hugging Face and make it run accurately and efficiently on almost any accelerator silicon. The company said the compiler spans nine chips across a diverse set of architectures, including d-Matrix Corsair, [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/infinity-announces-ignition-a-universal-model-compiler-for-any-ai-chip/">Infinity announces Ignition: a universal model compiler for any AI chip</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<category domain="http://rss.financialcontent.com/stocksymbol">NASDAQ:NVDA</category>
+<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2024/10/Designer-7.jpeg" length="0" type="image/jpeg" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2024/10/Designer-7.jpeg" medium="image" type="image/jpeg">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2024/10/Designer-7.jpeg" />
+	</item>
+		<item>
+		<title>Box tightens its integration with Anthropic&#8217;s Claude so AI agents can handle more complex work</title>
+		<link>https://siliconangle.com/2026/12/17/box-tightens-its-integration-with-anthropics-claude-so-ai-agents-can-handle-more-complex-work/</link>
+		
+		<dc:creator><![CDATA[Mike Wheatley]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 17:00:34 +0000</pubDate>
+				<category><![CDATA[Cloud]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[aaron levie]]></category>
+		<category><![CDATA[agentic work]]></category>
+		<category><![CDATA[AI agents]]></category>
+		<category><![CDATA[Anthropic]]></category>
+		<category><![CDATA[autonomous agents]]></category>
+		<category><![CDATA[Box]]></category>
+		<category><![CDATA[Claude]]></category>
+		<category><![CDATA[Claude agents]]></category>
+		<category><![CDATA[Claude plugin]]></category>
+		<category><![CDATA[Claude Skills]]></category>
+		<category><![CDATA[documents]]></category>
+		<category><![CDATA[enterprise content]]></category>
+		<category><![CDATA[enterprise files]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858194</guid>
+
+					<description><![CDATA[<p>For all of the buzz and hype about artificial intelligence agents, their capabilities are still limited when it comes to performing real knowledge work for organizations. For example, ask an agent to dig through a company’s files to turn some spreadsheets into a three-slide PowerPoint pitch deck, and the results can be hit-and-miss. Box Inc. [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/box-tightens-its-integration-with-anthropics-claude-so-ai-agents-can-handle-more-complex-work/">Box tightens its integration with Anthropic&#8217;s Claude so AI agents can handle more complex work</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-17-11-12-08.png" length="154398" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-17-11-12-08.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-17-11-12-08.png" />
+	</item>
+		<item>
+		<title>Vertical launches with $15M to build tireless autonomous hardware engineer</title>
+		<link>https://siliconangle.com/2026/12/17/vertical-launches-with-15m-to-build-tireless-autonomous-hardware-engineer/</link>
+		
+		<dc:creator><![CDATA[Kyt Dotson]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 16:35:42 +0000</pubDate>
+				<category><![CDATA[Apps]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI]]></category>
+		<category><![CDATA[AI hardware engineering]]></category>
+		<category><![CDATA[AI startup funding]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[Peter Dolan]]></category>
+		<category><![CDATA[Vertical Labs]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858204</guid>
+
+					<description><![CDATA[<p>Artificial intelligence research lab building an autonomous engineer Vertical Labs Ltd. announced its launch today with $15 million in seed funding led by Founders Fund and Creandum. Gigascale Capital, Hedosophia, House Capital, Liquid 2 Ventures and Seven Stars also participated in the company’s funding round. Hardware engineers already use AI agents to perform individual tasks [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/vertical-launches-with-15m-to-build-tireless-autonomous-hardware-engineer/">Vertical launches with $15M to build tireless autonomous hardware engineer</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/04/A-semitransparent-AI-agent-hand-touching-a-computer-screen-doing-work-with-a-user-interface-abstract.jpeg" length="0" type="image/jpeg" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/04/A-semitransparent-AI-agent-hand-touching-a-computer-screen-doing-work-with-a-user-interface-abstract.jpeg" medium="image" type="image/jpeg">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/04/A-semitransparent-AI-agent-hand-touching-a-computer-screen-doing-work-with-a-user-interface-abstract.jpeg" />
+	</item>
+		<item>
+		<title>Panzura opens enterprise file systems to AI agents with real-time security</title>
+		<link>https://siliconangle.com/2026/12/17/panzura-opens-enterprise-file-systems-to-ai-agents-with-real-time-security/</link>
+		
+		<dc:creator><![CDATA[Paul Gillin]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 16:05:28 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[artificial intelligence agents]]></category>
+		<category><![CDATA[cloud file storage]]></category>
+		<category><![CDATA[enterprise search]]></category>
+		<category><![CDATA[file system security]]></category>
+		<category><![CDATA[identity management]]></category>
+		<category><![CDATA[Microsoft 365 Copilot]]></category>
+		<category><![CDATA[Microsoft Entra ID]]></category>
+		<category><![CDATA[Microsoft Teams]]></category>
+		<category><![CDATA[Model Context Protocol]]></category>
+		<category><![CDATA[Panzura CloudFS]]></category>
+		<category><![CDATA[Panzura LLC]]></category>
+		<category><![CDATA[Panzura Nexus]]></category>
+		<category><![CDATA[Panzura Nexus Model Context Protocol Server]]></category>
+		<category><![CDATA[Panzura Nexus Retrieval Engine]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858201</guid>
+
+					<description><![CDATA[<p>Hybrid cloud file storage provider Panzura LLC today announced a new way for artificial intelligence agents to search corporate file systems that it says addresses a potential security loophole in the way enterprise search engines handle changes to access privileges. The Panzura Nexus Model Context Protocol Server gives AI agents and assistants read-only access to [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/panzura-opens-enterprise-file-systems-to-ai-agents-with-real-time-security/">Panzura opens enterprise file systems to AI agents with real-time security</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/06/A-pair-of-AI-agent-hands-typing-on-a-keyboard-in-front-of-a-screen-that-is-filling-up-with-indiscern.jpeg" length="0" type="image/jpeg" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/06/A-pair-of-AI-agent-hands-typing-on-a-keyboard-in-front-of-a-screen-that-is-filling-up-with-indiscern.jpeg" medium="image" type="image/jpeg">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/06/A-pair-of-AI-agent-hands-typing-on-a-keyboard-in-front-of-a-screen-that-is-filling-up-with-indiscern.jpeg" />
+	</item>
+		<item>
+		<title>Workstream AI wants hourly workers to show robots how the job is done</title>
+		<link>https://siliconangle.com/2026/12/17/workstream-ai-wants-hourly-workers-to-show-robots-how-the-job-is-done/</link>
+		
+		<dc:creator><![CDATA[Duncan Riley]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 14:00:34 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI agents]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[Coatue Management]]></category>
+		<category><![CDATA[datasets]]></category>
+		<category><![CDATA[Desmond Lim]]></category>
+		<category><![CDATA[first-person footage]]></category>
+		<category><![CDATA[Founders Fund]]></category>
+		<category><![CDATA[Founders Fund Management]]></category>
+		<category><![CDATA[hiring]]></category>
+		<category><![CDATA[hourly workers]]></category>
+		<category><![CDATA[hourly workforce]]></category>
+		<category><![CDATA[Human Archive]]></category>
+		<category><![CDATA[Mark Cuban]]></category>
+		<category><![CDATA[Mary Meeker]]></category>
+		<category><![CDATA[payroll]]></category>
+		<category><![CDATA[robotics]]></category>
+		<category><![CDATA[robotics data lab]]></category>
+		<category><![CDATA[robots]]></category>
+		<category><![CDATA[Ropedia]]></category>
+		<category><![CDATA[training data]]></category>
+		<category><![CDATA[venture capital]]></category>
+		<category><![CDATA[Workstream]]></category>
+		<category><![CDATA[Workstream AI]]></category>
+		<category><![CDATA[Workstream AI Data Labs]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858141</guid>
+
+					<description><![CDATA[<p>Hourly workforce management platform company Workstream AI today launched Workstream AI Data Labs, a robotics data lab that provides artificial intelligence labs and robotics companies with training data recorded by hourly workers on the job. With the new lab, Workstream AI is looking to address a shortage of real-world data for training robots. Online video [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/workstream-ai-wants-hourly-workers-to-show-robots-how-the-job-is-done/">Workstream AI wants hourly workers to show robots how the job is done</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/workstream.png" length="223440" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/workstream.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/workstream.png" />
+	</item>
+		<item>
+		<title>Minoic Intelligence launches with $5.9M to bring autonomous operations to industrial plants</title>
+		<link>https://siliconangle.com/2026/12/17/minoic-intelligence-launches-with-5-9m-to-bring-autonomous-operations-to-industrial-plants/</link>
+		
+		<dc:creator><![CDATA[Kyt Dotson]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 14:00:28 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI startup funding]]></category>
+		<category><![CDATA[AI startups]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[Charis Georgiou]]></category>
+		<category><![CDATA[Industrial AI]]></category>
+		<category><![CDATA[Minoic Intelligence]]></category>
+		<category><![CDATA[physical AI]]></category>
+		<category><![CDATA[startup]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858040</guid>
+
+					<description><![CDATA[<p>Physical artificial intelligence startup Minoic Intelligence Inc. launched today with $5.9 million in early-stage funding and an AI system designed to coordinate the heavy machinery that extracts, moves and processes raw materials at industrial plants. Investors participating in Minoic’s pre-seed/seed funding round included A*, Sunflower, Valkyrie Ventures, Karman Ventures, Bobcat, Aether VC, 1616 Ventures and [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/minoic-intelligence-launches-with-5-9m-to-bring-autonomous-operations-to-industrial-plants/">Minoic Intelligence launches with $5.9M to bring autonomous operations to industrial plants</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/IMG_5238.png" length="6672639" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/IMG_5238.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/IMG_5238.png" />
+	</item>
+		<item>
+		<title>Business automation startup Solid raises $6M for autonomous AI agents</title>
+		<link>https://siliconangle.com/2026/12/17/business-automation-startup-solid-raises-6m-for-autonomous-ai-agents/</link>
+		
+		<dc:creator><![CDATA[Duncan Riley]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 12:00:09 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI agents]]></category>
+		<category><![CDATA[Anthropic]]></category>
+		<category><![CDATA[autonomous AI agents]]></category>
+		<category><![CDATA[business automation]]></category>
+		<category><![CDATA[Claude Code]]></category>
+		<category><![CDATA[Codex]]></category>
+		<category><![CDATA[Dassault Systèmes]]></category>
+		<category><![CDATA[Ericsson]]></category>
+		<category><![CDATA[Firstcard]]></category>
+		<category><![CDATA[funding]]></category>
+		<category><![CDATA[GlassWing Ventures]]></category>
+		<category><![CDATA[Jira]]></category>
+		<category><![CDATA[Kleida Martiro]]></category>
+		<category><![CDATA[manufacturing]]></category>
+		<category><![CDATA[McKinsey]]></category>
+		<category><![CDATA[MintStars]]></category>
+		<category><![CDATA[Nvidia]]></category>
+		<category><![CDATA[OpenAI]]></category>
+		<category><![CDATA[Runa Capital]]></category>
+		<category><![CDATA[salesforce]]></category>
+		<category><![CDATA[SAP]]></category>
+		<category><![CDATA[seed round]]></category>
+		<category><![CDATA[Slack]]></category>
+		<category><![CDATA[Solid]]></category>
+		<category><![CDATA[SolidWorks]]></category>
+		<category><![CDATA[startup]]></category>
+		<category><![CDATA[Trevor Keith]]></category>
+		<category><![CDATA[VidScale]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858137</guid>
+
+					<description><![CDATA[<p>Business automation startup Solid, which builds autonomous artificial intelligence agents to run company operations from end to end, today announced that it has raised $6 million in new funding to expand its agents&#8217; capabilities and grow its team. Based in San Francisco, Solid offers a platform that provides each agent with a dedicated operating environment, [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/business-automation-startup-solid-raises-6m-for-autonomous-ai-agents/">Business automation startup Solid raises $6M for autonomous AI agents</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/solid.png" length="1018486" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/solid.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/solid.png" />
+	</item>
+		<item>
+		<title>Black Kite launches Post-Quantum Susceptibility Index to score vendor exposure</title>
+		<link>https://siliconangle.com/2026/12/17/black-kite-launches-post-quantum-susceptibility-index-to-score-vendor-exposure/</link>
+		
+		<dc:creator><![CDATA[Duncan Riley]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 11:00:03 +0000</pubDate>
+				<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[Security]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[Australian Signals Directorate]]></category>
+		<category><![CDATA[Black Kite]]></category>
+		<category><![CDATA[Bob Maley]]></category>
+		<category><![CDATA[CISA]]></category>
+		<category><![CDATA[Cyber Rating]]></category>
+		<category><![CDATA[Cybersecurity and Infrastructure Security Agency]]></category>
+		<category><![CDATA[data breach]]></category>
+		<category><![CDATA[Data Point Capital]]></category>
+		<category><![CDATA[encryption]]></category>
+		<category><![CDATA[GlassWing Ventures]]></category>
+		<category><![CDATA[Moore Strategic Ventures]]></category>
+		<category><![CDATA[National Security Agency]]></category>
+		<category><![CDATA[NSA]]></category>
+		<category><![CDATA[Office of the National Cyber Director]]></category>
+		<category><![CDATA[PKI Consortium]]></category>
+		<category><![CDATA[post quantum cryptography]]></category>
+		<category><![CDATA[post-quantum readiness]]></category>
+		<category><![CDATA[Post-Quantum Susceptibility Index]]></category>
+		<category><![CDATA[Quantum computers]]></category>
+		<category><![CDATA[ransomware]]></category>
+		<category><![CDATA[supply chains]]></category>
+		<category><![CDATA[The Bridge]]></category>
+		<category><![CDATA[third-party cyber risk management]]></category>
+		<category><![CDATA[Transport Layer Security]]></category>
+		<category><![CDATA[vendors]]></category>
+		<category><![CDATA[Volition Capital]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858132</guid>
+
+					<description><![CDATA[<p>Third-party cyber risk management company Black Kite today launched the Post-Quantum Susceptibility Index, a score designed to show companies how exposed their vendors are to the threat of quantum computers breaking today&#8217;s encryption. The new index builds on the quantum readiness controls that Black Kite introduced in October. Those controls added post-quantum checks to the [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/17/black-kite-launches-post-quantum-susceptibility-index-to-score-vendor-exposure/">Black Kite launches Post-Quantum Susceptibility Index to score vendor exposure</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/blackkite.png" length="840989" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/blackkite.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/blackkite.png" />
+	</item>
+		<item>
+		<title>Apple inks $8.5B deal with Micron to buy its American-made memory chips</title>
+		<link>https://siliconangle.com/2026/12/16/apple-inks-8-5b-deal-with-micron-to-buy-its-american-made-memory-chips/</link>
+		
+		<dc:creator><![CDATA[Mike Wheatley]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 02:23:52 +0000</pubDate>
+				<category><![CDATA[Infra]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[Apple]]></category>
+		<category><![CDATA[C3 chips]]></category>
+		<category><![CDATA[cellular chip memory]]></category>
+		<category><![CDATA[cellular chips]]></category>
+		<category><![CDATA[chip deal]]></category>
+		<category><![CDATA[chipmaking deal]]></category>
+		<category><![CDATA[John Ternus]]></category>
+		<category><![CDATA[memory chips]]></category>
+		<category><![CDATA[memory supply]]></category>
+		<category><![CDATA[Micron]]></category>
+		<category><![CDATA[Micron chips]]></category>
+		<category><![CDATA[partnership]]></category>
+		<category><![CDATA[RAM memory]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858184</guid>
+
+					<description><![CDATA[<p>Apple Inc. has locked down its supply of essential memory chips for the foreseeable future, inking an $8.5 billion deal with the semiconductor firm Micron Technology Inc. to procure them from its U.S. factory. The deal will see Micron manufacture specialized memory chips for Apple’s cellular modems at its facility in Manassas, Virginia. Shares of [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/16/apple-inks-8-5b-deal-with-micron-to-buy-its-american-made-memory-chips/">Apple inks $8.5B deal with Micron to buy its American-made memory chips</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-17-09-15-59.png" length="720875" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-17-09-15-59.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-17-09-15-59.png" />
+	</item>
+		<item>
+		<title>Cyera closes $1B investment to enhance its AI cybersecurity capabilities</title>
+		<link>https://siliconangle.com/2026/12/16/cyera-closes-1b-investment-to-enhance-its-ai-cybersecurity-capabilities/</link>
+		
+		<dc:creator><![CDATA[Maria Deutscher]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 01:37:42 +0000</pubDate>
+				<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[Security]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI agent]]></category>
+		<category><![CDATA[Cy Agents]]></category>
+		<category><![CDATA[cybersecurity]]></category>
+		<category><![CDATA[Cyera]]></category>
+		<category><![CDATA[data protection]]></category>
+		<category><![CDATA[funding round]]></category>
+		<category><![CDATA[Oasis Security]]></category>
+		<category><![CDATA[startup]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858178</guid>
+
+					<description><![CDATA[<p>Cyera Ltd., a provider of software that helps enterprises secure their data and artificial intelligence agents, has closed a $1 billion funding round. The company stated today that Cyberstarts led the Series H transaction. It was joined by Accel, Blackstone, Coatue, Goldman Sachs, MSIM, Sequoia, Temasek and all of Cyera’s existing backers. The software maker [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/16/cyera-closes-1b-investment-to-enhance-its-ai-cybersecurity-capabilities/">Cyera closes $1B investment to enhance its AI cybersecurity capabilities</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Cyera.png" length="1084783" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Cyera.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Cyera.png" />
+	</item>
+		<item>
+		<title>Google settles with FTC for $1B, allowing students to turn off AI mode in schools</title>
+		<link>https://siliconangle.com/2026/12/16/google-settles-with-ftc-for-1b-allowing-students-to-turn-off-ai-mode-in-schools/</link>
+		
+		<dc:creator><![CDATA[James Farrell]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 01:11:30 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI classroom]]></category>
+		<category><![CDATA[AI in schools]]></category>
+		<category><![CDATA[AI learning]]></category>
+		<category><![CDATA[AI schools]]></category>
+		<category><![CDATA[children AI]]></category>
+		<category><![CDATA[Chris Phillips]]></category>
+		<category><![CDATA[Christopher Mufarrige]]></category>
+		<category><![CDATA[classroom tools]]></category>
+		<category><![CDATA[Federal Trade Commission]]></category>
+		<category><![CDATA[google]]></category>
+		<category><![CDATA[Google AI]]></category>
+		<category><![CDATA[Google Gemini]]></category>
+		<category><![CDATA[google search]]></category>
+		<category><![CDATA[google settlement]]></category>
+		<category><![CDATA[Google settlement FTC]]></category>
+		<category><![CDATA[Schools]]></category>
+		<category><![CDATA[settlement]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858168</guid>
+
+					<description><![CDATA[<p>Google LLC today agreed to allow American school students the use of its search tools without having to use its artificial intelligence features as part of a record $1 billion settlement with the Federal Trade Commission. The tech giant has been under immense pressure since an announcement in November when it introduced new tools for [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/16/google-settles-with-ftc-for-1b-allowing-students-to-turn-off-ai-mode-in-schools/">Google settles with FTC for $1B, allowing students to turn off AI mode in schools</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/adarsh-chauhan-r-oebX7qWxM-unsplash-1.jpg" length="66560" type="image/jpeg" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/adarsh-chauhan-r-oebX7qWxM-unsplash-1.jpg" medium="image" type="image/jpeg">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/adarsh-chauhan-r-oebX7qWxM-unsplash-1.jpg" />
+	</item>
+		<item>
+		<title>AI filmmaking startup Koyal to turn scripts into feature-length films</title>
+		<link>https://siliconangle.com/2026/12/16/ai-filmmaking-startup-koyal-bags-3-35m-in-seed-funding-to-turn-scripts-into-feature-length-films/</link>
+		
+		<dc:creator><![CDATA[Mike Wheatley]]></dc:creator>
+		<pubDate>Thu, 17 Dec 2026 00:00:54 +0000</pubDate>
+				<category><![CDATA[AI]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI filmmaking]]></category>
+		<category><![CDATA[AI video]]></category>
+		<category><![CDATA[AI-generated video]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[generative AI]]></category>
+		<category><![CDATA[Koyal]]></category>
+		<category><![CDATA[Koyal Act 3]]></category>
+		<category><![CDATA[Koyal.ai]]></category>
+		<category><![CDATA[seed funding]]></category>
+		<category><![CDATA[venture capital]]></category>
+		<category><![CDATA[Y Combinator]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=857756</guid>
+
+					<description><![CDATA[<p>Most filmmakers will scoff at the idea of using artificial intelligence tools to bring their ideas to life, but if a startup called Koyal.ai Inc. has its way, that perception will soon start to change. Generative AI tools have already become staples in other forms of creativity, being used to create websites, logos, art and [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/16/ai-filmmaking-startup-koyal-bags-3-35m-in-seed-funding-to-turn-scripts-into-feature-length-films/">AI filmmaking startup Koyal to turn scripts into feature-length films</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-14-08-12-55.png" length="696803" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-14-08-12-55.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-14-08-12-55.png" />
+	</item>
+		<item>
+		<title>Physical Intelligence, a startup building AI brains for real-world robots, raises $1.5B</title>
+		<link>https://siliconangle.com/2026/12/16/physical-intelligence-a-startup-building-ai-brains-for-real-world-robots-raises-1-5b-in-funding/</link>
+		
+		<dc:creator><![CDATA[Mike Wheatley]]></dc:creator>
+		<pubDate>Wed, 16 Dec 2026 23:42:35 +0000</pubDate>
+				<category><![CDATA[Emerging Tech]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[Avenir]]></category>
+		<category><![CDATA[funding]]></category>
+		<category><![CDATA[intelligent robots]]></category>
+		<category><![CDATA[Jeff Bezos]]></category>
+		<category><![CDATA[physical AI]]></category>
+		<category><![CDATA[Physical Intelligence]]></category>
+		<category><![CDATA[Robot AI]]></category>
+		<category><![CDATA[robot brains]]></category>
+		<category><![CDATA[robot intelligence]]></category>
+		<category><![CDATA[robot mind]]></category>
+		<category><![CDATA[robotics]]></category>
+		<category><![CDATA[robotics models]]></category>
+		<category><![CDATA[universal robotics model]]></category>
+		<category><![CDATA[warehouse robotics]]></category>
+		<category><![CDATA[π1]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858145</guid>
+
+					<description><![CDATA[<p>If robots are ever going to replace human labor out here in the real world, they’re going to have to be much smarter than they currently are now, and investors are spending a lot of money trying to make that happen. The latest beneficiary is the San Francisco-based startup Physical Intelligence, which has just raised [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/16/physical-intelligence-a-startup-building-ai-brains-for-real-world-robots-raises-1-5b-in-funding/">Physical Intelligence, a startup building AI brains for real-world robots, raises $1.5B</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-17-06-38-15.png" length="665225" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-17-06-38-15.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Screenshot-from-2026-12-17-06-38-15.png" />
+	</item>
+		<item>
+		<title>Databricks raises $4B following latest revenue growth milestone</title>
+		<link>https://siliconangle.com/2026/12/16/databricks-raises-4b-following-latest-revenue-growth-milestone/</link>
+		
+		<dc:creator><![CDATA[Maria Deutscher]]></dc:creator>
+		<pubDate>Wed, 16 Dec 2026 23:35:39 +0000</pubDate>
+				<category><![CDATA[Big Data]]></category>
+		<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI]]></category>
+		<category><![CDATA[Databricks]]></category>
+		<category><![CDATA[funding round]]></category>
+		<category><![CDATA[Genie]]></category>
+		<category><![CDATA[Genie Code]]></category>
+		<category><![CDATA[investment]]></category>
+		<category><![CDATA[LLM]]></category>
+		<category><![CDATA[Unity Ontology]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858140</guid>
+
+					<description><![CDATA[<p>Databricks Inc. today announced that it has raised $4 billion in funding at a $236 billion valuation. The investment comes just four months after the company’s previous multibillion-dollar round. Databricks disclosed at the time that its annualized recurring revenue topped $7 billion before the raise. According to the software maker, its ARR now exceeds $8 billion [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/16/databricks-raises-4b-following-latest-revenue-growth-milestone/">Databricks raises $4B following latest revenue growth milestone</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Databricks-800x442-1.png" length="593815" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Databricks-800x442-1.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/Databricks-800x442-1.png" />
+	</item>
+		<item>
+		<title>Google launches Gemini Titanium cybersecurity model and two new Gemini Live voice models</title>
+		<link>https://siliconangle.com/2026/12/16/google-launches-gemini-titanium-cybersecurity-model-and-two-new-gemini-live-voice-models/</link>
+		
+		<dc:creator><![CDATA[Duncan Riley]]></dc:creator>
+		<pubDate>Wed, 16 Dec 2026 22:29:55 +0000</pubDate>
+				<category><![CDATA[NEWS]]></category>
+		<category><![CDATA[Security]]></category>
+		<category><![CDATA[The-Latest]]></category>
+		<category><![CDATA[AI]]></category>
+		<category><![CDATA[AI agents]]></category>
+		<category><![CDATA[AI red-teaming]]></category>
+		<category><![CDATA[Anthropic]]></category>
+		<category><![CDATA[Artificial Analysis]]></category>
+		<category><![CDATA[artificial intelligence]]></category>
+		<category><![CDATA[chainguard]]></category>
+		<category><![CDATA[Chainguard Harness]]></category>
+		<category><![CDATA[Chrome]]></category>
+		<category><![CDATA[Claude Fable]]></category>
+		<category><![CDATA[Claude Mythos]]></category>
+		<category><![CDATA[CodeMender]]></category>
+		<category><![CDATA[Critical infrastructure]]></category>
+		<category><![CDATA[CrowdStrike]]></category>
+		<category><![CDATA[CrowdStrike Holdings]]></category>
+		<category><![CDATA[CWE-bench]]></category>
+		<category><![CDATA[Cyber Verification Program]]></category>
+		<category><![CDATA[cyberattacks]]></category>
+		<category><![CDATA[cybersecurity]]></category>
+		<category><![CDATA[Dan Lorenc]]></category>
+		<category><![CDATA[ExploitBench PLUS]]></category>
+		<category><![CDATA[Fairwind Beacon]]></category>
+		<category><![CDATA[Fairwind Program]]></category>
+		<category><![CDATA[Gemini 4 Live]]></category>
+		<category><![CDATA[Gemini 4 Neon]]></category>
+		<category><![CDATA[Gemini Live]]></category>
+		<category><![CDATA[Gemini Live 1]]></category>
+		<category><![CDATA[Gemini Live Duplex 1]]></category>
+		<category><![CDATA[Gemini Titanium]]></category>
+		<category><![CDATA[google]]></category>
+		<category><![CDATA[Google AI Studio]]></category>
+		<category><![CDATA[Google LLC]]></category>
+		<category><![CDATA[GPT-6 Cyber]]></category>
+		<category><![CDATA[GPT-Live-1]]></category>
+		<category><![CDATA[OpenAI]]></category>
+		<category><![CDATA[OpenAI Group]]></category>
+		<category><![CDATA[Palo Alto Networks]]></category>
+		<category><![CDATA[penetration testing]]></category>
+		<category><![CDATA[Phonic]]></category>
+		<category><![CDATA[Red Agent]]></category>
+		<category><![CDATA[reverse-engineering]]></category>
+		<category><![CDATA[security testing]]></category>
+		<category><![CDATA[voice agents]]></category>
+		<category><![CDATA[voice models]]></category>
+		<category><![CDATA[vulnerability discovery]]></category>
+		<category><![CDATA[Wiz]]></category>
+		<category><![CDATA[zero-day vulnerabilities]]></category>
+		<guid isPermaLink="false">https://siliconangle.com/?p=858124</guid>
+
+					<description><![CDATA[<p>Google LLC today launched Gemini Titanium, an artificial intelligence model built for cybersecurity work that is being offered only to vetted partners, alongside two new voice models in its Gemini Live range. Titanium is aimed at security teams up against hackers who have started automating cyberattacks with AI agents. According to Google, the new model [&#8230;]</p>
+<p>The post <a href="https://siliconangle.com/2026/12/16/google-launches-gemini-titanium-cybersecurity-model-and-two-new-gemini-live-voice-models/">Google launches Gemini Titanium cybersecurity model and two new Gemini Live voice models</a> appeared first on <a href="https://siliconangle.com">SiliconANGLE</a>.</p>
+]]></description>
+		
+		
+		
+		<enclosure url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/geminititanium.png" length="922801" type="image/png" />
+<media:content xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/geminititanium.png" medium="image" type="image/png">
+  <media:copyright>SiliconANGLE</media:copyright>
+  <media:title></media:title>
+  <media:description type="html"><![CDATA[]]></media:description>
+</media:content>
+<media:thumbnail xmlns:media="http://search.yahoo.com/mrss/" url="https://images.siliconangle.com/blogs.dir/1/files/2026/12/geminititanium.png" />
+	</item>
+	</channel>
+</rss>
