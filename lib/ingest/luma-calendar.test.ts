@@ -306,6 +306,20 @@ describe("parseLumaCalendar, against the calendars added for the Diary", () => {
       attendees: ["Frontier Tower SF"],
     });
   });
+
+  it("lists 20 Events on Bay Area Founders Club, 18 of which state an Organization organizer", () => {
+    // Ticket #538 AC4: the added capture's parse is tested offline, with the number of
+    // Events and the number stating an Organization organizer asserted.
+    const batch = parseLumaCalendar(
+      captureOf("luma-bay-area-founders-club").text,
+    );
+
+    expect(batch.rejections).toEqual([]);
+    expect(batch.events).toHaveLength(20);
+    expect(
+      batch.events.filter((event) => event.attendees.length > 0),
+    ).toHaveLength(18);
+  });
 });
 
 describe("parseLumaCalendar, against every committed capture, filtered to the Bay Area", () => {
