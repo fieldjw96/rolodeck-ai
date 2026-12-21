@@ -15,6 +15,39 @@ export type SourceRun = {
 };
 
 /**
+ * Folds every run against the same Source into one, summing `IngestReport`s and concatenating
+ * their rejections — so seven batch pages that all write `berkeley-skydeck`
+ * (`scripts/ingest-accelerator-batches.ts`) are judged once by `emptySources`, on what all
+ * seven wrote together, rather than once per page: one page listing nothing must not fail the
+ * run, and all seven writing nothing must. Order of first appearance is preserved; a Source
+ * that appears once is returned unchanged.
+ */
+export function combineSourceRuns(
+  runs: readonly SourceRun[],
+): readonly SourceRun[] {
+  const order: string[] = [];
+  const combined = new Map<string, IngestReport>();
+
+  for (const { source, report } of runs) {
+    const existing = combined.get(source);
+
+    if (existing === undefined) {
+      order.push(source);
+      combined.set(source, report);
+    } else {
+      combined.set(source, {
+        inserted: existing.inserted + report.inserted,
+        updated: existing.updated + report.updated,
+        rejected: existing.rejected + report.rejected,
+        rejections: [...existing.rejections, ...report.rejections],
+      });
+    }
+  }
+
+  return order.map((source) => ({ source, report: combined.get(source)! }));
+}
+
+/**
  * The Sources, out of a whole run, that wrote nothing — by the same inserted-plus-updated rule
  * a single-Source run fails on (`wroteNothing`), applied per Source rather than to the run's
  * total.

@@ -15,6 +15,7 @@ export const SOURCE_LABELS: Readonly<Record<string, string>> = {
   afore: "Afore Capital",
   angelpad: "AngelPad",
   "south-park-commons": "South Park Commons",
+  "berkeley-skydeck": "Berkeley SkyDeck",
   // The two Retired Sources (docs/adr/0025). Their rows are still Catalogue, and a Sibling from
   // one is still named on the card that collapses it.
   "sec-form-d": "SEC Form D",

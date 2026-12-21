@@ -191,6 +191,46 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   ["transportation / mobility", "hardware-robotics"],
   ["travel / hospitality", "consumer-marketplace"],
 
+  // Berkeley SkyDeck's own sector labels (lib/ingest/skydeck.ts, Ticket #536), read off
+  // `.demo_day_item_country` after the country and its dash, several of which are a YC-style
+  // slash-separated list `sectorFromTags` already walks. "chip", "hardware", "enterprise",
+  // "construction", "climate", "real estate" and "edtech" above already catch most of those
+  // lists' later parts; these are the labels, or first list entries, that needed their own key.
+  ["ai infrastructure & tooling", "ai-ml"],
+  ["applied ai", "ai-ml"],
+  ["physical ai", "hardware-robotics"], // robots and sensors, not the model itself.
+  ["advanced compute", "hardware-robotics"], // AI-scale compute hardware, Ludwig Computing's own term.
+  ["industrial robotics", "hardware-robotics"],
+  ["industrial tech & robotics", "hardware-robotics"],
+  ["b2b software", "saas-enterprise"],
+  ["b2smb software", "saas-enterprise"],
+  ["smb saas", "saas-enterprise"],
+  ["life science", "health-bio"],
+  ["med device", "health-bio"],
+  ["medical device", "health-bio"],
+  ["climate tech", "climate-energy"],
+  ["greentech", "climate-energy"], // first part of "GreenTech/Sustainability Tech".
+  ["travel tech", "consumer-marketplace"],
+  ["security tech", "security"],
+  ["agtech", "vertical-saas"],
+  ["foodtech", "vertical-saas"],
+  ["hr tech", "vertical-saas"],
+  ["property", "vertical-saas"], // first part of "Property/Real Estate Tech".
+  // El Dorado's own stablecoin cross-border payments is what "P2P Software" names here; the
+  // label describes the mechanism, not fintech as an industry, but nothing else on this page
+  // states the industry at all.
+  ["p2p software", "fintech"],
+  // A spelling without SkyDeck's usual space, next to "deep tech" above: the same deliberate
+  // `other`, not a second gap to grow the table from.
+  ["deeptech", "other"],
+  // Batch 16's own capture of El Dorado pastes "FinTech" as `Fin<span ...>Tech</span>`, and
+  // `plainVisibleText` inserts a space at that tag boundary on purpose (see its own module
+  // comment) — an accurate read of what the markup is, not of what a browser paints with no
+  // space either side of an inline `span`. A real gap in this table would be a label nothing
+  // here covers; this is one label, split in two by the page's own markup, so it is named rather
+  // than left to `skydeck.test.ts` as a second deliberate `other`.
+  ["fin tech", "fintech"],
+
   // deep tech and crypto are deliberately not mapped: none of the twelve Sectors fits them, so
   // they fall through to other. `mobile` and `hard tech` are deliberately not mapped either:
   // they name a platform or a stage descriptor, not an industry, so they also fall through —
@@ -204,6 +244,13 @@ const SECTOR_BY_RAW_TEXT: ReadonlyMap<string, Sector> = new Map([
   // and `hard tech` are, because Pear VC states it as a company's only tag (Ticket #401), where
   // falling through would lose the one sector signal Pear gives — and because `mapSector`
   // lowercases before lookup, that same mapping now also catches Afore's own `B2B` tag.
+  // Berkeley SkyDeck's own bare "B2C" is the same judgement again, under SkyDeck's own spelling,
+  // left unmapped for the same reason `mobile`, `hard tech` and `crypto` are. Its one entry
+  // stating "BioTech, AI/ML" — a comma inside what would otherwise be a slash-separated list —
+  // is left unmapped rather than taught to `sectorFromTags`, which only ever splits on `/`:
+  // `skydeck.test.ts` names both as deliberate, the way `afore.test.ts` names Afore's own gaps.
+  // "Software/Deep Tech" needs no entry of its own: its second part is the existing "deep tech"
+  // deliberate `other` above, which is what `sectorFromTags` falls back to.
 ]);
 
 /**
