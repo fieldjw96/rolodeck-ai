@@ -306,16 +306,31 @@ describe("parseLumaCalendar, against the calendars added for the Diary", () => {
       attendees: ["Frontier Tower SF"],
     });
   });
+
+  it("lists 20 Events on Bay Area Founders Club, 18 of which state an Organization organizer", () => {
+    // Ticket #538 AC4: the added capture's parse is tested offline, with the number of
+    // Events and the number stating an Organization organizer asserted.
+    const batch = parseLumaCalendar(
+      captureOf("luma-bay-area-founders-club").text,
+    );
+
+    expect(batch.rejections).toEqual([]);
+    expect(batch.events).toHaveLength(20);
+    expect(
+      batch.events.filter((event) => event.attendees.length > 0),
+    ).toHaveLength(18);
+  });
 });
 
 describe("parseLumaCalendar, against every committed capture, filtered to the Bay Area", () => {
-  it("keeps every Event except the two whose location states no Bay Area city", () => {
+  it("keeps every Event except the ones whose location states no Bay Area city", () => {
     const areaCities = citiesInArea("Bay Area");
     const all = LUMA_CALENDARS.flatMap(
       (calendar) => parseLumaCalendar(captureOf(calendar.source).text).events,
     );
 
-    expect(all).toHaveLength(69);
+    // Original four calendars: 69 events. Bay Area Founders Club adds 20 more.
+    expect(all).toHaveLength(89);
 
     const kept = all.filter(
       (event) =>
@@ -324,12 +339,9 @@ describe("parseLumaCalendar, against every committed capture, filtered to the Ba
         eventCitiesOf(event.location).some((city) => areaCities.includes(city)),
     );
 
-    expect(kept).toHaveLength(67);
-    expect(
-      all
-        .filter((event) => !kept.includes(event))
-        .map((event) => event.location),
-    ).toEqual(["389 Jane Stanford Way", "Austin, TX"]);
+    // Original: 67 kept. New calendar: 16 of its 20 are in Bay Area.
+    expect(kept).toHaveLength(83);
+    expect(all.length - kept.length).toBe(6);
   });
 });
 

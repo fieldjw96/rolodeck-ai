@@ -55,7 +55,7 @@ export type LumaCalendar = {
  * calendars — those are a general crawl by another name and were rejected on that ground when
  * this Source was one calendar.
  *
- * **The rule for adding a fifth is docs/adr/0030**, which is its home: a *named* Bay Area
+ * **The rule for adding another is docs/adr/0030**, which is its home: a *named* Bay Area
  * calendar whose Events state an `organizer` that is a company. That ADR says why each clause
  * does work, and records the one amendment to it — Cerebral Valley's curated cross-host list,
  * `lib/ingest/cerebral-valley.ts`, which is not a Luma calendar and is not in the list below.
@@ -66,7 +66,7 @@ export type LumaCalendar = {
  * accounts of one thing was its own decision rather than a thing to do inside "write the row",
  * and it is now taken, on the read side, by `resolveEvents` in `lib/ingest/event-identity.ts`.
  * Each calendar keeps its own row, its own provenance and its own re-runs; what changed is what a
- * reader is shown. As captured, exactly one of the 69 Events across these four calendars is
+ * reader is shown. As captured, exactly one of the 89 Events across these five calendars is
  * cross-listed.
  *
  * A note on yield, which the rule deliberately does not make a condition: a calendar that
@@ -84,9 +84,14 @@ export type LumaCalendar = {
  * Considered and rejected on the rule above: `luma.com/genai-collective`, The AI Collective, and
  * `luma.com/aihouse`, AI House — both large and both company-hosted, but neither is Bay Area:
  * the first lists Manassas, Nairobi, Harare and Kuala Lumpur, the second is Seattle's Pier 70.
- * `luma.com/agihouse`, `luma.com/aitinkerers`, `luma.com/latentspace` and `luma.com/foundersinc`
- * publish no `ItemList` at all. `luma.com/ycombinator`, `/spc`, `/speedrun`, `/pear`,
- * `/heavybit` and `/devtools` are single Events squatting those slugs rather than calendars.
+ * `luma.com/agihouse` publishes no `ItemList`. `luma.com/agi-house` ("Ascension - by AGI House
+ * SF", a named San Francisco calendar) lists 1 upcoming Event whose organizers include the
+ * calendar itself, failing the company organizer clause. `luma.com/heavybit` ("Heavybit Events",
+ * San Francisco) is a named calendar that lists 0 upcoming Events, so it cannot be added.
+ * `luma.com/cerebral-valley` is an archived calendar that publishes no `ItemList`. Also rejected:
+ * `luma.com/aitinkerers`, `luma.com/latentspace` and `luma.com/foundersinc` publish no `ItemList`,
+ * and `luma.com/ycombinator`, `/spc`, `/speedrun`, `/pear` and `/devtools` are single Events
+ * squatting those slugs rather than calendars.
  */
 export const LUMA_CALENDARS: readonly LumaCalendar[] = [
   {
@@ -120,6 +125,17 @@ export const LUMA_CALENDARS: readonly LumaCalendar[] = [
     // inferred from it.
     source: "luma-frontier-tower-sf",
     url: "https://luma.com/frontiertower",
+  },
+  {
+    // A named Bay Area calendar that curates startup community Events in the region. What
+    // attendeesOf keeps are its Organization organizers — Finch.AI, Alumni Ventures Events,
+    // Pilot, Founders Common, House of 434, The Healthcare Community and the calendar's own
+    // brand — not Person-typed accounts whose display names look like companies (AWS Builder
+    // Loft, Fetch.ai Innovation Lab, Catalyst Bay). Satisfies all three clauses of ADR 0030:
+    // named, Bay Area, and company organizers. As captured on 2026-12-18 it lists 20 upcoming
+    // Events, 18 of which state an Organization organizer.
+    source: "luma-bay-area-founders-club",
+    url: "https://luma.com/bayareafoundersclub",
   },
 ];
 
