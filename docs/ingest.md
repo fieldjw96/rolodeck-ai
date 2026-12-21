@@ -417,15 +417,15 @@ so a company has its News waiting by the time anybody Keeps it.
 ROLODECK_INGEST_DATABASE_URL=... npm run ingest:news
 ```
 
-fetches every feed in `NEWS_FEEDS` (`lib/news/feeds.ts`) once (today, Techmeme's `/feed.xml`) and
-stores each article once in `news_articles`, matched or not. The articles it had never read
-before are scored against **every** Company Profile in the Catalogue — no swipe is consulted,
-per `docs/adr/0022` — with a `confidence` from `scoreNewsMatch` in `lib/news/match.ts` for how
-sure it is that the article is about that company and not a namesake. A pair scoring above zero
-becomes a `news_items` row; the ones scoring zero are counted in the run summary instead of
-stored. The page shows only items at or above `NEWS_DISPLAY_THRESHOLD` in the same file; the
-rest stay stored, so the threshold can be retuned without fetching anything again. Running it
-twice adds no rows: articles are keyed on `url`, attributions on `(profile_id, url)`.
+fetches every feed in `NEWS_FEEDS` (`lib/news/feeds.ts`) once (today, TechCrunch's two feeds and
+SiliconANGLE's `/feed.xml`) and stores each article once in `news_articles`, matched or not. The
+articles it had never read before are scored against **every** Company Profile in the Catalogue —
+no swipe is consulted, per `docs/adr/0022` — with a `confidence` from `scoreNewsMatch` in
+`lib/news/match.ts` for how sure it is that the article is about that company and not a namesake.
+A pair scoring above zero becomes a `news_items` row; the ones scoring zero are counted in the
+run summary instead of stored. The page shows only items at or above `NEWS_DISPLAY_THRESHOLD` in
+the same file; the rest stay stored, so the threshold can be retuned without fetching anything
+again. Running it twice adds no rows: articles are keyed on `url`, attributions on `(profile_id, url)`.
 
 A Company Profile News has not seen before gets a first run of its own: it is scored against
 every article already stored, and searched over the last `HISTORY_WINDOW_DAYS` (730) of Hacker
@@ -454,9 +454,10 @@ Sources. The run prints each feed's outcome by name, how many feed articles clea
 threshold against more than one Company Profile — a matcher misfiring at Catalogue scale shows
 up there — and exits non-zero only if every feed failed, or if it had searches to run and every
 one of them failed. No key is needed. See `docs/adr/0010`, `docs/adr/0022`, and `docs/adr/0015`,
-which records what reading feeds rather than searching costs in coverage. Adding a feed is one entry in `NEWS_FEEDS`, with
-its `robots.txt` position, and a capture. Like every Source's script, this is on demand and not
-part of `npm test` or CI.
+which records what reading feeds rather than searching costs in coverage. Adding a feed is one
+entry in `NEWS_FEEDS` with its `robots.txt` position and terms of use, and a capture in
+`db/fixtures/`. Like every Source's script, this is on demand and not part of `npm test` or CI.
+For SiliconANGLE, see Ticket #535.
 
 ## Open roles
 
