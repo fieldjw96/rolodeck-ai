@@ -13,6 +13,44 @@ const RAMP: MatchSubject = { name: "Ramp", sector: "fintech" };
 const MERCURY: MatchSubject = { name: "Mercury", sector: "fintech" };
 
 /**
+ * Ticket #547: two Show HN posts about idler games, which have nothing to do with the YC
+ * Summer 2025 company "idler" (https://idler.ai/), whose name YC stores lower case. Titles and
+ * standfirsts as Hacker News Algolia's `/api/v1/items` endpoint returns them for items 46749314
+ * (published 25 Jan 2026) and 46448670 (published 31 Dec 2025), decoded the way
+ * `lib/news/history-search.ts`'s own `storyText` decodes a post body.
+ */
+const REEL_ROGUE_TITLE =
+  "Show HN: Reel Rogue – A browser roguelike (idler) about manipulating the odds";
+const REEL_ROGUE_STANDFIRST =
+  "About a month ago, I shared the Day 1 prototype of this project " +
+  "( https://news.ycombinator.com/item?id=46448670 ). It has since evolved into a somewhat " +
+  "more polished \"Slot-Machine Deckbuilder.\" I also recently moved the project from " +
+  "qq-pwn.com to alt-qq.com. I did this mid-development specifically to see if I could " +
+  "migrate a live player base and session states without losing people. The Design " +
+  "Challenge: The core of the game is a \"One-Armed Bandit\" dungeon crawler. The challenge " +
+  "is balancing the \"house always wins\" nature of slots with the player agency required " +
+  "for a good roguelike. What I’d love your feedback on: The First 30 Seconds: Is it " +
+  "immediately obvious how to play? I’ve tried to keep the onboarding \"invisible,\" but I " +
+  "worry the manipulation mechanics might be buried. Skill vs. Luck: Does the game feel " +
+  "like a mindless gamble, or do you feel like you have agency over the outcome? The " +
+  "\"Cursed Seed\" UX: I’ve added a way to share specific runs via a URL. Does the " +
+  "transition from \"clicking a friend's link\" to \"playing the game\" feel seamless? " +
+  "Mobile/PWA Performance: It’s built to be a PWA. Does it feel like a \"web page\" or does " +
+  "it feel like a native app on your device? I’m especially interested when and where " +
+  "exactly did you feel like quitting? Technology: The project is built with React and " +
+  "Vite, hosted on a Cloudflare edge stack. The code is 100% augmented by AI, which allowed " +
+  "me to focus more on the architecture of the project and the design of the mechanics " +
+  "rather than implementation syntax. Reel Rogue: The Bandit’s Tale is playable here: " +
+  "https://alt-qq.com";
+
+const QQ_PWN_TITLE = "Show HN: qq-pwn – A browser-based idler game";
+const QQ_PWN_STANDFIRST =
+  "Yes, the URL is qq-pwn. No, it’s not malware. It is supposed to be a browser-based " +
+  "incremental roguelike game. The Twist: The code is 100% AI-generated. I am running this " +
+  "as an experiment to see if an LLM can handle game creation and balancing without human " +
+  "intervention (apart from guidance). Human feedback on the progression is appreciated!";
+
+/**
  * Ticket #534: the Launch HN post for AgentJam (YC W25), Hacker News item 50891739, published
  * 14 Dec 2026. Its title never says "Simplify"; its standfirst — the post body, run through the
  * same HTML-stripping, entity-decoding and whitespace-collapsing `lib/news/launch-hn.ts`
@@ -262,6 +300,37 @@ describe("scoreNewsMatch", () => {
         MATCH_WEIGHTS.strongSectorEvidence +
         MATCH_WEIGHTS.companyContext,
     );
+    expect(score).toBeGreaterThanOrEqual(NEWS_DISPLAY_THRESHOLD);
+  });
+
+  it("never scores either Show HN post about an idler game as being about the Company Profile 'idler', in any Sector", () => {
+    for (const sector of sectorSchema.options) {
+      const subject: MatchSubject = { name: "idler", sector };
+
+      expect(
+        scoreNewsMatch(subject, {
+          title: REEL_ROGUE_TITLE,
+          description: REEL_ROGUE_STANDFIRST,
+        }),
+      ).toBeLessThan(NEWS_DISPLAY_THRESHOLD);
+      expect(
+        scoreNewsMatch(subject, {
+          title: QQ_PWN_TITLE,
+          description: QQ_PWN_STANDFIRST,
+        }),
+      ).toBeLessThan(NEWS_DISPLAY_THRESHOLD);
+    }
+  });
+
+  it("still shows genuine News about idler, spelled the company's own lower-case way", () => {
+    const score = scoreNewsMatch(
+      { name: "idler", sector: "ai-ml" },
+      {
+        title: "idler raises $5M to build AI evals for frontier labs",
+        description: null,
+      },
+    );
+
     expect(score).toBeGreaterThanOrEqual(NEWS_DISPLAY_THRESHOLD);
   });
 });
