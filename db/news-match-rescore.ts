@@ -146,6 +146,16 @@ export async function rescoreNewsItems(
 
 export const NEWS_MATCH_RESCORE_V1 = "news-match-rescore-v1";
 
+/**
+ * Ticket #547: the matcher's fix for a Company Profile whose own name carries no capital letter
+ * does nothing by itself for a `news_items` row already stored under the old rule — the two Show
+ * HN posts about idler games attributed to "idler" among them — for the same reason
+ * `NEWS_MATCH_RESCORE_V1` exists: a stored row is never re-scored by a later News run on its own.
+ * `NEWS_MATCH_RESCORE_V1` has already run in production, so cleaning these up needs the same
+ * rescore run once more, under a second marker.
+ */
+export const NEWS_MATCH_RESCORE_V2 = "news-match-rescore-v2";
+
 /** Whether `rescoreNewsItems` has already completed, under this marker, before. */
 export async function newsMatchRescoreHasRun(
   db: Database,

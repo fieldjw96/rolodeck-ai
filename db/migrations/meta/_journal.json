@@ -218,6 +218,13 @@
       "when": 1797585943731,
       "tag": "0030_hacker_news_hiring",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797945329035,
+      "tag": "0031_news_match_rescore_v2",
+      "breakpoints": true
     }
   ]
 }

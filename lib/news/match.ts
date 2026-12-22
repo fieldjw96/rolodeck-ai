@@ -257,19 +257,28 @@ function isSentenceInitial(text: string, index: number): boolean {
 
 /**
  * How strongly `text` mentions `name`: 1 for a proper-noun mention, a fraction for a lower-case
- * one, 0 for none. A mention is a proper noun when it is spelled exactly as the Company Profile
- * spells it, or starts with a capital — unless that capital is only a sentence or list item's
- * own first letter, which is no stronger a signal than the lower-case mention a mid-sentence
- * ordinary word would leave, per `isSentenceInitial`.
+ * one, 0 for none. A mention is a proper noun when it starts with a capital — unless that
+ * capital is only a sentence or list item's own first letter, which is no stronger a signal than
+ * the lower-case mention a mid-sentence ordinary word would leave, per `isSentenceInitial` — or
+ * when it is spelled exactly as the Company Profile spells it, which counts as a proper noun on
+ * its own only when `exactMatchIsProperNoun` says so. A name with no capital letter of its own
+ * ("idler") is spelled exactly like the ordinary word or genre it also names, so an exact-case
+ * mention of one needs `scoreNewsMatch` to have found other evidence first; a name that carries
+ * a capital anywhere ("Ramp") has no ordinary-word twin to confuse it with, and an exact-case
+ * mention of one always counts.
  */
-function mentionStrength(name: string, text: string): number {
+function mentionStrength(
+  name: string,
+  text: string,
+  exactMatchIsProperNoun: boolean,
+): number {
   let strength = 0;
 
   for (const match of text.matchAll(namePattern(name))) {
     const mention = match[0];
     const first = mention.charAt(0);
     const properNoun =
-      mention === name.trim() ||
+      (mention === name.trim() && exactMatchIsProperNoun) ||
       (first !== first.toLowerCase() && first === first.toUpperCase());
 
     if (properNoun && !isSentenceInitial(text, match.index ?? 0)) {
@@ -280,6 +289,12 @@ function mentionStrength(name: string, text: string): number {
   }
 
   return strength;
+}
+
+/** Whether `name` carries a capital letter anywhere, so it has no ordinary-word twin that an
+ * exact-case mention could be mistaken for. */
+function hasCapitalLetter(name: string): boolean {
+  return /\p{Lu}/u.test(name);
 }
 
 const countMatching = (patterns: readonly RegExp[], text: string): number =>
@@ -308,7 +323,11 @@ function isDistinctiveName(name: string): boolean {
  *    considered. A provider's search is looser than a whole-word mention — it may match inside
  *    a longer word, or on content this rule never sees — so a result is not itself a mention.
  * 2. A mention scores `titleMention` in the headline or `descriptionMention` only in the
- *    standfirst, halved when every mention is lower case.
+ *    standfirst, halved when every mention is lower case. For a Company Profile whose own name
+ *    carries no capital letter ("idler"), an exact-case mention is halved too unless the article
+ *    also carries company-context evidence (point 4): such a name is spelled exactly like the
+ *    ordinary word or genre it also names, so matching its own spelling is not by itself
+ *    evidence of the company. See #547.
  * 3. Sector evidence — terms from the company's own Sector, counted with the name's own words
  *    removed, so "Acme Robotics" is not its own evidence of robotics — adds `sectorEvidence` for
  *    one distinct term and `strongSectorEvidence` for two or more.
@@ -330,8 +349,28 @@ export function scoreNewsMatch(
   }
 
   const description = article.description ?? "";
-  const titleStrength = mentionStrength(subject.name, article.title);
-  const descriptionStrength = mentionStrength(subject.name, description);
+  const text = `${article.title}\n${description}`;
+  const withoutName = text.replace(namePattern(subject.name), " ");
+
+  // Needed before the mention itself for a name with no capital letter of its own, per
+  // `mentionStrength`: whether this counts as a proper noun at all depends on whether the
+  // article also carries the vocabulary of a company being written about.
+  const context =
+    countMatching(COMPANY_CONTEXT_PATTERNS, withoutName) > 0
+      ? MATCH_WEIGHTS.companyContext
+      : 0;
+  const exactMatchIsProperNoun = hasCapitalLetter(subject.name) || context > 0;
+
+  const titleStrength = mentionStrength(
+    subject.name,
+    article.title,
+    exactMatchIsProperNoun,
+  );
+  const descriptionStrength = mentionStrength(
+    subject.name,
+    description,
+    exactMatchIsProperNoun,
+  );
 
   const mention =
     titleStrength > 0
@@ -341,9 +380,6 @@ export function scoreNewsMatch(
   if (mention === 0) {
     return 0;
   }
-
-  const text = `${article.title}\n${description}`;
-  const withoutName = text.replace(namePattern(subject.name), " ");
 
   const sectorTerms = countMatching(
     sectorPatterns(subject.sector),
@@ -355,11 +391,6 @@ export function scoreNewsMatch(
       : sectorTerms === 1
         ? MATCH_WEIGHTS.sectorEvidence
         : 0;
-
-  const context =
-    countMatching(COMPANY_CONTEXT_PATTERNS, withoutName) > 0
-      ? MATCH_WEIGHTS.companyContext
-      : 0;
 
   const distinctive = isDistinctiveName(subject.name)
     ? MATCH_WEIGHTS.distinctiveName

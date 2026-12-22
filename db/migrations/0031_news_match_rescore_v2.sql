@@ -1,0 +1,12 @@
+-- Ticket #547: `lib/news/match.ts`'s `mentionStrength` no longer treats an exact-case mention of
+-- a Company Profile name with no capital letter of its own ("idler") as a proper noun by itself,
+-- which is what let two Show HN posts about idler games clear `NEWS_DISPLAY_THRESHOLD` against
+-- the YC company "idler" on the strength of the ordinary lower-case word in their own titles.
+--
+-- Carries no schema change, the same reason migration `0029_news_match_rescore_once` did not:
+-- `one_time_backfills` already exists, and `scripts/backfill-plain-visible-text.ts` —
+-- `db:migrate`'s own next step — now also calls `rescoreNewsItemsOnce` a second time, under the
+-- `news-match-rescore-v2` marker (`NEWS_MATCH_RESCORE_V2` in `db/news-match-rescore.ts`), because
+-- `news-match-rescore-v1` has already run in production and would otherwise skip. This file
+-- exists purely as a dated place in `db/migrations/` recording when that second re-score ran,
+-- the same way migration `0029` did for the first one.

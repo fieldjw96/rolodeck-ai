@@ -19,6 +19,7 @@ import {
 } from "../db/event-title-venue-placeholder-backfill";
 import {
   NEWS_MATCH_RESCORE_V1,
+  NEWS_MATCH_RESCORE_V2,
   rescoreNewsItemsOnce,
   summariseNewsMatchRescore,
 } from "../db/news-match-rescore";
@@ -32,7 +33,8 @@ import * as schema from "../db/schema";
  * `PLAIN_VISIBLE_TEXT_BACKFILL_V2`, or Ticket #481, which sanitised `profiles.name`,
  * `profiles.founders`, `job_postings.title` and `job_postings.location` for the first time and
  * re-ran this under `PLAIN_VISIBLE_TEXT_BACKFILL_V3`, or Ticket #534, which re-scores every
- * stored `news_items` row against `lib/news/match.ts`'s fixed matcher — see
+ * stored `news_items` row against `lib/news/match.ts`'s fixed matcher, or Ticket #547, which
+ * re-runs that same rescore under a second marker for its own fix to the matcher — see
  * `db/news-match-rescore.ts`) merges, so it calls
  * `backfillPlainVisibleTextOnce` rather than `backfillPlainVisibleText` itself — see
  * `db/plain-visible-text-backfill.ts` for the
@@ -113,6 +115,19 @@ async function main(): Promise<void> {
     );
     if (rescoreReport === null) {
       console.log(`${NEWS_MATCH_RESCORE_V1} backfill already ran; skipping.`);
+    }
+    // Ticket #547: re-score every stored `news_items` row again, against the matcher's fix for
+    // a Company Profile whose own name carries no capital letter — "idler" among them — so a row
+    // already stored under the old rule stops showing without waiting for News to read that
+    // article again. `NEWS_MATCH_RESCORE_V1` has already run in production, so this re-runs the
+    // same rescore under a second marker rather than skipping.
+    const rescoreV2Report = await rescoreNewsItemsOnce(
+      db,
+      NEWS_MATCH_RESCORE_V2,
+      (report) => console.log(summariseNewsMatchRescore(report)),
+    );
+    if (rescoreV2Report === null) {
+      console.log(`${NEWS_MATCH_RESCORE_V2} backfill already ran; skipping.`);
     }
   } finally {
     await client.end();
