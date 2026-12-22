@@ -19,7 +19,11 @@ import {
   type NewsArticleInput,
   type NewsCandidate,
 } from "./news";
-import { rescoreNewsItemsOnce } from "./news-match-rescore";
+import {
+  NEWS_MATCH_RESCORE_V1,
+  NEWS_MATCH_RESCORE_V2,
+  rescoreNewsItemsOnce,
+} from "./news-match-rescore";
 import { asUser } from "./rls";
 import {
   newsArticles,
@@ -1169,5 +1173,165 @@ describe("the Ticket #534 news match rescore", () => {
         profileId: ycSibling!,
       }),
     ).toEqual([]);
+  });
+});
+
+describe("the Ticket #547 news match rescore", () => {
+  /**
+   * Ticket #547: two Show HN posts about idler games, which have nothing to do with the YC
+   * company "idler", whose name YC stores lower case. Titles and standfirsts as Hacker News
+   * Algolia's `/api/v1/items` endpoint returns them for items 46749314 (published 25 Jan 2026)
+   * and 46448670 (published 31 Dec 2025), decoded the way `lib/news/history-search.ts`'s own
+   * `storyText` decodes a post body. Under the old rule, both scored above
+   * `NEWS_DISPLAY_THRESHOLD` against "idler" because a lower-case mention is spelled exactly as
+   * the Company Profile spells its own name.
+   */
+  const REEL_ROGUE_TITLE =
+    "Show HN: Reel Rogue – A browser roguelike (idler) about manipulating the odds";
+  const REEL_ROGUE_STANDFIRST =
+    "About a month ago, I shared the Day 1 prototype of this project. It has since evolved " +
+    'into a somewhat more polished "Slot-Machine Deckbuilder." The project is built with ' +
+    "React and Vite, hosted on a Cloudflare edge stack. The code is 100% augmented by AI, " +
+    "which allowed me to focus more on the architecture of the project and the design of " +
+    "the mechanics rather than implementation syntax.";
+  const QQ_PWN_TITLE = "Show HN: qq-pwn – A browser-based idler game";
+  const QQ_PWN_STANDFIRST =
+    "Yes, the URL is qq-pwn. No, it’s not malware. It is supposed to be a browser-based " +
+    "incremental roguelike game. The Twist: The code is 100% AI-generated. I am running " +
+    "this as an experiment to see if an LLM can handle game creation and balancing without " +
+    "human intervention (apart from guidance).";
+
+  it("stops showing idler's two Show HN posts, run under a new marker because #534's own marker has already run", async () => {
+    const [idler] = await seedProfiles(scratch.db, {
+      count: 1,
+      sector: "ai-ml",
+    });
+    await scratch.db
+      .update(profiles)
+      .set({ name: "idler" })
+      .where(eq(profiles.id, idler!));
+    await swipe(idler!);
+    // Already covered: News searched Hacker News for idler once before.
+    await recordNewsCoverage(scratch.db, [idler!]);
+    // #534's own rescore has already run in production under its own marker.
+    await scratch.db
+      .insert(oneTimeBackfills)
+      .values({ name: NEWS_MATCH_RESCORE_V1 });
+
+    await scratch.db.insert(newsItems).values([
+      // Stored under the old rule, on the strength of "idler" alone — still positive after the
+      // fix, now that it is scored with company-context evidence in mind, but below threshold.
+      {
+        profileId: idler!,
+        title: REEL_ROGUE_TITLE,
+        description: REEL_ROGUE_STANDFIRST,
+        url: "https://news.ycombinator.com/item?id=46749314",
+        publishedAt: new Date(FIRST_PUBLISHED),
+        sourceName: "Hacker News",
+        confidence: NEWS_DISPLAY_THRESHOLD,
+      },
+      {
+        profileId: idler!,
+        title: QQ_PWN_TITLE,
+        description: QQ_PWN_STANDFIRST,
+        url: "https://news.ycombinator.com/item?id=46448670",
+        publishedAt: new Date(FIRST_PUBLISHED + A_DAY),
+        sourceName: "Hacker News",
+        confidence: NEWS_DISPLAY_THRESHOLD,
+      },
+      // Never names idler anywhere: re-scores to exactly zero, which the rescore deletes
+      // outright rather than updates.
+      {
+        profileId: idler!,
+        title: "Five unrelated startups to watch this year",
+        description: "None of them are named here.",
+        url: "https://news.example/articles/unrelated",
+        publishedAt: new Date(FIRST_PUBLISHED + 2 * A_DAY),
+        sourceName: "The Example Times",
+        confidence: NEWS_DISPLAY_THRESHOLD,
+      },
+    ]);
+
+    expect(
+      (
+        await readNewsForProfile(scratch.db, {
+          userId: JACK,
+          profileId: idler!,
+        })
+      ).map((item) => item.title),
+    ).toEqual(expect.arrayContaining([REEL_ROGUE_TITLE, QQ_PWN_TITLE]));
+
+    const report = await rescoreNewsItemsOnce(
+      scratch.db,
+      NEWS_MATCH_RESCORE_V2,
+    );
+
+    expect(report).not.toBeNull();
+    expect(report?.rescored).toBe(2);
+    expect(report?.removed).toBe(1);
+
+    expect(
+      await readNewsForProfile(scratch.db, { userId: JACK, profileId: idler! }),
+    ).toEqual([]);
+    expect(await readNews(scratch.db, JACK)).toEqual([]);
+
+    const rows = await scratch.db
+      .select({ title: newsItems.title, confidence: newsItems.confidence })
+      .from(newsItems);
+    const reelRogue = rows.find((row) => row.title === REEL_ROGUE_TITLE);
+    const qqPwn = rows.find((row) => row.title === QQ_PWN_TITLE);
+
+    expect(reelRogue?.confidence).toBeGreaterThan(0);
+    expect(reelRogue?.confidence).toBeLessThan(NEWS_DISPLAY_THRESHOLD);
+    expect(qqPwn?.confidence).toBeGreaterThan(0);
+    expect(qqPwn?.confidence).toBeLessThan(NEWS_DISPLAY_THRESHOLD);
+    expect(
+      rows.find(
+        (row) => row.title === "Five unrelated startups to watch this year",
+      ),
+    ).toBeUndefined();
+  });
+
+  it("stops showing on every Sibling of idler, not only the row's own Profile", async () => {
+    const [ycSibling, showHnSibling] = await seedSiblings(scratch.db, {
+      name: "idler",
+      sources: [
+        { source: "ycombinator", sector: "ai-ml" },
+        { source: "show-hn", sector: "ai-ml" },
+      ],
+    });
+    // Kept under the Sibling the post was never attributed to, which is the row
+    // `readNewsForProfile` joins to by `company_id` rather than by the article's own `profile_id`.
+    await swipe(showHnSibling!);
+    await recordNewsCoverage(scratch.db, [ycSibling!, showHnSibling!]);
+    await scratch.db
+      .insert(oneTimeBackfills)
+      .values({ name: NEWS_MATCH_RESCORE_V1 });
+
+    await scratch.db.insert(newsItems).values({
+      profileId: ycSibling!,
+      title: REEL_ROGUE_TITLE,
+      description: REEL_ROGUE_STANDFIRST,
+      url: "https://news.ycombinator.com/item?id=46749314",
+      publishedAt: new Date(FIRST_PUBLISHED),
+      sourceName: "Hacker News",
+      confidence: NEWS_DISPLAY_THRESHOLD,
+    });
+
+    await rescoreNewsItemsOnce(scratch.db, NEWS_MATCH_RESCORE_V2);
+
+    expect(
+      await readNewsForProfile(scratch.db, {
+        userId: JACK,
+        profileId: showHnSibling!,
+      }),
+    ).toEqual([]);
+    expect(
+      await readNewsForProfile(scratch.db, {
+        userId: JACK,
+        profileId: ycSibling!,
+      }),
+    ).toEqual([]);
+    expect(await readNews(scratch.db, JACK)).toEqual([]);
   });
 });
