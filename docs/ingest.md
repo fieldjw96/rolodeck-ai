@@ -402,19 +402,23 @@ The model step is `anthropics/claude-code-action` with the existing `CLAUDE_CODE
 It holds no database credential and can neither run a shell nor fetch anything. Page text and
 answers live under `$GITHUB_WORKSPACE/.team-pages` (not `/tmp`): Claude Code scopes Read/Glob/
 Write to the working directory, and a path outside it produced stop-early runs with zero
-answers (Ticket #533). If the first model pass still writes no answer files, the workflow
-retries the model once. Right after the model step(s), a logging step reads the latest
-execution output file (`steps.model.outputs.execution_file`, or the retry's) and prints the
-model's reported `subtype`, `is_error` and `num_turns`, plus the number of answer files it
-actually wrote — and, when that count is zero, two more lines: one with only whether a final
-reply was present, its character count, and fixed stop-reason signal names (for example
+answers (Ticket #533). The stop-early pattern is intermittent even at a fixed Claude Code
+version and a single retry was not always enough (Ticket #548: it happened on both 21 and 22
+Dec 2026, failing the run), so the workflow retries while a pass has written zero answer files,
+up to 3 model passes in total, and stops as soon as any answer file exists. After every pass,
+a logging step reads that pass's own execution output file and prints its reported `subtype`,
+`is_error` and `num_turns`, plus the answer count at that point, labelled `pass=1`, `pass=2` or
+`pass=3` — so a first pass that stopped early is still visible even after a retry wrote
+answers. When a pass's answer count is zero, two more lines follow: one with only whether a
+final reply was present, its character count, and fixed stop-reason signal names (for example
 `no_files`, `path_denied`) matched by keyword; another with that pass's tool-call counts by
 name (for example `Glob`, `Read`, `Write`), how many tool results were errors, and the final
 reply's `stop_reason`, or `tool calls unavailable` when the file held no tool-call messages —
 never the reply text, a tool's input or output, a prompt, a page, a company name or a profile
-id — or "model result unavailable" when that file is missing or an unexpected shape. See
-`lib/ingest/model-result.ts` and Tickets #493 / #533 / #548: the job log otherwise shows only
-the model step's init message, with nothing to say why it stopped when it did.
+id. A pass whose execution file is missing or an unexpected shape logs "model result
+unavailable" instead. See `lib/ingest/model-result.ts` and Tickets #493 / #533 / #548: the job
+log otherwise shows only the model step's init message, with nothing to say why it stopped
+when it did.
 
 The apply step passes every answer through a strict schema and drops any person whose full
 name the page text does not state verbatim. It writes what survives attributed `enriched`, and
